@@ -1,0 +1,88 @@
+// 정문 앞에서 글을 고르고, 걸어가 앉아 읽고, 여운 길로 나올 때까지를 실제 화면에서 끝까지 해 본다.
+// 쓰는 법: npm run build && npm run test:flow   (그림은 shots/에 남는다)
+import { mkdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import assert from 'node:assert/strict';
+import { preview } from 'vite';
+
+const { chromium, devices } = createRequire(import.meta.url)('playwright');
+mkdirSync('shots', { recursive: true });
+const server = await preview({ preview: { port: 4180, host: '127.0.0.1' }, logLevel: 'error' });
+const url = 'http://127.0.0.1:4180/';
+const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'] });
+
+async function visit(name, options, hash = '') {
+  const page = await (await browser.newContext(options)).newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  await page.goto(url + hash);
+  await page.waitForSelector('body[data-ready]', { timeout: 60000 });
+  const shot = async (n) => { await page.waitForTimeout(300); await page.screenshot({ path: `shots/${name}-${n}.jpg`, type: 'jpeg', quality: 85 }); };
+  const press = (label) => page.getByRole('button', { name: label }).first().click({ timeout: 90000 });
+  return { page, shot, press, errors };
+}
+
+async function whole(name, options) {
+  const { page, shot, press, errors } = await visit(name, options);
+  await shot('1-start');
+  await press('키오스크까지 안내');
+  await page.getByText('키오스크에서 읽을 글을 고르세요.').waitFor({ timeout: 90000 });
+  await shot('2-kiosk');
+  await press('글 고르기');
+  await shot('3-choose');
+  await page.locator('#posts button').first().click();
+  await shot('4-ticket');
+  await press('자리까지 안내');
+  await page.getByText('여기가 자리예요').waitFor({ timeout: 90000 });
+  await shot('5-seat');
+  await press('자리에 앉기');
+  await page.waitForSelector('#reader.on', { timeout: 30000 });
+  await page.waitForTimeout(3500);
+  await shot('6-read');
+  const layout = await page.evaluate(() => {
+    const r = document.querySelector('#reader').getBoundingClientRect(), a = document.querySelector('#article');
+    return { w: r.width, h: r.height, font: getComputedStyle(a).fontSize, over: a.scrollWidth > a.clientWidth + 1, title: document.querySelector('#articleTitle').textContent };
+  });
+  assert.ok(layout.title && !layout.over, '글이 스크린 밖으로 넘친다');
+  await press('다 읽었어요, 여운 길로');
+  await page.waitForTimeout(1500);
+  await shot('7-leave');
+  await press('밖까지 안내');
+  await page.waitForFunction(() => document.querySelector('#where').textContent === '여운 길', null, { timeout: 90000 });
+  await page.waitForTimeout(1500);
+  await shot('8-after');
+  await page.getByText('다 읽고 나왔어요.').waitFor({ timeout: 90000 });
+  await shot('9-out');
+  assert.deepEqual(errors, []);
+  console.log(`✔ ${name}: 처음부터 끝까지`, JSON.stringify(layout));
+}
+
+async function details() {
+  // 글 주소로 바로 열기, 동작 줄이기, 키보드만으로 닫기
+  const { page, press, errors } = await visit('link', { viewport: { width: 1280, height: 720 }, reducedMotion: 'reduce' }, '#read-blog-hello-world');
+  await page.waitForSelector('#reader.on', { timeout: 30000 });
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'article');
+  await page.keyboard.press('Escape');
+  await press('밖까지 안내');
+  await page.getByText('다 읽고 나왔어요.').waitFor({ timeout: 10000 });
+  assert.deepEqual(errors, []);
+  console.log('✔ 글 주소로 바로 열기, 동작 줄이기, Esc');
+
+  // 키보드로 걷기: 앞으로 가면 북쪽(시네마테크 쪽)으로 간다
+  const k = await visit('keys', { viewport: { width: 640, height: 400 } });
+  await k.page.keyboard.down('KeyW');
+  await k.page.waitForFunction(() => document.querySelector('#where').textContent === '로비', null, { timeout: 90000 });
+  await k.page.keyboard.up('KeyW');
+  console.log('✔ 키보드로 정문을 지나 로비까지');
+}
+
+let failed = false;
+const phone = { ...devices['iPhone 14'] };
+delete phone.defaultBrowserType;
+for (const r of await Promise.allSettled([
+  whole('pc', { viewport: { width: 1280, height: 720 } }), whole('phone', { ...phone, deviceScaleFactor: 1 }), details(),
+])) if (r.status === 'rejected') { failed = true; console.error('✖', r.reason); }
+await browser.close();
+await server.close();
+process.exit(failed ? 1 : 0);

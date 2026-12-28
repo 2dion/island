@@ -1,0 +1,68 @@
+:root { color-scheme: light; --paper: #f4f3ef; --ink: #1b1b1a; --soft: #5e5d59; --line: #cfcdc6; --mark: #d9480f; }
+* { box-sizing: border-box; min-width: 0; }
+html, body { height: 100%; }
+body { margin: 0; overflow: hidden; background: #dcdcd8; color: var(--ink); font: 16px/1.55 -apple-system, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", "Malgun Gothic", sans-serif; word-break: keep-all; overflow-wrap: anywhere; }
+[hidden] { display: none !important; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; }
+button { font: inherit; min-height: 44px; padding: 8px 18px; border: 1px solid var(--ink); border-radius: 4px; background: transparent; color: inherit; cursor: pointer; }
+button.main { background: var(--ink); color: var(--paper); }
+:focus-visible { outline: 3px solid var(--mark); outline-offset: 2px; }
+
+header { position: fixed; top: max(12px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); display: flex; align-items: center; gap: 12px; pointer-events: none; }
+header > * { pointer-events: auto; }
+h1 { margin: 0; font-size: 17px; font-weight: 700; background: var(--paper); padding: 9px 14px; border-radius: 4px; white-space: nowrap; }
+#where { margin: 0; background: var(--paper); padding: 9px 14px; border-radius: 4px; color: var(--soft); white-space: nowrap; }
+#menuButton { margin-left: auto; background: var(--paper); border-color: transparent; }
+#menu { position: fixed; top: calc(max(12px, env(safe-area-inset-top)) + 54px); right: max(12px, env(safe-area-inset-right)); width: min(320px, calc(100% - 24px)); background: var(--paper); border-radius: 4px; padding: 16px; z-index: 3; }
+#menu label { display: block; padding: 6px 0; }
+#menu input { width: 20px; height: 20px; vertical-align: -4px; accent-color: var(--ink); }
+#menu small { display: block; color: var(--soft); font-size: 14px; }
+#menu p { margin: 10px 0 0; font-size: 14px; }
+
+#card { position: fixed; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(520px, calc(100% - 24px)); background: var(--paper); border-radius: 4px; padding: 16px; }
+#card p { margin: 0 0 12px; }
+#cardButtons { display: flex; flex-wrap: wrap; gap: 8px; }
+#cardButtons button { flex: 1 1 140px; }
+
+#stick { display: none; position: fixed; left: 20px; bottom: 210px; width: 96px; height: 96px; border-radius: 50%; border: 2px solid rgb(27 27 26 / .45); background: rgb(244 243 239 / .4); pointer-events: none; }
+#stick i { position: absolute; left: 50%; top: 50%; width: 40px; height: 40px; margin: -20px; border-radius: 50%; background: rgb(27 27 26 / .55); }
+@media (pointer: coarse) { body.walking #stick { display: block; } }
+
+dialog { width: min(520px, calc(100% - 24px)); max-height: min(680px, calc(100% - 48px)); border: 0; border-radius: 6px; padding: 24px; background: var(--paper); color: var(--ink); overflow: auto; }
+dialog::backdrop { background: rgb(20 20 20 / .55); }
+dialog h2 { margin: 0 0 4px; font-size: 24px; line-height: 1.25; }
+#kioskNote { margin: 0 0 16px; color: var(--soft); }
+#posts { list-style: none; margin: 0 0 16px; padding: 0; border-top: 1px solid var(--line); }
+#posts li { border-bottom: 1px solid var(--line); }
+#posts button { width: 100%; min-height: 64px; padding: 12px 4px; border: 0; border-radius: 0; text-align: left; }
+#posts strong { display: block; font-size: 18px; }
+#posts span { color: var(--soft); font-size: 14px; }
+@media (hover: hover) { #posts button:hover strong { text-decoration: underline; text-underline-offset: 4px; } }
+
+/* 스크린. 넓은 화면에서는 3D 스크린의 네 모서리에 꼭 맞고, 휴대폰에서는 화면 전체가 된다. */
+#reader { position: fixed; z-index: 2; background: #0c0c0c; color: #efece4; opacity: 0; transition: opacity .8s; }
+#reader.on { opacity: 1; }
+body.calm #reader { transition: none; }
+article { height: 100%; overflow-y: auto; overscroll-behavior: contain; padding: clamp(24px, 7%, 72px) clamp(20px, 9%, 110px) clamp(32px, 8%, 80px); padding-top: calc(72px + env(safe-area-inset-top)); outline: none; font-size: 18px; line-height: 1.8; }
+#readerClose { position: absolute; z-index: 1; top: max(10px, env(safe-area-inset-top)); right: 18px; background: #0c0c0c; border-color: #77736a; }
+article > * { max-width: 680px; margin-inline: auto; }
+article h2 { font-size: clamp(28px, 4.2vw, 46px); line-height: 1.2; margin-block: 0 12px; text-wrap: balance; }
+article h3 { font-size: 24px; line-height: 1.35; margin-block: 1.8em .5em; }
+article h4, article h5, article h6 { font-size: 19px; margin-block: 1.6em .4em; }
+article .meta { color: #aaa69b; font-size: 15px; margin-block: 0 2.2em; }
+article a { color: #ffb084; }
+article img { max-width: 100%; height: auto; display: block; }
+article pre { background: #1c1c1b; padding: 16px; overflow-x: auto; font-size: 15px; line-height: 1.6; }
+article blockquote { margin-inline: auto; padding-inline-start: 1.2em; border-inline-start: 1px solid #77736a; color: #cfcbc0; }
+article table { display: block; overflow-x: auto; border-collapse: collapse; }
+article td, article th { border-bottom: 1px solid #44423d; padding: 8px 12px; text-align: start; }
+article .end { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 3em; padding-top: 1.6em; border-top: 1px solid #44423d; }
+article .end button.main { background: #efece4; color: #0c0c0c; }
+article .end a { display: inline-flex; align-items: center; min-height: 44px; }
+
+body.reading header, body.reading #card, body.reading #menu { display: none; }
+body.flat { overflow: auto; }
+body.flat #view, body.flat #menuButton { display: none; }
+
+@media (max-width: 480px) { h1 { font-size: 15px; padding: 10px 12px; } #where { padding: 9px 12px; font-size: 14px; } }
+@media (max-height: 460px) { #card { width: min(400px, 60%); left: auto; right: 12px; transform: none; padding: 12px; } #stick { bottom: 24px; } }

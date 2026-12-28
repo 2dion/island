@@ -1,0 +1,23 @@
+{
+  "name": "2dion-island",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "draft": "npm run build && node tools/draft.mjs",
+    "preview": "vite preview --port 4180",
+    "test": "node --test tests/plan.test.ts",
+    "test:flow": "node tests/flow.mjs"
+  },
+  "dependencies": {
+    "marked": "^18.4.4",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.188.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}
