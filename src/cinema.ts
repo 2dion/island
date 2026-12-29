@@ -58,6 +58,7 @@ export class Cinema {
   readonly group = new Group();
   readonly kioskScreens: Mesh[] = [];
   private rooms = {} as Record<Room, Group>;
+  private shell = new Group(); // 바깥 껍데기
   private doors: Door[] = [];
   private heads: { group: Object3D[]; x: number; z: number; up: number }[] = [];
   private arrows: Mesh | null = null;
@@ -84,7 +85,7 @@ export class Cinema {
       }
       this.group.add(g);
     }
-    put(this.group, parts.ext, (m) => outside(m), true);
+    put(this.shell, parts.ext, (m) => outside(m), true); this.group.add(this.shell);
     put(this.group, parts.glass, () => clearGlass()).forEach((m) => { m.renderOrder = 5; });
     this.buildDoors();
     this.buildKiosks(parts);
@@ -112,7 +113,7 @@ export class Cinema {
       if (!mirror) continue;
       const glass = d.id === 'main' || d.id === 'exit', m = new MeshBasicNodeMaterial({ fog: false, side: 2 });
       m.colorNode = glass ? U.horizon.mul(0.7) : color('#7d5a38');
-      const q = new Mesh(new PlaneGeometry(d.w, d.h), m);
+      const q = new Mesh(new PlaneGeometry(d.w + 0.2, d.h), m);
       if (d.axis === 'z') q.position.set(d.c, d.h / 2, d.at); else { q.position.set(d.at, d.h / 2, d.c); q.rotation.y = Math.PI / 2; }
       mirror.add(q);
     }
@@ -123,8 +124,8 @@ export class Cinema {
       for (const s of [-1, 1]) {
         const box = (x0: number, x1: number, y0: number, y1: number, t = 0.05) => new BoxGeometry(x1 - x0, y1 - y0, t).translate((x0 + x1) / 2, (y0 + y1) / 2, 0);
         const frame = solid
-          ? mergeGeometries([box(0, lw, 0.005, h, 0.07)])
-          : mergeGeometries([box(0, 0.07, 0.01, h), box(lw - 0.07, lw, 0.01, h), box(0.07, lw - 0.07, 0.01, 0.13), box(0.07, lw - 0.07, h - 0.08, h)]);
+          ? mergeGeometries([box(0, lw + 0.06, 0.005, h, 0.07)])
+          : mergeGeometries([box(0, 0.07, 0.01, h), box(lw - 0.07, lw + 0.06, 0.01, h), box(0.07, lw - 0.07, 0.01, 0.13), box(0.07, lw - 0.07, h - 0.08, h)]);
         const leaf = new Mesh(frame, solid ? probe(d.id === 'after' ? 'after' : 'lobby', 'timber') : probe('lobby', 'bronze'));
         if (solid) leaf.add(new Mesh(mergeGeometries([0.035 + 0.006, -(0.035 + 0.006)].map((z) => box(0.12, 0.17, 0.9, 2.1, 0.02).translate(0, 0, z))), probe('lobby', 'bronze')));
         else {
@@ -302,6 +303,7 @@ export class Cinema {
     this.rooms.lobby.visible = !inHall || open.hall > 0;
     this.rooms.after.visible = !inHall || open.after > 0;
     this.seesOutside = !inHall || open.hall > 0 || open.after > 0;
+    this.shell.visible = this.seesOutside;
     return moved;
   }
   seesOutside = true;
