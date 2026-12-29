@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>2dion Island</title>
+<meta name="claude:search" content="걸어 들어가 글을 읽는 3D 블로그의 1단계 회색 모형. 시네마테크 로비의 키오스크에서 글을 고르고, 화살표를 따라 상영관 자리에 앉아 스크린에서 글을 읽은 뒤 여운 길로 나온다.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#dcdcd8">
+<link rel="icon" href="data:,">
+  <script type="module" crossorigin src="./assets/index-WPR9sdkp.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-CgfWxHvX.css">
+</head>
+<body>
+<canvas id="view" aria-hidden="true"></canvas>
+<header>
+  <h1>2dion Island</h1>
+  <p id="where">불러오는 중</p>
+  <button id="menuButton" type="button" aria-expanded="false" aria-controls="menu">설정</button>
+</header>
+<section id="menu" hidden aria-label="설정">
+  <label><input type="checkbox" id="calm"> 동작 줄이기 <small>걷는 대신 바로 옮겨 갑니다</small></label>
+  <p id="stats"></p>
+  <p class="help">컴퓨터: W A S D나 화살표로 걷고, 끌어서 둘러봅니다. 휴대폰: 왼쪽 아래를 밀어 걷고, 다른 곳을 밀어 둘러봅니다.</p>
+</section>
+<div id="stick" aria-hidden="true"><i></i></div>
+<main id="card" aria-live="polite">
+  <p id="cardText"></p>
+  <div id="cardButtons"></div>
+</main>
+<dialog id="kiosk" aria-labelledby="kioskTitle">
+  <h2 id="kioskTitle">어떤 글을 읽을까요?</h2>
+  <p id="kioskNote"></p>
+  <ul id="posts"></ul>
+  <button id="kioskClose" type="button">닫기</button>
+</dialog>
+<div id="reader" hidden>
+  <button id="readerClose" type="button">나가기</button>
+  <article id="article" tabindex="-1" aria-labelledby="articleTitle"></article>
+</div>
+</body>
+</html>
