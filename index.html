@@ -3,24 +3,28 @@
 <head>
 <meta charset="utf-8">
 <title>2dion Island</title>
-<meta name="claude:search" content="걸어 들어가 글을 읽는 3D 블로그의 1단계 회색 모형. 시네마테크 로비의 키오스크에서 글을 고르고, 화살표를 따라 상영관 자리에 앉아 스크린에서 글을 읽은 뒤 여운 길로 나온다.">
+<meta name="description" content="마산 앞바다의 섬을 걸어 다니며 글을 읽는 3D 블로그. 시네마테크의 키오스크에서 글을 고르고, 상영관 자리에 앉아 스크린에서 읽고, 여운 길로 나옵니다.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#dcdcd8">
+<meta name="theme-color" content="#c3d6e4">
 <link rel="icon" href="data:,">
-  <script type="module" crossorigin src="./assets/index-WPR9sdkp.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-CgfWxHvX.css">
+  <script type="module" crossorigin src="./assets/index-D3M_1LY1.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-Dq2rkecL.css">
 </head>
 <body>
 <canvas id="view" aria-hidden="true"></canvas>
 <header>
   <h1>2dion Island</h1>
   <p id="where">불러오는 중</p>
+  <button id="mapButton" type="button">섬 지도</button>
   <button id="menuButton" type="button" aria-expanded="false" aria-controls="menu">설정</button>
 </header>
 <section id="menu" hidden aria-label="설정">
+  <label for="when">시간 <select id="when"><option value="now">마산의 지금</option><option value="day">낮</option><option value="dusk">해 질 녘</option><option value="night">밤</option></select></label>
+  <label for="height">눈높이 <select id="height"><option value="1.6">서서</option><option value="1.2">휠체어나 어린이</option></select></label>
   <label><input type="checkbox" id="calm"> 동작 줄이기 <small>걷는 대신 바로 옮겨 갑니다</small></label>
+  <p class="help">컴퓨터: W A S D나 화살표로 걷고, 끌어서 둘러봅니다. Shift를 누르면 빨리 걷습니다. 휴대폰: 왼쪽 아래를 밀어 걷고, 다른 곳을 밀어 둘러봅니다.</p>
   <p id="stats"></p>
-  <p class="help">컴퓨터: W A S D나 화살표로 걷고, 끌어서 둘러봅니다. 휴대폰: 왼쪽 아래를 밀어 걷고, 다른 곳을 밀어 둘러봅니다.</p>
+  <details><summary>자료 출처</summary><p id="credits"></p></details>
 </section>
 <div id="stick" aria-hidden="true"><i></i></div>
 <main id="card" aria-live="polite">
@@ -33,6 +37,15 @@
   <ul id="posts"></ul>
   <button id="kioskClose" type="button">닫기</button>
 </dialog>
+<dialog id="map" aria-labelledby="mapTitle">
+  <h2 id="mapTitle">섬 지도</h2>
+  <p class="note">글을 읽을 수 있는 곳은 시네마테크입니다. 다른 건물은 바깥만 볼 수 있어요.</p>
+  <div class="split"><div id="mapDrawing" aria-hidden="true"></div><ul id="places"></ul></div>
+  <button id="mapClose" type="button">닫기</button>
+</dialog>
+<aside id="ticket" hidden aria-label="받은 표"><b></b><span></span><i>GT관 가운데 앞줄</i></aside>
+<div id="veil" aria-hidden="true"></div>
+<div id="loading" role="status"><p>섬을 불러오는 중이에요</p><button id="textOnly" type="button">글만 보기</button></div>
 <div id="reader" hidden>
   <button id="readerClose" type="button">나가기</button>
   <article id="article" tabindex="-1" aria-labelledby="articleTitle"></article>
