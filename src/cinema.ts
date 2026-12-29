@@ -75,11 +75,11 @@ export class Cinema {
   build(parts: Record<string, Part[]>) {
     for (const r of ['lobby', 'hall', 'after'] as Room[]) {
       const g = this.rooms[r] = new Group();
-      put(g, parts[r], (m) => baked(r, m)).forEach((m) => { if (m.name === 'terrazzo') m.renderOrder = 2; });
+      put(g, parts[r], (m) => baked(r, m)).forEach((m) => { m.receiveShadow = true; if (m.name === 'terrazzo') m.renderOrder = 2; });
       if (r !== 'hall') { // 갈아 낸 바닥에 비치는 방
         const mirror = new Group();
         mirror.scale.y = -1;
-        put(mirror, parts[r], (m) => (m === 'terrazzo' ? null : baked(r, m)));
+        put(mirror, parts[r], (m) => (m === 'terrazzo' ? null : baked(r, m, true)));
         this.windowsInMirror(mirror, r);
         g.add(mirror); g.userData.mirror = mirror;
       }
@@ -96,7 +96,7 @@ export class Cinema {
 
   private windowsInMirror(mirror: Object3D, r: Room) {
     const m = new MeshBasicNodeMaterial({ fog: false, side: 2 });
-    m.colorNode = U.horizon.mul(0.8);
+    m.colorNode = U.sky.mul(0.9);
     for (const w of buildWindows()) {
       if ((w.x0 === 24) !== (r === 'after')) continue;
       const wide = Math.max(w.x1 - w.x0, w.z1 - w.z0), q = new Mesh(new PlaneGeometry(wide, w.y1 - w.y0), m);
@@ -112,7 +112,7 @@ export class Cinema {
       const mirror = (this.rooms[r as Room]?.userData.mirror) as Group | undefined;
       if (!mirror) continue;
       const glass = d.id === 'main' || d.id === 'exit', m = new MeshBasicNodeMaterial({ fog: false, side: 2 });
-      m.colorNode = glass ? U.horizon.mul(0.7) : color('#7d5a38');
+      m.colorNode = glass ? U.sky.mul(0.8) : color('#7d5a38');
       const q = new Mesh(new PlaneGeometry(d.w + 0.2, d.h), m);
       if (d.axis === 'z') q.position.set(d.c, d.h / 2, d.at); else { q.position.set(d.at, d.h / 2, d.c); q.rotation.y = Math.PI / 2; }
       mirror.add(q);
@@ -280,6 +280,7 @@ export class Cinema {
   }
   dimArrows(hide: boolean) { if (this.arrows) this.arrows.visible = !hide; }
 
+  showAll() { for (const r of Object.values(this.rooms)) r.visible = true; this.shell.visible = true; }
   /** 움직인 것이 있으면 true */
   update(dt: number, p: Point, room: RoomId, calm: boolean): boolean {
     let moved = false;

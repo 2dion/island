@@ -20,7 +20,7 @@ async function visit(name, options, hash = '') {
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   await page.goto(url + hash);
-  await page.waitForSelector('body[data-ready]', { timeout: 60000 });
+  await page.waitForSelector('body[data-ready]', { timeout: 180000 });
   const shot = async (n) => { await page.waitForTimeout(300); await page.screenshot({ path: `shots/${name}-${n}.jpg`, type: 'jpeg', quality: 85 }); };
   const press = (label) => page.getByRole('button', { name: label }).first().click({ timeout: 90000 });
   return { page, shot, press, errors };
@@ -114,9 +114,14 @@ async function details() {
 }
 
 let failed = false;
-for (const r of await Promise.allSettled([
-  whole('pc', { viewport: { width: 1280, height: 720 } }), whole('phone', { ...phone, deviceScaleFactor: 1 }), details(),
-])) if (r.status === 'rejected') { failed = true; console.error('✖', r.reason); }
+// 소프트웨어로 그려서 느리다. 긴 두 흐름은 함께, 나머지는 그 뒤에 돌린다. 이름을 붙이면 그것만 돌린다: npm run test:flow -- details
+const runs = {
+  pc: () => whole('pc', { viewport: { width: 1280, height: 720 } }), phone: () => whole('phone', { ...phone, deviceScaleFactor: 1 }), details,
+};
+const only = process.argv.slice(2);
+for (const group of [['pc', 'phone'], ['details']])
+  for (const r of await Promise.allSettled(group.filter((n) => !only.length || only.includes(n)).map((n) => runs[n]())))
+    if (r.status === 'rejected') { failed = true; console.error('✖', r.reason); }
 await browser.close();
 await server.close();
 process.exit(failed ? 1 : 0);

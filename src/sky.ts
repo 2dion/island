@@ -1,12 +1,13 @@
-// 마산의 해. 한국 시간으로 해의 자리를 구하고, 그 높이에 맞는 하늘과 빛의 색을 고른다.
+// 마산의 해. 한국 시간으로 해의 자리를 구하고, 그 높이에 맞는 찍은 하늘과 빛의 세기를 고른다.
 import { Color, Vector3 } from 'three/webgpu';
+import skies from './skies.json' with { type: 'json' };
 
 export type When = 'now' | 'day' | 'dusk' | 'night';
 const D = Math.PI / 180, LAT = 35.18 * D, LON = 128.57;
 
 export function sunAt(when: When, now = new Date()): { alt: number; az: number } {
   if (when === 'day') return { alt: 44, az: 218 };
-  if (when === 'dusk') return { alt: 4.2, az: 247 };
+  if (when === 'dusk') return { alt: 8.5, az: 243 };
   if (when === 'night') return { alt: -24, az: 300 };
   const days = now.getTime() / 864e5 - 10957.5, g = (357.529 + 0.98560028 * days) * D, q = 280.459 + 0.98564736 * days;
   const l = (q + 1.915 * Math.sin(g) + 0.02 * Math.sin(2 * g)) * D, e = 23.439 * D;
@@ -16,25 +17,23 @@ export function sunAt(when: When, now = new Date()): { alt: number; az: number }
   return { alt: alt / D, az: (Math.atan2(Math.sin(h), Math.cos(h) * Math.sin(LAT) - Math.tan(dec) * Math.cos(LAT)) / D + 180 + 360) % 360 };
 }
 
-//        높이, 하늘 위,   하늘 끝,   햇빛,     세기, 하늘빛,   세기, 해 둘레,  세기, 밤
-const KEY: [number, string, string, string, number, string, number, string, number, number][] = [
-  [-14, '#0b101b', '#2a3140', '#b4c2de', 0.34, '#76839c', 0.5, '#000000', 0, 1],
-  [-5, '#16233f', '#6b5a66', '#9db4e0', 0.16, '#6b7da8', 0.6, '#ff8a4a', 0.35, 0.9],
-  [1, '#33507e', '#e2a179', '#ff9a5a', 1.1, '#a5a6bd', 0.95, '#ff9a52', 0.9, 0.55],
-  [8, '#3f6fa8', '#ecc9a2', '#ffc58c', 2.6, '#b3c0d4', 1.2, '#ffc07a', 0.7, 0.08],
-  [25, '#4a83c2', '#cfdde6', '#ffeedd', 3.5, '#cddbe8', 1.8, '#fff0d6', 0.4, 0],
-  [60, '#3f78bd', '#c8d9e6', '#fff6ea', 3.8, '#cfdde9', 1.9, '#fff4e0', 0.35, 0],
+export type SkyName = keyof typeof skies;
+//  이 높이부터, 하늘 그림,  햇빛 세기, 하늘 밝기, 눈의 밝기, 밤
+const KEY: [number, SkyName, number, number, number, number][] = [
+  [20, 'high', 5.4, 1, 0.73, 0],
+  [10, 'low', 4.6, 1, 0.98, 0],
+  [-1, 'dusk', 4.4, 1.1, 1.2, 0.35],
+  [-9, 'blue', 0.16, 1, 1.6, 0.85],
+  [-91, 'night', 0.3, 1.25, 1.9, 1],
 ];
-export interface Light { dir: Vector3; sun: Color; sunPower: number; zenith: Color; horizon: Color; hemi: Color; hemiPower: number; glow: Color; night: number }
+export interface Light { sky: SkyName; dir: Vector3; az: number; lift: [number, number]; sun: Color; amb: Color; gain: number; expose: number; night: number }
 export function lightFor(alt: number, az: number): Light {
-  let i = 1;
-  while (i < KEY.length - 1 && KEY[i][0] < alt) i++;
-  const a = KEY[i - 1], b = KEY[i], t = Math.max(0, Math.min(1, (alt - a[0]) / (b[0] - a[0])));
-  const c = (k: number) => new Color(a[k] as string).lerp(new Color(b[k] as string), t), v = (k: number) => (a[k] as number) + ((b[k] as number) - (a[k] as number)) * t;
-  // 해가 지면 같은 쪽에 낮은 달을 둔다.
-  const up = alt < -5 ? 38 : Math.max(alt, 1.5), w = (alt < -5 ? 150 : az) * D;
+  const [, sky, power, gain, expose, night] = KEY.find((k) => alt >= k[0])!, s = skies[sky];
+  // 해가 지면 해가 진 쪽의 노을빛을, 밤에는 남동쪽 높이 뜬 달을 쓴다.
+  const up = sky === 'night' ? 48 : sky === 'blue' ? 14 : Math.max(alt, 2), w = (sky === 'night' ? 150 : az) * D;
   return {
+    sky, az: w, lift: [up, s.alt], gain, expose, night,
     dir: new Vector3(Math.sin(w) * Math.cos(up * D), Math.sin(up * D), -Math.cos(w) * Math.cos(up * D)),
-    sun: c(3), sunPower: v(4), zenith: c(1), horizon: c(2), hemi: c(5), hemiPower: v(6), glow: c(7).multiplyScalar(v(8)), night: v(9),
+    sun: new Color(...(s.sun as [number, number, number])).multiplyScalar(power), amb: new Color(...(s.sky as [number, number, number])).multiplyScalar(gain / 1.45),
   };
 }

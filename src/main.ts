@@ -3,6 +3,7 @@ import { buildings, outline, platform, road, stopAt } from './ground';
 import { U } from './look';
 import { plan, roomAt } from './plan';
 import { loadPosts, meta, postsAt, renderPost, search, type Post } from './posts';
+import { choose as chooseQuality, chosen, level } from './quality';
 import { Stage } from './scene';
 import type { When } from './sky';
 import site from './site.json';
@@ -301,9 +302,11 @@ $('menuButton').onclick = () => {
 };
 
 const when = $<HTMLSelectElement>('when'), height = $<HTMLSelectElement>('height');
-when.onchange = () => { stage.setTime(when.value as When); dirty = true; };
+when.onchange = async () => { await stage.setTime(when.value as When); dirty = true; };
 height.onchange = () => { tall = Number(height.value); stage.cinema.rise = tall > 1.4 ? 0.35 : 0; dirty = true; };
-$('credits').textContent = `${site.source} 재질 사진: Poly Haven, ambientCG (CC0). 그리기: three.js, marked (MIT). 건물은 실제 있는 건물이 아니라 새로 지어 본 것입니다.`;
+const quality = $<HTMLSelectElement>('quality');
+quality.value = chosen; quality.onchange = () => chooseQuality(quality.value);
+$('credits').textContent = `${site.source} 하늘과 재질 사진, 나무: Poly Haven, ambientCG (CC0). 그리기: three.js, marked (MIT). 건물은 실제 있는 건물이 아니라 새로 지어 본 것입니다.`;
 
 // ---- 매 장면 ----
 let last = 0, cap = 2, frames = 0, since = 0, slow = 0;
@@ -329,8 +332,8 @@ function frame(now: number) {
     const fps = (frames * 1000) / (now - since);
     // 느린 기기에서는 선명도를 한 단계씩 낮춘다.
     slow = moved && since && fps < 28 ? slow + 1 : 0;
-    if (slow > 2 && cap > 0.75) { cap = cap > 1 ? Math.max(1, cap - 0.5) : 0.75; if (cap === 1) stage.lighten(); slow = 0; stage.resize(cap); dirty = true; }
-    if (!$('menu').hidden) $('stats').textContent = `${stage.backend} · 초당 ${Math.round(fps)}장 · 선명도 ${Math.min(devicePixelRatio, cap)}배`;
+    if (slow > 2 && cap > 0.75) { cap = cap > 1 ? Math.max(1, cap - 0.5) : 0.75; stage.lighten(); slow = 0; stage.resize(cap); dirty = true; }
+    if (!$('menu').hidden) $('stats').textContent = `${stage.backend} · 화질 ${{ low: '가벼움', mid: '보통', high: '높음' }[level]} · 초당 ${Math.round(fps)}장 · 선명도 ${Math.min(devicePixelRatio, cap)}배`;
     frames = 0; since = now;
   }
   if (!moved && !dirty) return; // 멈춰 있으면 그리지 않아 배터리를 아낀다
@@ -357,7 +360,7 @@ async function start() {
   try {
     if (query.has('text')) throw new Error('글만 보기');
     await stage.init(canvas);
-    stage.setTime('now');
+    await stage.setTime('now');
     document.body.classList.add('walking');
     stage.renderer.setAnimationLoop(frame);
   } catch (e) {
@@ -383,4 +386,7 @@ async function start() {
   } else if (linked) { ticket = linked; if (!flat) stage.cinema.setScreen(linked); sit(); }
   document.body.dataset.ready = '1';
 }
-start().then(() => { if (query.has('photo')) import('./photo').then((m) => m.setup(stage, posts)); });
+start().then(() => {
+  if (query.has('photo')) import('./photo').then((m) => m.setup(stage, posts));
+  else if (!flat) stage.rest(() => { dirty = true; });
+});

@@ -10,11 +10,13 @@
 npm install
 npm run dev         # 고치면서 보기
 npm test            # 도면 검사: 문, 안내 길, 건물 자리, 물가, 해의 높이 (1초)
-npm run build && npm run test:flow   # 트램 도착부터 여운 길까지 화면에서 (Playwright 필요, 2분)
+npm run build && npm run test:flow   # 트램 도착부터 여운 길까지 화면에서 (Playwright 필요, 5분)
 npm run deploy      # 검사하고 빌드해서 gh-pages 브랜치에 올린다
 ```
 
-주소 끝에 붙이는 것: `?gl` WebGPU 대신 WebGL 2, `?text` 글만 보기, `?skip` 트램을 건너뛰고 정류장에서 시작, `#read-글id` 그 글을 바로 읽기.
+주소 끝에 붙이는 것: `?gl` WebGPU 대신 WebGL 2, `?text` 글만 보기, `?skip` 트램을 건너뛰고 정류장에서 시작, `#read-글id` 그 글을 바로 읽기, `?q=low|mid|high` 화질 정하기(설정 창에서도 고른다).
+
+화질은 기기의 메모리와 코어 수를 보고 셋 가운데 하나로 시작한다. 낮음은 작은 재질 사진과 나무 그림만, 보통은 가까운 나무 모형과 요철을 더하고, 높음은 틈의 그늘과 빛 번짐까지 더한다. 화면이 느리면 스스로 한 단계씩 덜어 낸다.
 
 ## 어디에 무엇이 있나
 
@@ -23,7 +25,9 @@ npm run deploy      # 검사하고 빌드해서 gh-pages 브랜치에 올린다
 | `src/plan.json`, `plan.ts` | 시네마테크 도면. 벽, 문, 창, 좌석, 안내 길의 치수가 여기에만 있고 보이는 벽과 막히는 벽이 같은 상자다 |
 | `src/places.json`, `ground.ts` | 여덟 건물의 자리, 섬의 길과 광장, 트램 선로 |
 | `src/site.json` | 실제 섬 윤곽, 도로, 해안선, 육지 건물, 산 (`tools/site/`가 만든다) |
-| `src/materials.json`, `look.ts` | 재질과 하늘, 바다, 유리 |
+| `src/materials.json`, `look.ts` | 재질과 하늘, 바다, 유리, 구운 방에 비치는 빛 |
+| `src/quality.ts` | 화질 셋과 기기에 맞춘 처음 값 |
+| `src/green.ts` | 나무(가까우면 잎 판, 멀면 열여섯 방향 그림)와 잔디 |
 | `src/cinema.ts` | 문, 키오스크, 게시판, 스크린, 화살표, 여운 길의 벽 |
 | `src/island.ts`, `sky.ts` | 섬의 바깥, 트램의 움직임, 한국 시간으로 구한 해 |
 | `src/scene.ts`, `walker.ts` | 눈(카메라)과 빛, 걷기와 안내 |
@@ -38,10 +42,17 @@ Python 3.11에 `bpy`가 필요하다.
 ```bash
 node tools/plan-out.ts                 # 도면을 Blender가 읽을 모양으로
 python3.11 models/cinema.py --draft    # 30초. 모양과 밝기를 볼 때
-python3.11 models/cinema.py            # 약 15분. 올릴 품질. --rooms hall 처럼 한 방만 구울 수도 있다
+python3.11 models/cinema.py            # 약 20분. 올릴 품질. --rooms hall --layer lamp 처럼 하나만 구울 수도 있다. 메모리가 모자라면 끊기니 다른 무거운 일과 함께 돌리지 않는다
 python3.11 models/town.py && python3.11 models/props.py
 node tools/pack.mjs                    # build/*.glb를 줄여 public/model/로
 NODE_PATH=$(npm root -g) node tools/look.mjs plaza:day:-20,44,-15,0.06,1.6   # 정한 자리에서 사진 찍기
+```
+
+하늘, 재질 사진, 나무는 Python(numpy, pillow)으로 다시 만든다. 나무만 모형을 미리 받아 두어야 한다.
+
+```bash
+python3 tools/sky.py && python3 tools/textures.py
+python3 -I tools/trees.py 모형폴더 && node tools/trees.mjs
 ```
 
 벽이나 가구의 크기를 바꾸면 그 방의 빛을 다시 구워야 한다. 자리만 조금 옮긴 것은 `--rooms none`으로 모양만 다시 내보낸다.
@@ -51,6 +62,7 @@ NODE_PATH=$(npm root -g) node tools/look.mjs plaza:day:-20,44,-15,0.06,1.6   # �
 - 섬 윤곽, 도로, 해안선, 육지 건물: © OpenStreetMap contributors, [ODbL](https://www.openstreetmap.org/copyright). `src/site.json`도 ODbL을 따른다.
 - 산: Copernicus DEM GLO-30, © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved.
 - 재질 사진: [Poly Haven](https://polyhaven.com), [ambientCG](https://ambientcg.com) (CC0)
+- 하늘 사진과 나무, 풀 모형: [Poly Haven](https://polyhaven.com) (CC0). 나무는 jacaranda_tree, tree_small_02, pine_tree_01, searsia_lucida, 풀은 grass_bermuda_01, grass_medium_01을 줄이고 다시 색을 입혔다
 - [three.js](https://threejs.org), [marked](https://marked.js.org) (MIT)
 
 섬의 건물은 실제로 있는 건물이 아니다. OpenStreetMap에 건물이 없는 육지의 주택가는 길을 따라 놓은 가상의 집이다.

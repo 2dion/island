@@ -8,6 +8,7 @@ from lib import *
 import numpy as np
 
 DRAFT = '--draft' in sys.argv
+ONLY = sys.argv[sys.argv.index('--layer') + 1] if '--layer' in sys.argv else None      # lamp, day, screen 가운데 하나만
 BAKE = sys.argv[sys.argv.index('--rooms') + 1].split(',') if '--rooms' in sys.argv else ['lobby', 'hall', 'after']
 D = json.load(open(os.path.join(ROOT, 'build/plan-out.json')))
 plan, walls = D['plan'], D['walls']
@@ -251,8 +252,8 @@ def screen_light():
     o = bpy.data.objects.new('s', a); o.location = (0, -(S['z'] + .3), S['y'] + S['h'] / 2); o.rotation_euler = (math.pi / 2, 0, math.pi)
     sc.collection.objects.link(o); return [o]
 
-SIZE = {'lobby': 1024, 'hall': 1024, 'after': 1024}
-SPP = 24 if DRAFT else 170
+SIZE = {'lobby': 2048, 'hall': 2048, 'after': 2048}
+SPP = 24 if DRAFT else 48
 meta = {}
 metaf = os.path.join(ROOT, 'src/light.json')
 if os.path.exists(metaf): meta = json.load(open(metaf))
@@ -277,9 +278,23 @@ def smooth(a, mask):
             out += b * w; wsum += w
     return np.where(wsum > 0, out / np.maximum(wsum, 1e-6), a)
 
+def denoise(rgb):
+    """Blender에 든 Open Image Denoise로 잡음을 지운다."""
+    import ctypes as C, glob
+    lib = os.path.join(bpy.__file__.split('/bpy/')[0], 'bpy/lib')
+    o = C.CDLL(sorted(glob.glob(f'{lib}/libOpenImageDenoise.so*'))[0], mode=C.RTLD_GLOBAL)
+    o.oidnNewDevice.restype = o.oidnNewFilter.restype = C.c_void_p
+    o.oidnGetDeviceError.argtypes = [C.c_void_p, C.POINTER(C.c_char_p)]
+    d = C.c_void_p(o.oidnNewDevice(1)); o.oidnCommitDevice(d); f = C.c_void_p(o.oidnNewFilter(d, b'RT'))
+    src = np.ascontiguousarray(rgb, np.float32); out = np.zeros_like(src); h, w = src.shape[:2]; z = C.c_size_t
+    for n, a in ((b'color', src), (b'output', out)): o.oidnSetSharedFilterImage(f, n, a.ctypes.data_as(C.c_void_p), 3, z(w), z(h), z(0), z(0), z(0))
+    o.oidnSetFilterBool(f, b'hdr', C.c_bool(True)); o.oidnCommitFilter(f); o.oidnExecuteFilter(f); e = C.c_char_p()
+    if o.oidnGetDeviceError(d, C.byref(e)): raise SystemExit(f'잡음 지우기 실패: {e.value}')
+    return np.maximum(out, 0)
+
 def bake(room, layer, objs, sky):
     t = time.time()
-    n = SIZE[room] // (2 if DRAFT else 1)
+    n = SIZE[room] // (4 if DRAFT else 1)
     ob = meshes[room]
     img = bpy.data.images.new(f'{room}_{layer}', n, n, float_buffer=True); img.colorspace_settings.name = 'Non-Color'
     for m in ob.data.materials:
@@ -292,7 +307,7 @@ def bake(room, layer, objs, sky):
     bpy.ops.object.bake(type='DIFFUSE', pass_filter={'DIRECT', 'INDIRECT'}, use_clear=True, margin=6)
     a = np.empty(n * n * 4, np.float32); img.pixels.foreach_get(a); a = a.reshape(n, n, 4)
     rgb, mask = np.maximum(a[..., :3], 0), (a[..., 3:] > 0).astype(np.float32)
-    for _ in range(2): rgb = smooth(rgb, mask)
+    clean = denoise(rgb); rgb = clean if DRAFT else clean * .85 + smooth(rgb, mask) * .15
     top = float(np.percentile(rgb.max(2)[mask[..., 0] > 0], 99.7))
     enc = np.sqrt(np.clip(rgb / top, 0, 1))
     from PIL import Image
@@ -301,15 +316,16 @@ def bake(room, layer, objs, sky):
     meta.setdefault(room, {})[layer] = round(top, 3)
     print(f'빛 {room} {layer}: {time.time() - t:.0f}초, 가장 밝은 값 {top:.2f}, 가운데 {med:.3f}', flush=True)
     for o in objs: bpy.data.objects.remove(o)
+    bpy.data.images.remove(img)
+    json.dump(meta, open(metaf, 'w'))      # 도중에 끊겨도 이미 구운 방은 쓸 수 있게
 
 for room in ('lobby', 'hall', 'after'): unwrap(meshes[room])
 for room in BAKE:
     if room == 'none': continue
     for k, o in meshes.items(): o.hide_render = False
-    bake(room, 'lamp', lights(room), 0)
-    if room == 'hall': bake(room, 'screen', screen_light(), 0)
-    else: bake(room, 'day', [], 1.6)
-json.dump(meta, open(metaf, 'w'))
+    for layer in ('lamp', 'screen' if room == 'hall' else 'day'):
+        if ONLY and layer != ONLY: continue
+        bake(room, layer, {'lamp': lambda: lights(room), 'screen': screen_light, 'day': lambda: []}[layer](), 1.6 if layer == 'day' else 0)
 
 for o in occl + [ground]: bpy.data.objects.remove(o)
 export(os.path.join(ROOT, 'build/cinema.glb'), [*meshes.values(), glass, chair, kb, kh])

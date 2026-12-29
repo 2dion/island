@@ -1,242 +1,363 @@
 // 재질과 하늘. 색과 재질 사진은 materials.json 하나에서 나오고, Blender도 같은 표로 빛을 굽는다.
 import {
-  Color, DataTexture, LinearFilter, LinearMipmapLinearFilter, MeshBasicNodeMaterial, MeshLambertNodeMaterial, NoColorSpace,
-  RepeatWrapping, RGBAFormat, SRGBColorSpace, TextureLoader, Vector3, type Node, type Texture,
+  Color, DataTexture, LinearFilter, LinearMipmapLinearFilter, MeshBasicNodeMaterial, MeshStandardNodeMaterial, NoColorSpace,
+  RepeatWrapping, RGBAFormat, SRGBColorSpace, Texture, Vector2, Vector3, type Node, type NodeMaterial,
 } from 'three/webgpu';
-import {
-  abs, attribute, cameraPosition, clamp, color as colorNode, dot, exp, float, floor, Fn, fract, fwidth, hash, max, mix as mixNodes, normalize, normalLocal, normalView, normalWorld,
-  positionViewDirection, positionWorld, pow, reflect, smoothstep, step, texture, time, transformNormalToView, uniform, uv, vec2, vec3,
-} from 'three/tsl';
+import * as TSL from 'three/tsl';
 import table from './materials.json';
+import tops from './light.json';
+import { plan } from './plan';
+import { level } from './quality';
 
-const mix = mixNodes as (...a: any[]) => any; // 형 선언이 색과 색을 섞는 쓰임을 다 담지 못한다
-const color = (hex: string) => colorNode(hex) as any;
+// 셈의 형 선언이 벡터와 수를 섞는 쓰임을 다 담지 못해 느슨하게 쓴다.
+const {abs, atan, attribute, cameraPosition, clamp, color, dot, exp, exp2, float, floor, Fn, fract, fwidth, hash, max, min, mix, normalize, normalMap, normalWorld, normalWorldGeometry, pmremTexture, positionWorld, pow, reflect, screenCoordinate, select, smoothstep, step, texture, time, transformNormalToView, uniform, uv, vec2, vec3} = TSL as any;
+
 type MatName = keyof typeof table;
-interface Entry { color: string; tex?: string; size?: number; emit?: boolean }
+interface Entry { color: string; tex?: string; size?: number; emit?: boolean; rough?: number; metal?: number }
 const entry = (name: string): Entry => (table as Record<string, Entry>)[name] ?? { color: '#888888' };
+const fine = level !== 'low';
+
+// ---- 그림 불러오기 ----
+export const loading: Promise<unknown>[] = [];
+const later: (() => Promise<unknown>)[] = [];
+let warm = false;
+/** 첫 장면에 꼭 필요하지 않은 것은 섬이 열린 뒤에 받는다. */
+export function afterStart(job: () => Promise<unknown>) { if (warm) job(); else later.push(job); }
+export async function loadRest(redraw: () => void) {
+  warm = true;
+  for (let i = 0; i < later.length; i += 4) { await Promise.all(later.slice(i, i + 4).map((j) => j().catch((e) => console.warn(e)))); redraw(); }
+  later.length = 0;
+}
+const fetchImage = (url: string, flip: boolean) => fetch(url).then((r) => { if (!r.ok) throw new Error(url); return r.blob(); })
+  .then((b) => createImageBitmap(b, { imageOrientation: flip ? 'flipY' : 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }));
+const textures = new Map<string, Texture>();
+const blank = (() => { const c = document.createElement('canvas'); c.width = c.height = 4; const x = c.getContext('2d')!; x.fillStyle = 'rgb(128 128 200)'; x.fillRect(0, 0, 4, 4); return c; })();
+interface Load { srgb?: boolean; repeat?: boolean; lite?: string; lazy?: boolean }
+/** lite가 있으면 작은 그림으로 먼저 열고, 섬이 열린 뒤에 큰 그림으로 바꾼다. lazy면 빈 그림으로 시작한다. */
+export function image(url: string, o: Load = {}): Texture {
+  const old = textures.get(url);
+  if (old) return old;
+  const t = new Texture(blank as unknown as HTMLImageElement);
+  t.colorSpace = o.srgb ? SRGBColorSpace : NoColorSpace;
+  if (o.repeat) { t.wrapS = t.wrapT = RepeatWrapping; t.anisotropy = fine ? 8 : 4; }
+  t.minFilter = LinearMipmapLinearFilter; t.generateMipmaps = true; t.flipY = false; t.needsUpdate = true;
+  const set = async (u: string) => { const i = await fetchImage(u, !!o.repeat); t.dispose(); t.image = i as unknown as HTMLImageElement; t.needsUpdate = true; };
+  const first = () => set(o.lite ?? url).catch(() => { console.warn('그림을 읽지 못했다', url); });
+  if (o.lazy) afterStart(first); else { loading.push(first()); if (o.lite && fine) afterStart(() => set(url)); }
+  textures.set(url, t);
+  return t;
+}
 
 /** 시간과 조명. 장면 전체가 이 값들을 함께 본다. */
 export const U = {
-  sun: uniform(new Vector3(0, 1, 0)), sunColor: uniform(new Color()), zenith: uniform(new Color()), horizon: uniform(new Color()),
-  glow: uniform(new Color()),       // 해 둘레의 빛
+  sun: uniform(new Vector3(0, 1, 0)), sunColor: uniform(new Color()),
   sky: uniform(new Color()),        // 위에서 내려오는 빛
-  night: uniform(0), day: uniform(1),
+  gain: uniform(1),                 // 찍은 하늘의 밝기
+  lift: uniform(new Vector2(48, 48)), // 지금 해의 높이와 찍은 하늘 속 해의 높이(도)
+  az: uniform(0),                   // 해의 방위
+  night: uniform(0),
   house: uniform(1),                // 상영관 조명
   screen: uniform(0),               // 스크린에서 나오는 빛
   calm: uniform(0),
 };
 
-const loader = new TextureLoader();
-const textures = new Map<string, Texture>();
-export const loading: Promise<unknown>[] = [];
-export function image(url: string, srgb: boolean, repeat: boolean): Texture {
-  const old = textures.get(url);
-  if (old) return old;
-  let done!: () => void;
-  loading.push(new Promise<void>((r) => { done = r; }));
-  const t = loader.load(url, () => done(), undefined, () => { console.warn('그림을 읽지 못했다', url); done(); });
-  t.colorSpace = srgb ? SRGBColorSpace : NoColorSpace;
-  if (repeat) { t.wrapS = t.wrapT = RepeatWrapping; t.anisotropy = 8; }
-  t.flipY = repeat;
-  textures.set(url, t);
-  return t;
-}
-
-/** 이어 붙는 잡음 무늬 한 장. 구름, 물결, 풀의 얼룩에 쓴다. */
-const noise = (() => {
-  const n = 256, v = new Float32Array(n * n);
-  let seed = 11;
-  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  for (let cells = 4, amp = 0.5; cells <= 64; cells *= 2, amp *= 0.55) {
-    const g = Array.from({ length: cells * cells }, rnd), s = (t: number) => t * t * (3 - 2 * t);
-    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-      const u = (x / n) * cells, w = (y / n) * cells, i = u | 0, j = w | 0, a = s(u - i), b = s(w - j), i1 = (i + 1) % cells, j1 = (j + 1) % cells;
-      v[y * n + x] += amp * ((g[j * cells + i] * (1 - a) + g[j * cells + i1] * a) * (1 - b) + (g[j1 * cells + i] * (1 - a) + g[j1 * cells + i1] * a) * b);
+/** 이어 붙는 잡음 무늬 한 장. R 얼룩, G와 B 물결의 기울기, A 잔 얼룩 */
+export const noise = (() => {
+  const n = 512, rand = (seed: number) => () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const layer = (first: number, last: number, fall: number, seed: number) => {
+    const v = new Float32Array(n * n), rnd = rand(seed);
+    for (let cells = first, amp = 0.5; cells <= last; cells *= 2, amp *= fall) {
+      const g = Array.from({ length: cells * cells }, rnd), s = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+        const u = (x / n) * cells, w = (y / n) * cells, i = u | 0, j = w | 0, a = s(u - i), b = s(w - j), i1 = (i + 1) % cells, j1 = (j + 1) % cells;
+        v[y * n + x] += amp * ((g[j * cells + i] * (1 - a) + g[j * cells + i1] * a) * (1 - b) + (g[j1 * cells + i] * (1 - a) + g[j1 * cells + i1] * a) * b);
+      }
     }
+    const lo = v.reduce((a, b) => Math.min(a, b)), hi = v.reduce((a, b) => Math.max(a, b));
+    return v.map((q) => (q - lo) / (hi - lo));
+  };
+  const blot = layer(4, 128, 0.55, 11), speck = layer(32, 256, 0.8, 5);
+  // 물결: 여러 쪽으로 가는 사인파를 더한 진짜 파도의 기울기
+  const wx = new Float32Array(n * n), wz = new Float32Array(n * n), rnd = rand(77);
+  for (let k = 0; k < 90; k++) {
+    const m = 3 + Math.floor(Math.pow(rnd(), 1.7) * 60), a = (rnd() - 0.5) * 2.6 + 0.6, kx = Math.round(m * Math.cos(a)), kz = Math.round(m * Math.sin(a)), l = Math.hypot(kx, kz) || 1, amp = Math.pow(l, -0.42), ph = rnd() * 6.283;
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const c = Math.cos(((kx * x + kz * y) / n) * 6.28318 + ph) * amp; wx[y * n + x] += (c * kx) / l; wz[y * n + x] += (c * kz) / l; }
   }
-  const lo = v.reduce((a, b) => Math.min(a, b)), hi = v.reduce((a, b) => Math.max(a, b)), d = new Uint8Array(n * n * 4);
-  const at = (x: number, y: number) => v[((y + n) % n) * n + ((x + n) % n)];
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-    const o = (y * n + x) * 4;
-    d[o] = ((at(x, y) - lo) / (hi - lo)) * 255;
-    d[o + 1] = 128 + Math.max(-127, Math.min(127, (at(x + 1, y) - at(x - 1, y)) * 1400)); // 물결의 기울기
-    d[o + 2] = 128 + Math.max(-127, Math.min(127, (at(x, y + 1) - at(x, y - 1)) * 1400));
-    d[o + 3] = 255;
-  }
+  const d = new Uint8Array(n * n * 4), q = (v: number) => Math.max(0, Math.min(255, 128 + v * 34));
+  for (let i = 0; i < n * n; i++) d.set([blot[i] * 255, q(wx[i]), q(wz[i]), speck[i] * 255], i * 4);
   const t = new DataTexture(d, n, n, RGBAFormat);
-  t.wrapS = t.wrapT = RepeatWrapping; t.minFilter = LinearMipmapLinearFilter; t.magFilter = LinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
+  t.wrapS = t.wrapT = RepeatWrapping; t.minFilter = LinearMipmapLinearFilter; t.magFilter = LinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true;
   return t;
 })();
 
-/** 어느 쪽을 보든 같은 하늘. 물과 유리에도 비친다. */
-export const skyAt = Fn(([d]: [any]) => {
-  const h = clamp(d.y, 0, 1);
-  const base = mix(U.horizon, U.zenith, pow(h, 0.45));
-  const s = max(dot(d, U.sun), 0);
-  return base.add(U.glow.mul(pow(s, 6).mul(0.35).add(pow(s, 60).mul(0.5))));
-});
+// ---- 하늘 ----
+/** 지금 걸린 하늘 그림. setSky가 안의 그림을 바꿔 낀다. */
+const skyTex = (() => { const t = new Texture(blank as unknown as HTMLImageElement); t.colorSpace = NoColorSpace; t.flipY = false; t.wrapS = RepeatWrapping; t.generateMipmaps = true; t.minFilter = LinearMipmapLinearFilter; t.needsUpdate = true; return t; })();
+const skies = new Map<string, Promise<ImageBitmap>>();
+let hung = '';
+export async function setSky(name: string) {
+  if (hung === name) return;
+  hung = name;
+  const url = `./sky/${fine ? '' : 'lite/'}${name}.webp`;
+  if (!skies.has(url)) skies.set(url, fetchImage(url, false));
+  const i = await skies.get(url)!;
+  if (hung !== name) return;
+  skyTex.dispose(); skyTex.image = i as unknown as HTMLImageElement; skyTex.needsUpdate = true;
+}
+/** 어느 쪽을 보든 찍은 하늘에서 그 방향의 빛을 읽는다. 해의 실제 높이에 맞게 위아래를 고쳐 편다. */
+const skyRead = (d: any, blur: any) => {
+  const e = clamp(d.y, 0, 1).asin().mul(180 / Math.PI), [a, b] = [U.lift.x, U.lift.y];
+  const up = select(e.lessThan(a), e.mul(b.div(a)), b.add(e.sub(a).mul(float(90).sub(b).div(float(90).sub(a)))));
+  const u = atan(d.x, d.z.negate()).sub(U.az).div(Math.PI * 2).add(0.5);
+  const v = (texture(skyTex, vec2(u, float(1).sub(up.div(90)))) as any).level(blur).rgb;
+  return exp2(v.mul(8.3264)).sub(1).div(20).mul(U.gain);
+};
+export const skyAt = (d: any, blur: any = 0) => skyRead(d, float(blur));
 
 export function skyMaterial() {
   const m = new MeshBasicNodeMaterial({ side: 1, depthWrite: false, fog: false });
   m.colorNode = Fn(() => {
-    const d = normalize(positionWorld.sub(cameraPosition));
-    const c = skyAt(d).toVar();
-    const p = d.xz.div(max(d.y, 0.06)).mul(0.055).add(vec2(time.mul(0.0006), 0));
-    const n = texture(noise, p).r.mul(0.65).add(texture(noise, p.mul(2.7)).r.mul(0.35));
-    const cloud = smoothstep(0.52, 0.86, n).mul(smoothstep(0.03, 0.3, d.y)).mul(0.75);
-    const lit = mix(U.horizon.mul(1.1), U.sunColor.mul(0.24).add(U.sky.mul(0.32)), 0.7);
-    c.assign(mix(c, lit, cloud.mul(float(1).sub(U.night.mul(0.75)))));
-    const sun = smoothstep(0.99985, 0.99996, dot(d, U.sun)).mul(float(1).sub(cloud));
-    c.addAssign(U.sunColor.mul(sun).mul(mix(4, 1.5, U.night)));
-    // 별
-    const g = d.xz.div(d.y.add(1.02)).mul(170), star = step(0.9965, hash(floor(g.x).add(floor(g.y).mul(531)).add(7000)));
-    const dot2 = smoothstep(0.42, 0.1, fract(g).sub(0.5).length());
-    return c.add(star.mul(dot2).mul(smoothstep(0.6, 1, U.night)).mul(smoothstep(0.05, 0.4, d.y)).mul(0.5));
+    const d = normalize(positionWorld.sub(cameraPosition)), c = skyAt(d).toVar(), s = dot(d, U.sun);
+    c.mulAssign(hash(screenCoordinate.x.add(screenCoordinate.y.mul(1733))).sub(0.5).mul(0.034).add(1)); // 하늘의 띠를 없애는 잔 얼룩
+    // 해는 그림에서 잘라 냈으므로 다시 그린다. 구름에 가리면 흐려진다.
+    const bare = smoothstep(0.99990, 0.99997, s).mul(float(1).sub(U.night)).mul(9), halo = pow(max(s, 0), 900).mul(0.5);
+    return c.add(U.sunColor.mul(bare.add(halo)));
   })();
   return m;
 }
+/** 재질에 비칠 바깥: 위는 하늘, 아래는 햇빛을 받은 땅 */
+export function surroundMaterial() {
+  const m = new MeshBasicNodeMaterial({ side: 1, depthWrite: false, fog: false });
+  m.colorNode = Fn(() => {
+    const d = normalize(positionWorld.sub(cameraPosition));
+    const ground = color('#6e6c58').mul(U.sky.mul(0.8).add(U.sunColor.mul(max(U.sun.y, 0)).mul(1 / Math.PI)));
+    return mix(ground, skyAt(vec3(d.x, max(d.y, 0), d.z), 1), smoothstep(-0.04, 0.01, d.y));
+  })();
+  return m;
+}
+/** 멀수록 그쪽 하늘 끝의 색으로 옅어진다. */
+export const haze = () => {
+  const d = normalize(positionWorld.sub(cameraPosition));
+  return skyAt(normalize(vec3(d.x, 0.045, d.z)), 5);
+};
 
 export function seaMaterial() {
   const m = new MeshBasicNodeMaterial();
   m.colorNode = Fn(() => {
     const p = positionWorld.xz, t = time.mul(float(1).sub(U.calm)), far = positionWorld.sub(cameraPosition).length();
-    const a = texture(noise, p.mul(0.021).add(vec2(t.mul(0.009), t.mul(0.006)))).gb.sub(0.5);
-    const b = texture(noise, p.mul(0.067).add(vec2(t.mul(-0.016), t.mul(0.011)))).gb.sub(0.5);
-    const w = a.add(b).mul(mix(0.34, 0.1, smoothstep(40, 1500, far)));
-    const n = normalize(vec3(w.x, 1, w.y)), v = normalize(cameraPosition.sub(positionWorld));
+    const g = (s: number, x: number, z: number) => texture(noise, p.mul(s).add(vec2(t.mul(x), t.mul(z)))).gb.sub(0.5);
+    const near = smoothstep(420, 20, far), wide = texture(noise, p.mul(0.0017).add(t.mul(0.0006))).r;
+    const w = g(0.0023, 0.002, 0.001).mul(0.9).add(g(0.011, 0.006, 0.004).mul(0.85)).add(g(0.043, -0.013, 0.009).mul(0.7)).add(g(0.17, 0.03, 0.022).mul(near.mul(0.6)));
+    const calmer = mix(0.6, 0.035, smoothstep(30, 700, far)).mul(wide.mul(0.7).add(0.65));
+    const n = normalize(vec3(w.x.mul(calmer), 1, w.y.mul(calmer))), v = normalize(cameraPosition.sub(positionWorld));
     const r = reflect(v.negate(), n).toVar();
-    r.y.assign(abs(r.y));
-    const f = pow(float(1).sub(max(dot(n, v), 0)), 4).mul(0.86).add(0.04);
-    const deep = color('#17414a').mul(U.sky.mul(0.4).add(U.sunColor.mul(0.1)));
-    const spark = pow(max(dot(normalize(r), U.sun), 0), 220).mul(U.sunColor).mul(1.6);
-    return mix(deep, skyAt(normalize(r)), f).add(spark);
+    r.y.assign(abs(r.y).add(0.015));
+    const f = pow(float(1).sub(max(dot(n, v), 0)), 5).mul(0.96).add(0.02);
+    const light = U.sky.mul(0.9).add(U.sunColor.mul(max(U.sun.y, 0)).mul(0.32));
+    const deep = mix(color('#0b2b30'), color('#1c4a48'), w.x.add(w.y).mul(0.6).add(0.4)).mul(light).mul(0.55);
+    const spark = pow(max(dot(normalize(r), U.sun), 0), mix(900, 160, smoothstep(30, 1500, far))).mul(U.sunColor).mul(2.2);
+    return mix(deep, skyAt(normalize(r), mix(1, 4, smoothstep(30, 900, far))), f).add(spark.mul(f.mul(3).add(0.1)));
   })();
   return m;
 }
 
-function albedo(name: string): Node<'vec3'> {
+// ---- 재질의 바탕 ----
+/** 사진의 결은 평균이 1이 되게 만들어 두었다(tools/textures.py). */
+const grain = (tex: string, at: any = uv()) => { const s = texture(image(`./tex/${tex}.webp`, { repeat: true, lite: `./tex/lite/${tex}.webp` }), at).rgb; return s.mul(s).mul(4); };
+function albedo(name: string, at?: any): any {
   const e = entry(name), c = color(e.color);
-  return (e.tex ? c.mul(texture(image(`./tex/${e.tex}.webp`, false, true), uv()).rgb.mul(2)) : c);
+  return e.tex ? c.mul(grain(e.tex, at)) : c;
+}
+const relief = (tex: string, at: any = uv()) => texture(image(`./tex/${tex}-n.webp`, { repeat: true, lazy: true }), at);
+/** 사진 속 거칠기의 평균. 표의 값이 평균이 되도록 옮긴다. */
+const MEAN: Record<string, number> = { plaster: 0.92, oak: 0.53, concrete: 0.74, grass: 0.69, paving: 0.9, slab: 0.54, brick: 0.92, asphalt: 0.66, tile: 0.24, cloth: 0.81, terrazzo: 0.29, bark: 0.9 };
+function dress(m: MeshStandardNodeMaterial, name: string, bump = 1) {
+  const e = entry(name);
+  m.metalnessNode = float(e.metal ?? 0);
+  const rough = e.rough ?? (e.tex ? MEAN[e.tex] : 0.7);
+  if (e.tex && fine) {
+    const n = relief(e.tex), xy = n.xy.mul(2).sub(1);
+    m.normalNode = normalMap(vec3(n.xy, max(float(1).sub(dot(xy, xy)), 0.04).sqrt().mul(0.5).add(0.5)), vec2(bump, bump) as any);
+    m.roughnessNode = clamp(n.z.sub(MEAN[e.tex]).add(rough), 0.05, 1);
+  } else m.roughnessNode = float(rough);
 }
 
-/** 창유리. 하늘이 비치고, 밤에는 방마다 다른 불빛이 샌다. */
+/** 창유리. 하늘이 비치고, 안에는 방이 있는 것처럼 보인다. 밤에는 방마다 다른 불빛이 샌다. */
 function paneMaterial(name: string) {
-  const m = new MeshBasicNodeMaterial();
-  m.colorNode = Fn(() => {
-    const v = normalize(cameraPosition.sub(positionWorld)), n = normalWorld;
-    const f = pow(float(1).sub(max(dot(n, v), 0)), 4).mul(0.8).add(0.12);
-    const inside = albedo(name).mul(U.sky).mul(0.3);
-    const cell = floor(positionWorld.x.mul(0.31).add(positionWorld.z.mul(0.31))).add(floor(positionWorld.y.mul(0.26)).mul(17)).add(900);
-    const lit = hash(cell).mul(0.75).add(0.25).mul(U.night).mul(0.62);
-    const r = reflect(v.negate(), n).toVar(); r.y.assign(abs(r.y));
-    return mix(inside.add(color('#ffcf94').mul(lit)), skyAt(normalize(r)), f);
+  const m = new MeshStandardNodeMaterial({ metalness: 0, roughness: 0.04 });
+  const n = normalWorldGeometry, q = positionWorld, side = step(abs(n.x), abs(n.z));
+  // 판유리는 조금씩 휘어 있어 비친 풍경이 일그러진다.
+  const pane = floor(mix(q.z, q.x, side).div(1.5)), tilt = vec2(hash(pane.add(51)), hash(pane.add(87))).sub(0.5).mul(0.02), w = texture(noise, vec2(mix(q.z, q.x, side), q.y).mul(0.045)).a.sub(0.5).mul(0.03);
+  m.normalNode = transformNormalToView(normalize(n.add(vec3(tilt.x.add(w), tilt.y, tilt.x.add(w)))));
+  m.colorNode = color('#0c1012');
+  m.emissiveNode = Fn(() => {
+    if (name === 'pool') return color('#000000');
+    // 유리 뒤에 폭 5 m, 높이 3.4 m, 깊이 6 m의 방이 이어진다고 보고 시선이 닿는 면을 고른다.
+    const v = normalize(q.sub(cameraPosition)), along = mix(v.z, v.x, side), deep = max(abs(mix(v.x, v.z, side)), 0.02), up = v.y, u = mix(q.z, q.x, side).div(5), h = q.y.div(3.4);
+    const cell = floor(u).add(floor(h).mul(37)).add(400), fu = fract(u).mul(5), fh = fract(h).mul(3.4);
+    const tx = select(along.greaterThan(0), float(5).sub(fu), fu).div(max(abs(along), 0.001)), ty = select(up.greaterThan(0), float(3.4).sub(fh), fh).div(max(abs(up), 0.001)), tz = float(6).div(deep);
+    const t = min(tx, min(ty, tz)), back = step(tz, min(tx, ty)), lid = step(ty, min(tx, tz)), far = t.mul(deep).div(6);
+    const wall = mix(color('#8f887c'), color('#b9ab97'), hash(cell.add(9))).mul(mix(1, 0.8, back)).mul(mix(1, select(up.greaterThan(0), 1.15, 0.55), lid));
+    const day = U.sky.mul(exp(far.mul(-2.1))).mul(0.34);
+    const on = step(0.45, hash(cell)).mul(U.night), lamp = color('#ffcf94').mul(on).mul(mix(1.05, 0.6, far));
+    const tube = lid.mul(step(0, up)).mul(smoothstep(0.18, 0.1, abs(fract(far.mul(3)).sub(0.5)))).mul(on).mul(2);
+    return wall.mul(day.add(lamp)).add(color('#fff0d8').mul(tube)).mul(0.8);
   })();
   return m;
 }
 
-const outdoor = new Map<string, MeshLambertNodeMaterial | MeshBasicNodeMaterial>();
-/** 바깥에 쓰는 재질. 햇빛은 실시간이고, 밤에는 벽 아래쪽을 비추는 등을 흉내 낸다. */
+const outdoor = new Map<string, NodeMaterial>();
+/** 바깥에 쓰는 재질. 햇빛과 하늘빛은 실시간이고, 밤에는 벽 아래쪽을 비추는 등을 흉내 낸다. */
 export function outside(name: string, layer = 0) {
   const key = name + layer, old = outdoor.get(key);
   if (old) return old;
-  let m: MeshLambertNodeMaterial | MeshBasicNodeMaterial;
+  let m: NodeMaterial;
   if (name === 'glass' || name === 'pane') m = paneMaterial(name);
   else if (entry(name).emit) {
     m = new MeshBasicNodeMaterial();
-    m.colorNode = color(entry(name).color).mul(mix(0.75, 2.2, U.night));
+    (m as MeshBasicNodeMaterial).colorNode = color(entry(name).color).mul(mix(0.9, 2.6, U.night));
   } else {
-    m = new MeshLambertNodeMaterial();
-    const a = albedo(name);
-    if (name === 'leaf' || name === 'pine') {
-      const seed = attribute('tint', 'float') as Node<'float'>;
-      const q = positionWorld, leafy = texture(noise, q.xz.add(q.y.mul(0.73)).mul(0.31)).r.mul(0.55).add(texture(noise, vec2(q.x.add(q.z), q.y.sub(q.z)).mul(0.47)).r.mul(0.45));
-      m.colorNode = a.mul(seed.mul(0.5).add(0.75)).mul(positionWorld.y.mul(0.07).add(0.5)).mul(leafy.mul(1.1).add(0.45));
-      // 각진 덩어리 대신 둥근 잎 뭉치처럼 빛을 받고, 잎 사이가 성기게 비친다.
-      const root = attribute('root', 'vec2') as any, round = normalize(q.sub(vec3(root.x, 4.6, root.y)).mul(vec3(1, 1.3, 1)));
-      m.normalNode = transformNormalToView(normalize(mix(normalLocal, round, 0.75)));
-      const rim = float(1).sub(abs(dot(round, normalize(cameraPosition.sub(q)))));
-      m.opacityNode = step(rim.mul(rim).mul(0.36).add(0.27), leafy); m.alphaTest = 0.5; m.side = 2;
-      m.emissiveNode = a.mul(U.sunColor).mul(0.03);
-    } else {
-      const blot = texture(noise, positionWorld.xz.mul(0.037)).r.mul(0.22).add(0.89); // 넓은 면이 한 색으로 보이지 않게
-      m.colorNode = name === 'paving' || name === 'asphalt' || name === 'concrete' ? a.mul(blot) : a;
-      const wall = float(1).sub(abs(normalWorld.y));
-      m.emissiveNode = a.mul(color('#ffc890')).mul(U.night).mul(wall).mul(name === 'concrete' ? 0.12 : 1).mul(exp(max(positionWorld.y, 0).mul(-0.16))).mul(0.5);
-    }
+    const s = m = new MeshStandardNodeMaterial(), q = positionWorld;
+    dress(s, name);
+    const flat = abs(normalWorldGeometry.y), wall = smoothstep(0.7, 0.3, flat), along = q.x.add(q.z);
+    // 오래 쓴 티: 넓은 얼룩, 벽을 타고 내린 빗물 자국, 땅에 닿는 곳의 때
+    const blot = texture(noise, q.xz.mul(0.021)).r.mul(0.6).add(texture(noise, q.xz.mul(0.13)).r.mul(0.4)).sub(0.5);
+    const rain = smoothstep(0.52, 0.8, texture(noise, vec2(along.mul(0.21), q.y.mul(0.012))).r), foot = exp(max(q.y, 0).mul(-2.6));
+    const shiny = (entry(name).metal ?? 0) > 0.3 || (entry(name).rough ?? 1) < 0.4;
+    const aged = mix(blot.mul(shiny ? 0.12 : 0.42).add(1), float(1).sub(rain.mul(shiny ? 0.07 : 0.16)).sub(foot.mul(shiny ? 0 : 0.2)), wall);
+    const a = albedo(name).mul(aged).toVar();
+    s.colorNode = a;
+    if (name === 'zinc' && fine) { const seam = floor(along.div(0.93)); s.roughnessNode = float(0.42).add(hash(seam.add(3000)).mul(0.14)).add(blot.mul(0.2)); s.colorNode = a.mul(hash(seam.add(1000)).mul(0.14).add(0.93)); }
+    // 벽 아래에 3.3 m마다 놓인 등이 위로 퍼지며 비춘다.
+    const y = max(q.y, 0), off = abs(fract(along.div(3.3)).sub(0.5)).mul(3.3), cone = smoothstep(y.mul(0.42).add(0.5), 0, off).mul(exp(y.mul(-0.27))).mul(1.5).add(exp(y.mul(-0.2)).mul(0.16));
+    s.emissiveNode = a.mul(color('#ffc890')).mul(U.night).mul(wall).mul(name === 'concrete' ? 0.12 : 1).mul(cone).mul(0.62);
     if (layer) { m.polygonOffset = true; m.polygonOffsetFactor = -layer; m.polygonOffsetUnits = -layer * 4; }
   }
+  m.shadowSide = 2;
   outdoor.set(key, m);
   return m;
 }
 
-/** 풀밭. 가까이는 재질 사진, 멀리는 얼룩으로 보인다. */
+/** 풀밭의 색. 바닥과 풀포기가 같은 값을 쓴다. */
+export const lawnTint = (p: any) => {
+  const spots = texture(noise, p.mul(0.006)).r, mid = texture(noise, p.mul(0.037)).r, dry = smoothstep(0.42, 0.75, spots.mul(0.6).add(mid.mul(0.4)));
+  return mix(color('#66723c'), color('#97895a'), dry).mul(mid.mul(0.35).add(0.82));
+};
 export function grassMaterial() {
-  const m = new MeshLambertNodeMaterial();
-  const p = positionWorld.xz;
-  const spots = texture(noise, p.mul(0.011)).r, fine = texture(noise, p.mul(0.09)).r;
-  m.colorNode = texture(image('./tex/grass.webp', false, true), p.mul(0.4)).rgb.mul(2).mul(mix(color('#6d7550'), color('#8b8766'), spots)).mul(fine.mul(0.5).add(0.72));
+  const m = new MeshStandardNodeMaterial({ metalness: 0, roughness: 0.95 });
+  const p = positionWorld.xz, turn = vec2(p.x.mul(0.8).sub(p.y.mul(0.6)), p.x.mul(0.6).add(p.y.mul(0.8)));
+  // 같은 무늬가 되풀이되어 보이지 않게 크기와 방향이 다른 두 겹을 얼룩으로 섞는다.
+  const pick = smoothstep(0.4, 0.6, texture(noise, p.mul(0.05)).a);
+  m.colorNode = mix(grain('grass', p.mul(0.5)), grain('grass', turn.mul(0.21)), pick).mul(lawnTint(p));
+  if (fine) m.normalNode = transformNormalToView(normalize(vec3(relief('grass', p.mul(0.5)).x.sub(0.5).mul(1.1), 1, relief('grass', p.mul(0.5)).y.sub(0.5).mul(1.1))));
   return m;
 }
 
 /** 육지의 집과 아파트. 창은 무늬로 그리고, 멀어서 뭉개질 크기가 되면 평균색으로 바뀐다. */
 export function townMaterial() {
-  const m = new MeshLambertNodeMaterial();
-  const side = step(abs(normalWorld.y), 0.5), along = mix(positionWorld.x, positionWorld.z, step(abs(normalWorld.z), abs(normalWorld.x)));
-  const g = vec2(along.div(3.4), positionWorld.y.div(2.9)), f = fract(g);
-  const sharp = smoothstep(0.9, 0.25, max(fwidth(g.x), fwidth(g.y)));
-  const win = step(0.2, f.x).mul(step(f.x, 0.8)).mul(step(0.3, f.y)).mul(step(f.y, 0.78)).mul(side);
-  const k = mix(side.mul(0.29), win, sharp);
-  const tint = attribute('tint', 'vec3') as Node<'vec3'>;
-  const roof = tint.mul(0.72);
-  m.colorNode = mix(mix(roof, tint, side), color('#4b565c'), k.mul(0.72));
-  const lit = step(0.52, hash(floor(g.x).add(floor(g.y).mul(61)).add(5000)));
-  m.emissiveNode = color('#ffc27d').mul(U.night).mul(mix(side.mul(0.11), win.mul(lit), sharp)).mul(0.75);
+  const m = new MeshStandardNodeMaterial({ metalness: 0 });
+  const n = normalWorldGeometry, q = positionWorld, side = step(abs(n.y), 0.5), along = mix(q.x, q.z, step(abs(n.z), abs(n.x)));
+  const tint = attribute('tint', 'vec3'), own = hash(floor(tint.x.mul(991)).add(floor(tint.y.mul(613)))), wide = mix(3.1, 4.3, own);
+  const g = vec2(along.div(wide), q.y.div(2.85)), f = fract(g), cell = floor(g.x).add(floor(g.y).mul(61));
+  const sharp = smoothstep(0.8, 0.2, max(fwidth(g.x), fwidth(g.y)));
+  // 아파트의 새시: 층마다 난간과 유리, 세대 사이의 벽. 커튼이 걸린 집과 어두운 집이 섞여 있다.
+  const win = smoothstep(0.14, 0.17, f.x).mul(smoothstep(0.86, 0.83, f.x)).mul(smoothstep(0.24, 0.28, f.y)).mul(smoothstep(0.84, 0.8, f.y)).mul(side);
+  const bar = smoothstep(0.03, 0.015, abs(f.x.sub(0.5))).mul(win), slab = smoothstep(0.94, 0.97, f.y).mul(side);
+  const drape = hash(cell.add(700)), glass = mix(color('#2a3337'), color('#8d8c86'), smoothstep(0.55, 1, drape).mul(0.7));
+  const dirt = texture(noise, vec2(along.mul(0.043), q.y.mul(0.009))).r.mul(0.3).add(0.78), roof = texture(noise, q.xz.mul(0.05)).a.mul(0.4).add(0.7);
+  const wall = tint.mul(0.74).mul(dirt).mul(float(1).sub(slab.mul(0.16).mul(sharp)));
+  const k = mix(side.mul(0.36), win.mul(float(1).sub(bar)), sharp);
+  m.colorNode = mix(mix(tint.mul(0.6).mul(roof), wall, side), mix(color('#6a7070'), glass, sharp), k.mul(0.78));
+  m.roughnessNode = mix(0.9, 0.12, win.mul(sharp).mul(step(drape, 0.7)));
+  const lit = step(0.52, hash(cell.add(5000))), warm = mix(color('#ffb86a'), color('#ffe9c8'), hash(cell.add(90)));
+  m.emissiveNode = warm.mul(U.night).mul(mix(side.mul(0.11), win.mul(lit).mul(hash(cell.add(31)).mul(0.7).add(0.3)), sharp)).mul(0.9);
   return m;
 }
 
 export function hillMaterial() {
-  const m = new MeshLambertNodeMaterial();
-  const p = positionWorld.xz, n = texture(noise, p.mul(0.0011)).r.mul(0.5).add(texture(noise, p.mul(0.008)).r.mul(0.5));
-  const woods = mix(color('#39492f'), color('#6d6a45'), n), flat = mix(color('#8c8a7c'), color('#a19d8e'), n);
-  m.colorNode = mix(flat, woods, smoothstep(14, 46, positionWorld.y));
+  const m = new MeshStandardNodeMaterial({ metalness: 0, roughness: 1 });
+  const p = positionWorld.xz, wide = texture(noise, p.mul(0.0011)).r, crown = texture(noise, p.mul(0.011)), leafy = texture(noise, p.mul(0.034));
+  // 멀리서 본 숲: 나무 하나하나의 둥근 머리가 만드는 얼룩과 요철
+  const woods = mix(mix(color('#2b3a22'), color('#4b4f2c'), wide), color('#5d5133'), smoothstep(0.62, 0.8, texture(noise, p.mul(0.004)).r)).mul(crown.a.mul(0.7).add(leafy.a.mul(0.6)).add(0.36));
+  const flat = mix(color('#7f7c6c'), color('#9b9685'), wide), tall = smoothstep(14, 46, positionWorld.y.add(crown.r.mul(12)));
+  m.colorNode = mix(flat, woods, tall);
+  const slope = (s: number, k: number) => { const f = (x: number, z: number) => texture(noise, p.add(vec2(x, z)).mul(s)).a; return vec2(f(k, 0).sub(f(-k, 0)), f(0, k).sub(f(0, -k))); };
+  const soft = (s: number) => smoothstep(0.02, 0.004, max(fwidth(p.x), fwidth(p.y)).mul(s));
+  const b = slope(0.011, 3).mul(soft(0.011)).add(slope(0.034, 1).mul(0.6).mul(soft(0.034))).mul(tall).mul(-1.5);
+  m.normalNode = transformNormalToView(normalize(normalWorldGeometry.add(vec3(b.x, 0, b.y))));
   return m;
 }
 
-const shade = (warm = 0.55) => normalWorld.y.mul(1 - warm).add(warm); // 위를 보는 면이 밝다
-
+// ---- 실내 ----
 export type Room = 'lobby' | 'hall' | 'after';
-import tops from './light.json';
-const flat = (h: string) => color(h);
+/** 방마다 한 점에서 둘러본 그림. 반짝이는 재질에 방이 비친다. scene.ts가 채운다. */
+export const mirrorOf: Record<Room, any> = { lobby: null, hall: null, after: null };
+export const probeAt = (r: Room) => { const b = plan.rooms.find((q) => q.id === r)!; return new Vector3((b.x0 + b.x1) / 2, r === 'hall' ? 9 : 2.2, (b.z0 + b.z1) / 2); };
+const roomBox = (r: Room) => { const b = plan.rooms.find((q) => q.id === r)!; return [vec3(b.x0, 0, b.z0), vec3(b.x1, b.h, b.z1)] as const; };
+const empty = new Texture(); empty.image = { width: 0, height: 0 } as any;
+/** 방을 상자로 보고, 보는 자리에서 실제로 비칠 곳을 찾아 읽는다. */
+function reflection(room: Room, n: any, rough: any, f0: any) {
+  const v = normalize(cameraPosition.sub(positionWorld)), r = reflect(v.negate(), n), [lo, hi] = roomBox(room), c = probeAt(room);
+  const far = max(hi.sub(positionWorld).div(r), lo.sub(positionWorld).div(r)), t = max(min(far.x, min(far.y, far.z)), 0);
+  const d = positionWorld.add(r.mul(t)).sub(vec3(c.x, c.y, c.z));
+  const node = pmremTexture(empty, normalize(d), rough); mirrorOf[room] ??= []; mirrorOf[room].push(node);
+  const nv = clamp(dot(n, v), 0, 1), fres = pow(float(1).sub(nv), 5);
+  return node.mul(mix(f0, max(vec3(float(1).sub(rough)), f0), fres.mul(float(1).sub(rough.mul(0.5))))).mul(room === 'hall' ? U.house.mul(0.96).add(0.04) : float(1));
+}
+/** 요철이 있는 재질의 세계 방향 */
+function bumped(name: string, k: number): any {
+  const e = entry(name);
+  if (!e.tex || !fine) return normalWorldGeometry;
+  const n = relief(e.tex).xy.sub(0.5).mul(2 * k), g = normalWorldGeometry;
+  // 도면의 면은 모두 축에 나란하므로 무늬 좌표의 방향을 바로 안다(models/lib.py의 quad).
+  const ax = step(0.7, abs(g.x)), ay = step(0.7, abs(g.y)), az = float(1).sub(ax).sub(ay);
+  return normalize(g.add(vec3(n.x.mul(ay.add(az)), n.y.mul(ax.add(az)), n.x.mul(ax).add(n.y.mul(ay)))));
+}
+const roughOf = (name: string): any => { const e = entry(name), r = e.rough ?? (e.tex ? MEAN[e.tex] : 0.7); return e.tex && fine ? clamp(relief(e.tex).z.sub(MEAN[e.tex]).add(r), 0.05, 1) : float(r); };
+const f0Of = (name: string, a: any) => mix(vec3(0.04), a, entry(name).metal ?? 0);
+const lampAt: Record<Room, number> = { lobby: 6, hall: 24, after: 4.4 };
+/** 구운 빛에는 방향이 없으므로, 천장 쪽에서 온다고 보고 요철만큼 밝기를 고친다. */
+const lean = (room: Room, n: any) => {
+  const c = probeAt(room), l = normalize(vec3(room === 'after' ? c.x : mix(positionWorld.x, c.x, 0.35), lampAt[room], room === 'after' ? positionWorld.z : mix(positionWorld.z, c.z, 0.5)).sub(positionWorld));
+  const s = (q: any) => dot(q, l).mul(0.5).add(0.62);
+  return clamp(s(n).div(s(normalWorldGeometry)), 0.3, 1.8);
+};
 
-/** 실내의 껍데기. 미리 구운 빛 두 겹을 지금의 조명과 바깥 밝기로 섞는다. */
-export function baked(room: Room, name: string, reflection = false) {
-  const m = new MeshBasicNodeMaterial({ fog: false });
-  const t = tops as Record<Room, Record<string, number>>;
+/** 실내의 껍데기. 미리 구운 빛 두 겹을 지금의 조명과 바깥 밝기로 섞고, 창으로 든 햇빛은 실시간으로 더한다. */
+export function baked(room: Room, name: string, mirrored = false) {
+  const t = tops as Record<Room, Record<string, number>>, e = entry(name);
+  if (e.emit) { const m = new MeshBasicNodeMaterial({ fog: false }); m.colorNode = color(e.color).mul(room === 'hall' ? U.house.mul(3).add(0.08) : float(3.2)); return m; }
   const second = room === 'hall' ? 'screen' : 'day';
-  const layer = (k: string) => { const s = texture(image(`./model/${room}-${k}.webp`, false, false), uv(1)).rgb; return s.mul(s).mul(t[room][k]); };
-  const lampK = room === 'hall' ? U.house.mul(GAIN.hall) : float(GAIN[room]), secondK = room === 'hall' ? U.screen : U.sky.mul(GAIN[`${room}Day`]);
-  if (entry(name).emit) { m.colorNode = flat(entry(name).color).mul(room === 'hall' ? U.house.mul(1.5).add(0.05) : float(1.6)); return m; }
-  const light = layer('lamp').mul(lampK).add(layer(second).mul(secondK));
-  m.colorNode = albedo(name).mul(light);
-  if (name === 'terrazzo' && !reflection) {
+  const layer = (k: string) => { const s = texture(image(`./model/${room}-${k}.webp`), uv(1)).rgb; return s.mul(s).mul(t[room][k]); };
+  const light = layer('lamp').mul(room === 'hall' ? U.house : float(1)).add(layer(second).mul(room === 'hall' ? U.screen : U.sky)).toVar();
+  const lit = !mirrored && room !== 'hall', m: any = lit ? new MeshStandardNodeMaterial({ fog: false }) : new MeshBasicNodeMaterial({ fog: false });
+  const a = albedo(name).toVar(), metal = fine ? e.metal ?? 0 : 0, body = a.mul(1 - metal);
+  if (mirrored) { m.colorNode = body.mul(light).add(a.mul(metal * 0.4).mul(light)); return m; }
+  const strength = ({ plaster: 0.9, oak: 0.8, terrazzo: 0, carpet: 1, hallpanel: 1 } as Record<string, number>)[name] ?? 0.7;
+  const n = bumped(name, strength).toVar(), rough = roughOf(name).toVar();
+  const glow = min(light.r.add(light.g).add(light.b).mul(1.1), 1); // 어두운 구석에는 밝은 방이 비치지 않는다
+  const out = body.mul(light).mul(lean(room, n)).add(name === 'terrazzo' ? vec3(0) : reflection(room, n, rough, f0Of(name, a)).mul(glow));
+  if (lit) {
+    m.setupEnvironment = () => null; // 바깥 하늘은 이 방에 비치지 않는다
+    m.colorNode = body; m.emissiveNode = out; m.roughnessNode = max(rough, 0.25); m.metalnessNode = float(0); m.normalNode = transformNormalToView(n);
+  } else m.colorNode = out;
+  if (name === 'terrazzo') {
     // 갈아 낸 돌바닥: 바닥 아래에 뒤집어 놓은 방이 비쳐 보인다.
-    const f = pow(float(1).sub(abs(dot(normalView, positionViewDirection))), 3);
-    m.transparent = true; m.opacityNode = float(0.94).sub(f.mul(0.5));
+    const v = normalize(cameraPosition.sub(positionWorld)), f = pow(float(1).sub(abs(v.y)), 4);
+    m.transparent = true; m.opacityNode = float(0.955).sub(f.mul(0.5)).add(texture(noise, positionWorld.xz.mul(0.4)).a.sub(0.5).mul(0.05));
   }
   return m;
 }
-export const GAIN: Record<string, number> = { lobby: 1, hall: 1, after: 1, lobbyDay: 1, afterDay: 1 };
 
 /** 실내에서 움직이거나 되풀이되는 것(문, 키오스크, 좌석). 방의 평균 빛으로 비춘다. */
 export function probe(room: Room, name: string) {
-  const m = new MeshBasicNodeMaterial({ fog: false }), a = albedo(name);
+  const m = new MeshBasicNodeMaterial({ fog: false }), a = albedo(name).toVar(), n = normalWorld, metal = fine ? entry(name).metal ?? 0 : 0;
+  let light: any;
   if (room === 'hall') {
-    const front = max(normalWorld.z.negate(), 0).mul(0.75).add(max(normalWorld.y, 0).mul(0.35));
-    m.colorNode = a.mul(color('#ffe9d0').mul(U.house).mul(shade(0.45)).mul(0.5).add(color('#fff4e6').mul(U.screen).mul(front).mul(0.5)));
-  } else {
-    const v = normalWorld.y.mul(0.22).add(normalWorld.z.mul(0.1)).add(0.68);
-    m.colorNode = a.mul(color('#fff1e0').mul(0.8).add(U.sky.mul(0.18))).mul(v);
-  }
+    const front = max(n.z.negate(), 0).mul(0.75).add(max(n.y, 0).mul(0.35)), foot = smoothstep(-0.1, 0.9, fract(positionWorld.y.div(0.45)).mul(0.4).add(n.y.mul(0.5)).add(0.4));
+    light = color('#ffe3c4').mul(U.house).mul(n.y.mul(0.55).add(0.45)).mul(foot).mul(0.5).add(color('#fff4e6').mul(U.screen).mul(front).mul(0.5));
+  } else light = color('#fff1e0').mul(0.8).add(U.sky.mul(0.18)).mul(n.y.mul(0.24).add(n.z.mul(0.1)).add(0.66));
+  m.colorNode = a.mul(1 - metal * 0.9).mul(light).add(reflection(room, n, float(entry(name).rough ?? 0.6), f0Of(name, a)).mul(room === 'hall' ? 0.35 : 1));
   return m;
 }
 
@@ -244,9 +365,9 @@ export function probe(room: Room, name: string) {
 export function clearGlass() {
   const m = new MeshBasicNodeMaterial({ transparent: true, side: 2, depthWrite: false });
   const v = normalize(cameraPosition.sub(positionWorld));
-  const f = pow(float(1).sub(abs(dot(normalWorld, v))), 4).mul(0.75).add(0.07);
+  const f = pow(float(1).sub(abs(dot(normalWorld, v))), 5).mul(0.85).add(0.075);
   const r = reflect(v.negate(), normalWorld);
-  m.colorNode = skyAt(normalize(vec3(r.x, abs(r.y), r.z))).mul(0.9);
+  m.colorNode = skyAt(normalize(vec3(r.x, abs(r.y), r.z)), 1).mul(0.9);
   m.opacityNode = f;
   return m;
 }
@@ -256,7 +377,7 @@ export function arrowMaterial() {
   const m = new MeshBasicNodeMaterial({ fog: false, transparent: true, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -24 });
   const along = attribute('along', 'float') as Node<'float'>;
   const wave = pow(fract(along.div(9).sub(time.mul(0.45)).negate()), 3);
-  m.colorNode = color('#ff6a1f').mul(mix(wave.mul(1.1).add(0.75), 1.2, U.calm));
+  m.colorNode = color('#ff5a10').mul(mix(wave.mul(1.4).add(0.9), 1.4, U.calm));
   m.opacityNode = float(0.95);
   return m;
 }
@@ -266,7 +387,7 @@ export function poolMaterial() {
   const m = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: 2, fog: false });
   const d = uv().sub(0.5).length().mul(2);
   m.polygonOffset = true; m.polygonOffsetFactor = -5; m.polygonOffsetUnits = -20;
-  m.colorNode = color('#ffb871').mul(pow(clamp(float(1).sub(d), 0, 1), 2)).mul(U.night).mul(0.42);
+  m.colorNode = color('#ffb871').mul(pow(clamp(float(1).sub(d), 0, 1), 2)).mul(U.night).mul(0.3).mul(texture(noise, positionWorld.xz.mul(0.4)).a.mul(0.5).add(0.7));
   return m;
 }
 export type { MatName };

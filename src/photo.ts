@@ -5,13 +5,14 @@ import type { Post } from './posts';
 import type { Stage } from './scene';
 import type { When } from './sky';
 
-export function setup(stage: Stage, posts: Post[]) {
+export async function setup(stage: Stage, posts: Post[]) {
   stage.renderer.setAnimationLoop(null);
+  await stage.rest(() => {});
   document.querySelectorAll<HTMLElement>('header, #card, #loading, #stick').forEach((e) => { e.style.display = 'none'; });
   const { info } = stage.renderer;
   info.autoReset = false;
   (window as unknown as Record<string, unknown>).photo = async (when: When, [x, z, yaw, pitch, eye, screen = 0, house = 1, aim = 0]: number[]) => {
-    stage.setTime(when); U.house.value = house;
+    await stage.setTime(when); U.house.value = house;
     stage.cinema.setScreen(screen ? posts[0] : null, screen > 1); stage.cinema.setEcho(posts[0]);
     let out = '';
     for (let i = 0; i < 3; i++) {

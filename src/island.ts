@@ -1,16 +1,18 @@
 // 섬의 바깥: 땅과 길, 바다, 하늘, 산, 육지의 집, 나무와 등, 일곱 건물의 외형, 트램.
 import {
-  BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshBasicNodeMaterial,
+  BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshBasicNodeMaterial,
   Path, PlaneGeometry, Quaternion, Shape, ShapeGeometry, ShapeUtils, SphereGeometry, SRGBColorSpace, Vector2, Vector3, type Material, type Object3D,
 } from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { color, mix, texture } from 'three/tsl';
 import { write } from './cinema';
 import { buildings, inPolygon, inset, nearest, offset, onTrack, outline, paths, platform, plaza, road, stopAt, track, trackLength } from './ground';
+import { Green, lawn, type Kind, type Plant } from './green';
 import { grassMaterial, hillMaterial, outside, poolMaterial, seaMaterial, skyMaterial, townMaterial, U } from './look';
 import table from './materials.json';
 import { put, scatter, type Part } from './models';
 import { plan } from './plan';
+import { level } from './quality';
 import site from './site.json';
 
 type Line = number[][];
@@ -60,7 +62,8 @@ export class Island {
   readonly sky = new Mesh(new SphereGeometry(5000, 32, 20), skyMaterial());
   readonly tram = new Group();
   private cars: Group[] = [];
-  private trees: InstancedMesh[] = [];
+  private green!: Green;
+  private grass: Object3D | null = null;
 
   build(town: Record<string, Part[]>, props: Record<string, Part[]>) {
     this.sky.frustumCulled = false; this.sky.renderOrder = -10;
@@ -115,6 +118,21 @@ export class Island {
     });
     const walk = inset(9);
     this.lay([flat(plaza, []), flat([[24.2, 14.3], [30, 14.3], [30, -30], [24.2, -30]]), ...paths.map(([p, w]) => ribbon(cut(p, 10), w / 2, -w / 2)), ...aprons, ribbon(walk, 3, -3, 0, 0, true)], 'paving', 3);
+
+    // 풀이 돋는 자리를 그려 둔 그림
+    if (level !== 'low') {
+      const box = [-335, -565, 790, 1330], k = 1.55, el = document.createElement('canvas'); el.width = box[2] * k; el.height = box[3] * k;
+      const c = el.getContext('2d')!; c.setTransform(k, 0, 0, k, -box[0] * k, -box[1] * k);
+      const trace = (l: Line, closed = false) => { c.beginPath(); l.forEach(([x, z], i) => (i ? c.lineTo(x, z) : c.moveTo(x, z))); if (closed) c.closePath(); };
+      const strip = (l: Line, w: number, closed = false) => { trace(l, closed); c.lineWidth = w + 0.5; c.stroke(); };
+      c.fillStyle = '#000'; c.fillRect(box[0], box[1], box[2], box[3]); c.fillStyle = '#fff'; trace(outline, true); c.fill();
+      c.fillStyle = c.strokeStyle = '#000'; c.lineJoin = 'round';
+      strip(outline, 3, true); strip(road, 25); strip(track, 3.4); strip(inset(9), 6, true); for (const [p, w] of paths) strip(p, w);
+      const rect = (a: number, b: number, d: number, e: number) => c.fillRect(a - 0.3, b - 0.3, d - a + 0.6, e - b + 0.6);
+      trace(plaza, true); c.fill(); strip(plaza, 0.3, true); rect(-20, -43, 30, 15); rect(platform.x - 2, platform.z - 21, platform.x + 2, platform.z + 21);
+      for (const b of buildings) if (b.id !== 'cinema') rect(b.at[0] - b.half[0] - 9, b.at[1] - b.half[1] - 9, b.at[0] + b.half[0] + 9, b.at[1] + b.half[1] + 9);
+      this.grass = lawn(el, box); this.group.add(this.grass);
+    }
 
     // 물가: 낮은 방수벽과 비탈
     const side = nearest(inset(3)[0][0], inset(3)[0][1], offset(outline, 3, true), true).d < 0.1 ? 1 : -1; // 안쪽이 왼쪽이면 1
@@ -176,27 +194,25 @@ export class Island {
     const look = (m: string) => outside(m) as Material, all = paths.map(([p]) => p);
     const busy = (x: number, z: number, pad: number) => !inPolygon(x, z, outline) || nearest(x, z, outline, true).d < 13 || nearest(x, z, road).d < 13.8 || nearest(x, z, track).d < 5.5
       || inPolygon(x, z, plaza) || paths.some(([p, w]) => nearest(x, z, p).d < w / 2 + pad) || buildings.some((b) => Math.abs(x - b.at[0]) < b.half[0] + 8 + pad && Math.abs(z - b.at[1]) < b.half[1] + 8 + pad);
-    const broad: Matrix4[] = [], pine: Matrix4[] = [], spots: number[][] = [];
-    const plant = (x: number, z: number, list: Matrix4[], pad = 1.6) => {
-      if (busy(x, z, pad) || spots.some((s) => Math.hypot(s[0] - x, s[1] - z) < 5)) return;
-      spots.push([x, z]); list.push(at(x, 0, z, rnd() * 6.28, 0.8 + rnd() * 0.45));
+    const plants: Plant[] = [], spots: number[][] = [];
+    const add = (x: number, z: number, kind: Kind, size: number) => plants.push({ kind, x, z, turn: rnd() * 6.28, size });
+    const plant = (x: number, z: number, kinds: Kind[], pad = 1.6, gap = 5) => {
+      if (busy(x, z, pad) || spots.some((s) => Math.hypot(s[0] - x, s[1] - z) < gap)) return;
+      spots.push([x, z]); const kind = kinds[(rnd() * kinds.length) | 0];
+      add(x, z, kind, 0.8 + rnd() * 0.4);
+      // 나무 밑의 떨기나무
+      if (rnd() < 0.3) for (let i = 0; i < 2; i++) { const sx = x + (rnd() - 0.5) * 5, sz = z + (rnd() - 0.5) * 5; if (!busy(sx, sz, 1)) add(sx, sz, 'shrub', 0.7 + rnd() * 0.6); }
     };
-    for (const l of all) for (const s of [6.4, -6.4]) for (const [x, z] of cut(offset(l, s), 11)) plant(x, z, broad, 1.2);
-    for (const s of [14.6, -15]) for (const [x, z] of cut(offset(road, s), 12)) plant(x, z, broad);
-    for (const [x, z] of cut(inset(17), 14, true)) plant(x + rnd() * 5, z + rnd() * 5, pine);
+    const BROAD: Kind[] = ['zelkova', 'zelkova', 'ash'], PINE: Kind[] = ['pine', 'pine2'];
+    for (const l of all) for (const s of [6.4, -6.4]) for (const [x, z] of cut(offset(l, s), 11)) plant(x, z, ['zelkova'], 1.2);
+    for (const s of [14.6, -15]) for (const [x, z] of cut(offset(road, s), 12)) plant(x, z, ['ash']);
+    for (const [x, z] of cut(inset(17), 11, true)) plant(x + rnd() * 5, z + rnd() * 5, PINE, 1.6, 4);
     for (let k = 0; k < 120; k++) { // 풀밭의 숲 덩어리
-      const cx = -300 + rnd() * 720, cz = -520 + rnd() * 1240, list = rnd() < 0.5 ? pine : broad;
-      for (let i = 0; i < 11; i++) plant(cx + (rnd() - 0.5) * 34, cz + (rnd() - 0.5) * 34, list, 3);
+      const cx = -300 + rnd() * 720, cz = -520 + rnd() * 1240, pine = rnd() < 0.5;
+      for (let i = 0; i < 12; i++) plant(cx + (rnd() - 0.5) * 34, cz + (rnd() - 0.5) * 34, pine ? PINE : BROAD, 3, pine ? 3.4 : 5.5);
     }
-    // 광장 안의 나무 두 줄
-    for (const x of [30, 40, 50]) for (const z of [24, 34, 44]) broad.push(at(x, 0, z, rnd() * 6, 0.85));
-    const tree = (parts: Part[], list: Matrix4[]) => {
-      const seeds = new InstancedBufferAttribute(new Float32Array(list.length).map(() => rnd()), 1);
-      const roots = new InstancedBufferAttribute(new Float32Array(list.flatMap((m) => [m.elements[12], m.elements[14]])), 2);
-      const own = parts.map((p) => { const geo = p.geo.clone(); geo.setAttribute('tint', seeds); geo.setAttribute('root', roots); return { ...p, geo }; });
-      this.trees.push(...scatter(this.group, own, list, look, true));
-    };
-    tree(props.tree_broad, broad); tree(props.tree_pine, pine);
+    for (const x of [30, 40, 50]) for (const z of [24, 34, 44]) add(x, z, 'ash', 0.85); // 광장 안의 나무
+    this.green = new Green(plants); this.group.add(this.green.group);
 
     const lamps: Matrix4[] = [];
     for (const l of all) for (const [x, z] of cut(offset(l, 3.1), 22)) if (nearest(x, z, plaza, true).d > 4 && !buildings.some((b) => Math.abs(x - b.at[0]) < b.half[0] + 1 && Math.abs(z - b.at[1]) < b.half[1] + 1)) lamps.push(at(x, 0, z));
@@ -216,7 +232,7 @@ export class Island {
   private pools!: Object3D;
 
   private buildSigns(sign: Part[]) {
-    const all = [...buildings.map((b) => ({ name: b.name, sub: b.topic, note: b.id === 'cinema' ? '들어와서 글을 읽을 수 있어요' : '지금은 바깥만 볼 수 있어요', m: this.signSpot(b) })),
+    const all = [...buildings.map((b) => ({ name: b.name, sub: b.topic, note: b.id === 'cinema' ? '들어와서 글을 읽을 수 있어요' : b.id === 'library' ? '문 앞에서 글을 읽을 수 있어요' : '지금은 바깥만 볼 수 있어요', m: this.signSpot(b) })),
       { name: '2dion Island', sub: '시네마테크 앞 정류장', note: '동쪽으로 건너면 광장이에요', m: at(platform.x + 1.2, 0, platform.z - 9.6, Math.PI / 2 * 0 + 0.2) }];
     scatter(this.group, sign, all.map((a) => a.m), (m) => outside(m) as Material, true);
     for (const a of all) {
@@ -227,7 +243,7 @@ export class Island {
       c.fillStyle = '#ffb27a'; write(c, a.sub, 40, 226, 432, 36, 2, 500);
       c.fillStyle = '#c9c0b0'; write(c, a.note, 40, 430, 432, 30, 2, 400);
       const t = new CanvasTexture(el); t.colorSpace = SRGBColorSpace; t.anisotropy = 8;
-      const m = new MeshBasicNodeMaterial(); m.colorNode = texture(t).rgb.mul(mix(U.sky.mul(0.55).add(U.sunColor.mul(0.2)), color('#ffe2bd'), U.night.mul(0.8)));
+      const m = new MeshBasicNodeMaterial(); m.colorNode = texture(t).rgb.mul(mix(U.sky.mul(0.5).add(U.sunColor.mul(0.1)), color('#ffe2bd').mul(0.6), U.night.mul(0.8)));
       const face = new Mesh(new PlaneGeometry(1.42, 1.553).translate(0, 0.92, 0.056), m);
       face.applyMatrix4(a.m); this.group.add(face);
     }
@@ -260,6 +276,8 @@ export class Island {
   parked() { this.s = stopAt + 0.01; this.wait = 14; this.tram.visible = true; this.placeTram(this.s); }
 
   /** 느린 기기에서는 나무를 줄이고 그림자를 끈다. */
-  lighten() { for (const t of this.trees) { t.count = Math.ceil(t.count * 0.5); t.castShadow = false; } }
+  lighten() { this.green.lighten(); if (this.grass) this.grass.visible = false; }
+  grow() { return this.green.grow(); }
+  around(p: Vector3) { this.green.around(p); }
   atNight(on: boolean) { this.pools.visible = on; }
 }
