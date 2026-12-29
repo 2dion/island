@@ -28,7 +28,7 @@ npm run deploy      # 검사하고 빌드해서 gh-pages 브랜치에 올린다
 | `src/island.ts`, `sky.ts` | 섬의 바깥, 트램의 움직임, 한국 시간으로 구한 해 |
 | `src/scene.ts`, `walker.ts` | 눈(카메라)과 빛, 걷기와 안내 |
 | `src/main.ts`, `posts.ts` | 읽는 흐름. 글은 2dion.com의 `index.island.json`에서 읽고, 다른 주소에서는 `src/feed.json` 사본을 쓴다 |
-| `src/archive.json` | 예전 블로그(티스토리, 워드프레스)에서 옮겨 온 글. `place` 칸이 글을 둘 건물이다. 이미지는 넣지 않았다 |
+| `src/archive.json` | 예전 블로그(티스토리, 워드프레스)에서 옮겨 온 영화와 영상 글. `place` 칸이 글을 둘 건물이다. 이미지는 넣지 않았다 |
 | `models/*.py` | Blender로 만드는 모형과 방마다 굽는 빛 |
 
 ## 모형을 다시 만들기

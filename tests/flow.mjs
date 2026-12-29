@@ -77,7 +77,7 @@ async function details() {
   console.log('✔ 글 주소로 바로 열기, 동작 줄이기, Esc');
 
   // 시네마테크 밖의 글: 주소로 열면 그 건물 앞에서 읽고, 닫으면 그 자리에 남는다
-  const l = await visit('library', { viewport: { width: 1280, height: 720 }, reducedMotion: 'reduce' }, '#read-cinema-67');
+  const l = await visit('library', { viewport: { width: 1280, height: 720 }, reducedMotion: 'reduce' }, '#read-blog-hello-world');
   await l.page.waitForSelector('#reader.on', { timeout: 30000 });
   await l.press('다 읽었어요');
   await l.page.getByText(/도서관에 .* 글이 \d+편 있어요/).waitFor({ timeout: 30000 });
