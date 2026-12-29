@@ -1,18 +1,26 @@
 import './style.css';
+import { buildings, outline, platform, road, stopAt } from './ground';
+import { U } from './look';
 import { plan, roomAt } from './plan';
 import { cinemaPosts, loadPosts, meta, renderPost, type Post } from './posts';
 import { Stage } from './scene';
+import type { When } from './sky';
+import site from './site.json';
 import { Walker } from './walker';
+import { Vector3 } from 'three/webgpu';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = $<HTMLCanvasElement>('view'), reader = $('reader'), article = $('article'), kiosk = $<HTMLDialogElement>('kiosk');
+const query = new URLSearchParams(location.search), pace = Number(query.get('pace')) || 1; // pace는 화면 검사를 빨리 돌릴 때만 쓴다
 const calmBox = $<HTMLInputElement>('calm');
 
-type Step = 'arrive' | 'ticket' | 'seated' | 'leave' | 'done';
+type Step = 'ride' | 'arrive' | 'ticket' | 'seated' | 'leave' | 'done';
 let step: Step = 'arrive';
 let ticket: Post | null = null;
 let posts: Post[] = [];
 let guiding = false;
+let ride = -1;        // 트램을 타고 온 거리(m), 타지 않으면 -1
+let tall = 1.6;       // 눈높이
 let lens = 0;         // 0 걷는 눈, 1 스크린에 맞춘 눈
 let house = 1;        // 상영관 조명
 let lensTo = 0, houseTo = 1;
@@ -24,10 +32,17 @@ const walker = new Walker(canvas, $('stick'));
 
 calmBox.checked = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const calm = () => calmBox.checked;
-const setCalm = () => document.body.classList.toggle('calm', calm());
+const setCalm = () => { document.body.classList.toggle('calm', calm()); U.calm.value = calm() ? 1 : 0; dirty = true; };
 calmBox.onchange = setCalm; setCalm();
 
-const names: Record<string, string> = { outside: '시네마테크 앞', ...Object.fromEntries(plan.rooms.map((r) => [r.id, r.name])) };
+const names: Record<string, string> = { outside: '섬', ...Object.fromEntries(plan.rooms.map((r) => [r.id, r.name])) };
+const whereNow = () => {
+  const r = roomAt(walker.pos);
+  if (ride >= 0) return '수소트램';
+  if (r !== 'outside') return names[r];
+  const b = buildings.find((q) => Math.abs(walker.pos.x - q.at[0]) < q.half[0] + 34 && Math.abs(walker.pos.z - q.at[1]) < q.half[1] + 34);
+  return b ? `${b.name} 앞` : names.outside;
+};
 const wait = (ms: number) => new Promise((r) => setTimeout(r, calm() ? 0 : ms));
 const dist = (x: number, z: number) => Math.hypot(walker.pos.x - x, walker.pos.z - z);
 
@@ -52,24 +67,34 @@ function card(text: string, ...buttons: Btn[]) {
 function updateCard() {
   if (flat) return card('이 기기에서는 3D 화면을 열 수 없어 글만 보여 드려요.', ['글 고르기', openKiosk]);
   if (guiding) return card('안내를 따라 걷고 있어요. 직접 움직이면 안내가 멈춥니다.', ['멈추기', () => walker.stop()]);
+  if (step === 'ride') return card('수소트램이 시네마테크 앞 정류장으로 가고 있어요. 끌어서 둘러볼 수 있어요.', ['바로 내리기', getOff]);
+  if (step === 'arrive' || step === 'done') {
+    const b = buildings.find((q) => q.id !== 'cinema' && Math.abs(walker.pos.x - q.at[0]) < q.half[0] + 26 && Math.abs(walker.pos.z - q.at[1]) < q.half[1] + 26);
+    if (b) return card(`${b.name}, ${b.topic} 글이 놓일 건물이에요. 지금은 바깥만 볼 수 있어요.`, ['시네마테크로 가기', () => jump('cinema')], ['섬 지도', openMap]);
+  }
   if (step === 'arrive') {
     const atKiosk = plan.kiosks.some((k) => dist(k.x, k.z + 1) < 1.8);
     return atKiosk ? card('키오스크에서 읽을 글을 고르세요.', ['글 고르기', openKiosk])
-      : card('로비의 키오스크에서 읽을 글을 고를 수 있어요.', ['키오스크까지 안내', () => guide(plan.routes.toKiosk, 0)], ['여기서 바로 고르기', openKiosk]);
+      : card('로비의 키오스크에서 읽을 글을 고를 수 있어요.', ['키오스크까지 안내', () => toKiosk()], ['여기서 바로 고르기', openKiosk]);
   }
-  if (step === 'ticket') return dist(plan.seat.x, plan.seat.z) < 1.6
+  if (step === 'ticket') return dist(plan.seat.x, plan.seat.front) < 1.4
     ? card('여기가 자리예요. 앉으면 불이 꺼지고 글이 시작됩니다.', ['자리에 앉기', sit])
-    : card(`「${ticket!.title}」 표를 받았어요. 바닥의 화살표가 자리까지 이어집니다.`, ['자리까지 안내', () => guide(plan.routes.toSeat, 0)], ['바로 읽기', sit]);
+    : card(`「${ticket!.title}」 표를 받았어요. 바닥의 화살표가 자리까지 이어집니다.`, ['자리까지 안내', () => guide(plan.routes.toSeat, 0, 0.4)], ['바로 읽기', sit]);
   if (step === 'leave') return roomAt(walker.pos) === 'outside'
     ? finishWalk()
     : card('여운 길을 지나 밖으로 나갈 수 있어요.', ['밖까지 안내', () => guide(plan.routes.toOutside, Math.PI)], ['다른 글 고르기', openKiosk]);
-  if (step === 'done') return card('다 읽고 나왔어요.', ['다른 글 고르기', openKiosk], ['처음 자리로', restart]);
+  if (step === 'done') return card('다 읽고 나왔어요.', ['다른 글 고르기', openKiosk], ['섬 지도', openMap]);
 }
 
-async function guide(route: number[][], yaw: number) {
-  if (calm()) { walker.place(route.at(-1)!, yaw); dirty = true; return updateCard(); }
+function toKiosk() {
+  if (Math.hypot(walker.pos.x, walker.pos.z - 20) > 70) walker.place(buildings[0].front, 0);
+  guide(plan.routes.toKiosk, 0);
+}
+
+async function guide(route: number[][], yaw: number, tilt = 0) {
+  if (calm()) { walker.place(route.at(-1)!, yaw); walker.pitch = tilt; dirty = true; return updateCard(); }
   guiding = true; updateCard();
-  await walker.follow(route, yaw);
+  await walker.follow(route, yaw, tilt);
   guiding = false; updateCard();
 }
 
@@ -99,7 +124,10 @@ function choose(p: Post) {
   // 로비가 아닌 곳에서 골랐으면 키오스크 앞에서 표를 받은 것으로 한다.
   if (step === 'done' || step === 'leave' || roomAt(walker.pos) === 'outside') walker.place(plan.routes.toSeat[0], 0);
   step = 'ticket'; houseTo = 1; dirty = true;
-  stage.showArrows(plan.routes.toSeat);
+  stage.cinema.showArrows(plan.routes.toSeat); stage.cinema.setScreen(p);
+  const t = $('ticket');
+  t.querySelector('b')!.textContent = p.title; t.querySelector('span')!.textContent = meta(p);
+  t.hidden = true; void t.offsetWidth; t.hidden = false;
   updateCard();
 }
 
@@ -120,8 +148,11 @@ async function sit() {
   walker.stop(); walker.enabled = false;
   document.body.classList.add('reading'); document.body.classList.remove('walking');
   if (!flat) {
-    walker.place([plan.seat.x, plan.seat.z], 0);
-    stage.showArrows(null); stage.setScreen(true);
+    // 자리 앞에 서 있었으면 그대로 뒤로 앉고, 멀리 있었으면 자리로 옮긴다.
+    if (dist(plan.seat.x, plan.seat.front) > 2) { await veil(true); walker.place([plan.seat.x, plan.seat.front], 0); veil(false); }
+    walker.pitch = 0; walker.yaw = 0; sitting = true;
+    stage.cinema.dimArrows(true); stage.cinema.setScreen(post, true);
+    $('ticket').hidden = true;
     lensTo = 1; houseTo = 0;
     if (calm()) { lens = 1; house = 0; }
     dirty = true;
@@ -160,7 +191,8 @@ async function stand() {
   document.body.classList.add('walking');
   lensTo = 0; houseTo = 0.45; // 나가는 동안은 반쯤 어둡게 둔다
   if (calm()) { lens = 0; house = houseTo; }
-  stage.setScreen(false); stage.showArrows(plan.routes.toOutside);
+  sitting = false; walker.place([plan.seat.x, plan.seat.front], 0);
+  stage.cinema.setScreen(null); stage.cinema.setEcho(ticket); stage.cinema.showArrows(plan.routes.toOutside);
   walker.enabled = true; dirty = true;
   updateCard();
   $('cardButtons').querySelector('button')?.focus({ preventScroll: true });
@@ -168,8 +200,64 @@ async function stand() {
 $('readerClose').onclick = stand;
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && step === 'seated' && !reader.hidden) stand(); });
 
-function finishWalk() { step = 'done'; ticket = null; houseTo = 1; stage.showArrows(null); updateCard(); }
-function restart() { step = 'arrive'; walker.place([plan.start.x, plan.start.z], 0); dirty = true; updateCard(); }
+function finishWalk() { step = 'done'; ticket = null; houseTo = 1; stage.cinema.showArrows(null); updateCard(); }
+let sitting = false;
+
+const veil = async (on: boolean) => { $('veil').classList.toggle('on', on); await wait(on ? 380 : 0); };
+
+// ---- 트램으로 도착하기 ----
+const RIDE = 330;
+function getOff() {
+  if (step !== 'ride') return;
+  step = 'arrive';
+  veil(true).then(() => {
+    ride = -1; stage.island.parked();
+    walker.place([platform.x + 2.3, platform.z + 0.4], -1.2); dirty = true;
+    veil(false); updateCard();
+  });
+}
+const cabin = new Vector3();
+function rideOn(dt: number) {
+  const left = RIDE - ride, v = Math.min(19, 0.35 + Math.sqrt(2 * 1.5 * left));
+  ride = Math.min(RIDE, ride + v * dt);
+  stage.island.rideFrom(stopAt - RIDE + ride);
+  if (ride >= RIDE) getOff();
+}
+
+// ---- 섬 지도 ----
+function drawMap() {
+  const pts = (l: number[][]) => l.map((p) => p.join()).join(' ');
+  $('mapDrawing').innerHTML = `<svg viewBox="-335 -565 790 1330"><polygon points="${pts(outline)}" fill="#c9cfb4"/><polyline points="${pts(road)}" fill="none" stroke="#8b8a86" stroke-width="16"/>${
+    buildings.map((b) => `<rect x="${b.at[0] - b.half[0]}" y="${b.at[1] - b.half[1]}" width="${b.half[0] * 2}" height="${b.half[1] * 2}" fill="${b.id === 'cinema' ? '#d9480f' : '#5e5d59'}"/>`).join('')
+  }<circle cx="${walker.pos.x}" cy="${walker.pos.z}" r="17" fill="#1b1b1a" stroke="#f4f3ef" stroke-width="7"/></svg>`;
+}
+function openMap() { walker.stop(); drawMap(); $<HTMLDialogElement>('map').showModal(); }
+$('mapButton').onclick = openMap;
+$('mapClose').onclick = () => $<HTMLDialogElement>('map').close();
+$('map').addEventListener('click', (e) => { if (e.target === $('map')) $<HTMLDialogElement>('map').close(); });
+$('places').replaceChildren(...buildings.map((b) => {
+  const li = document.createElement('li'), k = document.createElement('button'), n = document.createElement('strong'), t = document.createElement('span');
+  k.type = 'button'; n.textContent = b.name; t.textContent = b.topic; k.append(n, t); k.onclick = () => jump(b.id); li.append(k);
+  return li;
+}));
+async function jump(id: string) {
+  const b = buildings.find((q) => q.id === id)!;
+  $<HTMLDialogElement>('map').close();
+  await veil(true);
+  if (step === 'ride') { step = 'arrive'; ride = -1; stage.island.parked(); }
+  if (step === 'leave') finishWalk();
+  walker.place(b.front, (b.yaw * Math.PI) / 180); walker.pitch = id === 'observatory' ? 0.5 : 0.04; dirty = true;
+  await veil(false);
+  updateCard();
+}
+
+// ---- 3D 안에서 바로 누르기 ----
+walker.onTap = (x, y) => {
+  if (roomAt(walker.pos) === 'lobby' && stage.hits(x, y, stage.cinema.kioskScreens, 5)) openKiosk();
+};
+addEventListener('keydown', (e) => {
+  if (e.code === 'KeyE' && !e.ctrlKey && !e.metaKey && walker.enabled && !document.querySelector('dialog[open]')) $('cardButtons').querySelector('button')?.click();
+});
 
 // ---- 설정 ----
 $('menuButton').onclick = () => {
@@ -178,34 +266,52 @@ $('menuButton').onclick = () => {
   $('menuButton').setAttribute('aria-expanded', String(open));
 };
 
+const when = $<HTMLSelectElement>('when'), height = $<HTMLSelectElement>('height');
+when.onchange = () => { stage.setTime(when.value as When); dirty = true; };
+height.onchange = () => { tall = Number(height.value); stage.cinema.rise = tall > 1.4 ? 0.35 : 0; dirty = true; };
+$('credits').textContent = `${site.source} 재질 사진: Poly Haven, ambientCG (CC0). 그리기: three.js, marked (MIT). 건물은 실제 있는 건물이 아니라 새로 지어 본 것입니다.`;
+
 // ---- 매 장면 ----
 let last = 0, cap = 2, frames = 0, since = 0, slow = 0;
 const ease = (k: number) => k * k * (3 - 2 * k);
 function frame(now: number) {
-  const dt = Math.min(0.05, (now - last) / 1000 || 0);
+  const dt = Math.min(0.05, (now - last) / 1000 || 0) * pace;
   last = now;
   const before = [walker.pos.x, walker.pos.z, walker.yaw, walker.pitch, lens, house].join();
-  if (walker.enabled) walker.update(dt);
+  if (ride >= 0) rideOn(dt); else if (walker.enabled) walker.update(dt);
   const go = (v: number, to: number, s: number) => (v < to ? Math.min(to, v + dt * s) : Math.max(to, v - dt * s));
   lens = go(lens, lensTo, 0.7);
   house = go(house, houseTo, 0.6);
-  const moved = before !== [walker.pos.x, walker.pos.z, walker.yaw, walker.pitch, lens, house].join();
+  U.house.value = 0.015 + 0.985 * house;
+  const room = ride >= 0 ? 'outside' : roomAt(walker.pos);
+  if (ride < 0 && room === 'outside') stage.island.idle(calm() ? 0 : dt);
+  const shifting = stage.cinema.update(dt, walker.pos, room, calm());
+  // 바깥에서는 물과 트램이 움직이므로 계속 그린다.
+  const alive = !calm() && (room !== 'hall' || (step === 'ticket' && !sitting));
+  const moved = shifting || alive || before !== [walker.pos.x, walker.pos.z, walker.yaw, walker.pitch, lens, house].join();
 
   frames++;
   if (now - since > 1000) {
     const fps = (frames * 1000) / (now - since);
     // 느린 기기에서는 선명도를 한 단계씩 낮춘다.
     slow = moved && since && fps < 28 ? slow + 1 : 0;
-    if (slow > 2 && cap > 1) { cap = Math.max(1, cap - 0.5); slow = 0; stage.resize(cap); dirty = true; }
+    if (slow > 2 && cap > 0.75) { cap = cap > 1 ? Math.max(1, cap - 0.5) : 0.75; if (cap === 1) stage.lighten(); slow = 0; stage.resize(cap); dirty = true; }
     if (!$('menu').hidden) $('stats').textContent = `${stage.backend} · 초당 ${Math.round(fps)}장 · 선명도 ${Math.min(devicePixelRatio, cap)}배`;
     frames = 0; since = now;
   }
   if (!moved && !dirty) return; // 멈춰 있으면 그리지 않아 배터리를 아낀다
   dirty = false;
-  stage.setHouse(house);
-  stage.aim(walker.pos, 1.6 + (plan.seat.eye - 1.6) * ease(lens), walker.yaw, walker.pitch, ease(lens));
-  stage.render();
-  $('where').textContent = names[roomAt(walker.pos)];
+  document.body.classList.toggle('riding', ride >= 0);
+  const k = ease(lens);
+  if (ride >= 0) {
+    stage.island.seatInTram(cabin, 0, 0.35 + tall, -1.7);
+    stage.aim(cabin, cabin.y, stage.island.tramYaw + walker.yaw, walker.pitch, 0);
+  } else {
+    const back = sitting ? k : 0;
+    stage.aim({ x: walker.pos.x, z: walker.pos.z + (plan.seat.z - plan.seat.front) * back }, tall + (plan.seat.eye - tall) * k, walker.yaw, walker.pitch, k);
+  }
+  if (stage.render(room, calm() ? 9 : dt)) dirty = true;
+  $('where').textContent = whereNow();
   if (step !== 'seated') updateCard();
 }
 
@@ -213,8 +319,11 @@ addEventListener('resize', () => { if (!flat) { stage.resize(cap); dirty = true;
 
 async function start() {
   const loading = loadPosts();
+  $('textOnly').onclick = () => { location.search = 'text'; };
   try {
+    if (query.has('text')) throw new Error('글만 보기');
     await stage.init(canvas);
+    stage.setTime('now');
     document.body.classList.add('walking');
     stage.renderer.setAnimationLoop(frame);
   } catch (e) {
@@ -224,10 +333,16 @@ async function start() {
     $('where').textContent = '글만 보기';
   }
   posts = await loading;
-  updateCard();
   const id = decodeURIComponent(location.hash.replace(/^#read-/, ''));
   const linked = location.hash.startsWith('#read-') && posts.find((p) => p.id === id);
-  if (linked) { ticket = linked; sit(); }
+  if (!flat) {
+    stage.cinema.setPosts(cinemaPosts(posts).posts);
+    walker.place([platform.x + 2.3, platform.z + 0.4], -1.2);
+    if (!linked && !calm() && !query.has('skip')) { step = 'ride'; ride = 0; walker.yaw = 0; }
+  }
+  $('loading').classList.add('off');
+  updateCard();
+  if (linked) { ticket = linked; if (!flat) stage.cinema.setScreen(linked); sit(); }
   document.body.dataset.ready = '1';
 }
-start();
+start().then(() => { if (query.has('photo')) import('./photo').then((m) => m.setup(stage, posts)); });

@@ -1,31 +1,55 @@
 # 2dion Island
 
-이디온섬(理知蘊島). 글 목록 대신, 걸어 들어가 자리에 앉아 글을 읽는 블로그입니다.
-첫 공개판은 시네마테크 한 동입니다. 로비에서 글을 고르고, 상영관에서 읽고, 여운 길로 나옵니다.
+이디온섬(理知蘊島). 글 목록 대신, 걸어 들어가 자리에 앉아 글을 읽는 블로그입니다. https://2dion.github.io/island/
 
-아직 배포하지 않습니다. 배포 설정은 공개가 정해진 뒤에 넣습니다.
+수소트램으로 섬에 도착해 시네마테크 로비의 키오스크에서 글을 고르고, 표를 받아 바닥의 화살표를 따라 상영관에 앉으면 불이 꺼지고 스크린이 글을 읽는 화면이 됩니다. 다 읽으면 여운 길로 나옵니다. 도서관, 미술관, 컨벤션 센터, 메가 아레나, 웰니스 센터, 전망대, 여객 터미널은 지금 바깥 모습만 있습니다.
 
 ## 쓰는 법
 
 ```bash
 npm install
 npm run dev         # 고치면서 보기
-npm test            # 도면 검사: 모든 문과 안내 길을 양쪽에서 지나간다 (1초)
-npm run build && npm run test:flow   # 화면에서 글 고르기부터 나오기까지 (Playwright 필요, 1분 남짓)
-npm run draft       # 비공개 링크용 HTML 한 장
+npm test            # 도면 검사: 문, 안내 길, 건물 자리, 물가, 해의 높이 (1초)
+npm run build && npm run test:flow   # 트램 도착부터 여운 길까지 화면에서 (Playwright 필요, 2분)
+npm run deploy      # 검사하고 빌드해서 gh-pages 브랜치에 올린다
 ```
 
-주소 끝에 `?gl`을 붙이면 WebGPU 대신 WebGL 2로 연다.
+주소 끝에 붙이는 것: `?gl` WebGPU 대신 WebGL 2, `?text` 글만 보기, `?skip` 트램을 건너뛰고 정류장에서 시작, `#read-글id` 그 글을 바로 읽기.
 
 ## 어디에 무엇이 있나
 
 | 파일 | 내용 |
 | --- | --- |
-| `src/plan.json` | 도면. 벽, 문, 좌석, 안내 길의 치수가 모두 여기에만 있다 |
-| `src/plan.ts` | 도면에서 벽과 부딪히는 자리를 만든다. 보이는 벽과 막히는 벽이 같은 상자다 |
-| `src/scene.ts` | 3D 장면과 눈(카메라) |
-| `src/walker.ts` | 걷기, 둘러보기, 안내 따라가기 |
-| `src/posts.ts` | 2dion.com의 `index.island.json`에서 글을 읽는다. `src/feed.json`은 미리보기용 사본 |
-| `src/main.ts` | 글 고르기, 표, 앉기, 읽기, 나가기의 흐름 |
+| `src/plan.json`, `plan.ts` | 시네마테크 도면. 벽, 문, 창, 좌석, 안내 길의 치수가 여기에만 있고 보이는 벽과 막히는 벽이 같은 상자다 |
+| `src/places.json`, `ground.ts` | 여덟 건물의 자리, 섬의 길과 광장, 트램 선로 |
+| `src/site.json` | 실제 섬 윤곽, 도로, 해안선, 육지 건물, 산 (`tools/site/`가 만든다) |
+| `src/materials.json`, `look.ts` | 재질과 하늘, 바다, 유리 |
+| `src/cinema.ts` | 문, 키오스크, 게시판, 스크린, 화살표, 여운 길의 벽 |
+| `src/island.ts`, `sky.ts` | 섬의 바깥, 트램의 움직임, 한국 시간으로 구한 해 |
+| `src/scene.ts`, `walker.ts` | 눈(카메라)과 빛, 걷기와 안내 |
+| `src/main.ts`, `posts.ts` | 읽는 흐름. 글은 2dion.com의 `index.island.json`에서 읽고, 다른 주소에서는 `src/feed.json` 사본을 쓴다 |
+| `models/*.py` | Blender로 만드는 모형과 방마다 굽는 빛 |
 
-지금은 1단계 회색 모형이다. 모양, 재질, 섬, 트램은 다음 단계에서 만든다.
+## 모형을 다시 만들기
+
+Python 3.11에 `bpy`가 필요하다.
+
+```bash
+node tools/plan-out.ts                 # 도면을 Blender가 읽을 모양으로
+python3.11 models/cinema.py --draft    # 30초. 모양과 밝기를 볼 때
+python3.11 models/cinema.py            # 약 15분. 올릴 품질. --rooms hall 처럼 한 방만 구울 수도 있다
+python3.11 models/town.py && python3.11 models/props.py
+node tools/pack.mjs                    # build/*.glb를 줄여 public/model/로
+NODE_PATH=$(npm root -g) node tools/look.mjs plaza:day:-20,44,-15,0.06,1.6   # 정한 자리에서 사진 찍기
+```
+
+벽이나 가구의 크기를 바꾸면 그 방의 빛을 다시 구워야 한다. 자리만 조금 옮긴 것은 `--rooms none`으로 모양만 다시 내보낸다.
+
+## 자료 출처
+
+- 섬 윤곽, 도로, 해안선, 육지 건물: © OpenStreetMap contributors, [ODbL](https://www.openstreetmap.org/copyright). `src/site.json`도 ODbL을 따른다.
+- 산: Copernicus DEM GLO-30, © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved.
+- 재질 사진: [Poly Haven](https://polyhaven.com), [ambientCG](https://ambientcg.com) (CC0)
+- [three.js](https://threejs.org), [marked](https://marked.js.org) (MIT)
+
+섬의 건물은 실제로 있는 건물이 아니다. OpenStreetMap에 건물이 없는 육지의 주택가는 길을 따라 놓은 가상의 집이다.

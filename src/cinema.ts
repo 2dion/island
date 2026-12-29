@@ -1,0 +1,308 @@
+// 시네마테크: 구운 실내, 저절로 열리는 문, 다가가면 올라오는 키오스크, 게시판, 스크린, 바닥 안내.
+import {
+  BufferAttribute, BufferGeometry, BoxGeometry, CanvasTexture, Group, Matrix4, Mesh, MeshBasicNodeMaterial, PlaneGeometry,
+  Shape, ShapeGeometry, SRGBColorSpace, type Material, type Object3D,
+} from 'three/webgpu';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { color, float, mix, texture, uniform } from 'three/tsl';
+import { arrowMaterial, baked, clearGlass, outside, probe, U, type Room } from './look';
+import { put, scatter, type Part } from './models';
+import { buildSeating, buildWindows, plan, type Point, type RoomId } from './plan';
+import { firstLines, meta, type Post } from './posts';
+
+const FONT = '-apple-system, "Apple SD Gothic Neo", Pretendard, "Noto Sans KR", "Malgun Gothic", sans-serif';
+type Draw = (c: CanvasRenderingContext2D, w: number, h: number) => void;
+
+/** 글자를 칸에 맞춰 줄바꿈해 쓰고, 다음 줄의 자리를 돌려준다. */
+export function write(c: CanvasRenderingContext2D, text: string, x: number, y: number, width: number, size: number, lines: number, weight = 700, gap = 1.3): number {
+  c.font = `${weight} ${size}px ${FONT}`;
+  const out: string[] = [];
+  let line = '';
+  for (const word of text.split(/\s+/)) {
+    const next = line ? `${line} ${word}` : word;
+    if (c.measureText(next).width <= width) { line = next; continue; }
+    if (line) out.push(line);
+    line = word;
+    while (c.measureText(line).width > width) {
+      let n = line.length;
+      while (n > 1 && c.measureText(line.slice(0, n)).width > width) n--;
+      out.push(line.slice(0, n)); line = line.slice(n);
+    }
+  }
+  if (line) out.push(line);
+  if (out.length > lines) { out.length = lines; out[lines - 1] = `${out[lines - 1].slice(0, -1)}…`; }
+  for (const l of out) { c.fillText(l, x, y); y += size * gap; }
+  return y;
+}
+
+/** 글자를 그려 넣는 판 */
+class Panel {
+  readonly tex: CanvasTexture;
+  private c: CanvasRenderingContext2D;
+  constructor(w: number, h: number, flip = true) {
+    const el = document.createElement('canvas');
+    el.width = w; el.height = h;
+    this.c = el.getContext('2d')!;
+    this.c.textBaseline = 'top';
+    this.tex = new CanvasTexture(el);
+    this.tex.colorSpace = SRGBColorSpace; this.tex.flipY = flip; this.tex.anisotropy = 8;
+  }
+  draw(f: Draw) { f(this.c, this.c.canvas.width, this.c.canvas.height); this.tex.needsUpdate = true; }
+}
+
+const INK = '#1d1b19', PAPER = '#f1eee6', MARK = '#e2561a';
+
+interface Door { d: (typeof plan.doors)[number]; leaves: Mesh[]; open: number }
+
+export class Cinema {
+  readonly group = new Group();
+  readonly kioskScreens: Mesh[] = [];
+  private rooms = {} as Record<Room, Group>;
+  private doors: Door[] = [];
+  private heads: { group: Object3D[]; x: number; z: number; up: number }[] = [];
+  private arrows: Mesh | null = null;
+  private arrowMat = arrowMaterial();
+  private screen = new Panel(1600, 1120);
+  private screenOn = uniform(0);
+  private kiosk = new Panel(512, 788, false);
+  private schedule = new Panel(1280, 440);
+  private posters = plan.boards.posters.x.map(() => new Panel(420, 600));
+  private echo = plan.boards.echo.z.map(() => new Panel(1056, 528));
+  /** 키오스크가 올라오는 높이. 앉은 눈높이에서는 낮은 자리에 그대로 둔다. */
+  rise = 0.35;
+
+  build(parts: Record<string, Part[]>) {
+    for (const r of ['lobby', 'hall', 'after'] as Room[]) {
+      const g = this.rooms[r] = new Group();
+      put(g, parts[r], (m) => baked(r, m)).forEach((m) => { if (m.name === 'terrazzo') m.renderOrder = 2; });
+      if (r !== 'hall') { // 갈아 낸 바닥에 비치는 방
+        const mirror = new Group();
+        mirror.scale.y = -1;
+        put(mirror, parts[r], (m) => (m === 'terrazzo' ? null : baked(r, m)));
+        this.windowsInMirror(mirror, r);
+        g.add(mirror); g.userData.mirror = mirror;
+      }
+      this.group.add(g);
+    }
+    put(this.group, parts.ext, (m) => outside(m), true);
+    put(this.group, parts.glass, () => clearGlass()).forEach((m) => { m.renderOrder = 5; });
+    this.buildDoors();
+    this.buildKiosks(parts);
+    const seats = buildSeating().chairs.map(([x, y, z]) => new Matrix4().makeTranslation(x, y, z));
+    scatter(this.rooms.hall, parts.chair, seats, (m) => probe('hall', m));
+    this.buildBoards();
+  }
+
+  private windowsInMirror(mirror: Object3D, r: Room) {
+    const m = new MeshBasicNodeMaterial({ fog: false, side: 2 });
+    m.colorNode = U.horizon.mul(0.8);
+    for (const w of buildWindows()) {
+      if ((w.x0 === 24) !== (r === 'after')) continue;
+      const wide = Math.max(w.x1 - w.x0, w.z1 - w.z0), q = new Mesh(new PlaneGeometry(wide, w.y1 - w.y0), m);
+      q.position.set((w.x0 + w.x1) / 2, (w.y0 + w.y1) / 2, (w.z0 + w.z1) / 2);
+      if (w.x0 === w.x1) q.rotation.y = Math.PI / 2;
+      mirror.add(q);
+    }
+  }
+
+  private buildDoors() {
+    // 바닥에 비치는 문: 닫힌 모습으로 둔다.
+    for (const d of plan.doors) for (const r of [d.from, d.to]) {
+      const mirror = (this.rooms[r as Room]?.userData.mirror) as Group | undefined;
+      if (!mirror) continue;
+      const glass = d.id === 'main' || d.id === 'exit', m = new MeshBasicNodeMaterial({ fog: false, side: 2 });
+      m.colorNode = glass ? U.horizon.mul(0.7) : color('#7d5a38');
+      const q = new Mesh(new PlaneGeometry(d.w, d.h), m);
+      if (d.axis === 'z') q.position.set(d.c, d.h / 2, d.at); else { q.position.set(d.at, d.h / 2, d.c); q.rotation.y = Math.PI / 2; }
+      mirror.add(q);
+    }
+    const glass = clearGlass();
+    for (const d of plan.doors) {
+      const solid = d.id === 'hall' || d.id === 'after', leaves: Mesh[] = [];
+      const lw = d.w / 2, h = d.h + 0.03; // 위는 벽 속으로 조금 들어가 틈이 보이지 않는다
+      for (const s of [-1, 1]) {
+        const box = (x0: number, x1: number, y0: number, y1: number, t = 0.05) => new BoxGeometry(x1 - x0, y1 - y0, t).translate((x0 + x1) / 2, (y0 + y1) / 2, 0);
+        const frame = solid
+          ? mergeGeometries([box(0, lw, 0.005, h, 0.07)])
+          : mergeGeometries([box(0, 0.07, 0.01, h), box(lw - 0.07, lw, 0.01, h), box(0.07, lw - 0.07, 0.01, 0.13), box(0.07, lw - 0.07, h - 0.08, h)]);
+        const leaf = new Mesh(frame, solid ? probe(d.id === 'after' ? 'after' : 'lobby', 'timber') : probe('lobby', 'bronze'));
+        if (solid) leaf.add(new Mesh(mergeGeometries([0.035 + 0.006, -(0.035 + 0.006)].map((z) => box(0.12, 0.17, 0.9, 2.1, 0.02).translate(0, 0, z))), probe('lobby', 'bronze')));
+        else {
+          const g = new Mesh(box(0.07, lw - 0.07, 0.13, h - 0.08, 0.01), glass); g.renderOrder = 6; leaf.add(g);
+          // 유리문에 부딪히지 않게 눈높이마다 띠를 둔다.
+          leaf.add(new Mesh(mergeGeometries([box(0.07, lw - 0.07, 1.0, 1.03, 0.014), box(0.07, lw - 0.07, 1.5, 1.53, 0.014)]), probe('lobby', 'white')));
+        }
+        const hold = new Group();
+        if (d.axis === 'z') hold.position.set(d.c, 0, d.at); else { hold.position.set(d.at, 0, d.c); hold.rotation.y = Math.PI / 2; }
+        const flip = new Group(); flip.scale.x = s; flip.add(leaf); hold.add(flip);
+        this.group.add(hold); leaves.push(leaf);
+      }
+      this.doors.push({ d, leaves, open: 0 });
+    }
+  }
+
+  private buildKiosks(parts: Record<string, Part[]>) {
+    const face = new MeshBasicNodeMaterial({ fog: false });
+    face.colorNode = texture(this.kiosk.tex).rgb;
+    const look = (m: string) => (m === 'screen' ? face : probe('lobby', m)) as Material;
+    for (const k of plan.kiosks) {
+      const pair: Object3D[] = [];
+      for (const to of [this.rooms.lobby, this.rooms.lobby.userData.mirror as Group]) {
+        const base = new Group(), head = new Group();
+        base.position.set(k.x, 0, k.z); base.add(head);
+        put(base, parts.kiosk_base, look);
+        const made = put(head, parts.kiosk_head, look);
+        if (to === this.rooms.lobby) this.kioskScreens.push(...made);
+        to.add(base); pair.push(head);
+      }
+      this.heads.push({ group: pair, x: k.x, z: k.z, up: 0 });
+    }
+  }
+
+  private board(room: Room, p: Panel, w: number, h: number, x: number, y: number, z: number, turn: number, light: number) {
+    const m = new MeshBasicNodeMaterial({ fog: false });
+    m.colorNode = texture(p.tex).rgb.mul(color('#fff1de')).mul(light);
+    const mesh = new Mesh(new PlaneGeometry(w, h), m);
+    mesh.position.set(x, y, z); mesh.rotation.y = turn;
+    this.rooms[room].add(mesh);
+    const mirror = this.rooms[room].userData.mirror as Group | undefined;
+    if (mirror) { const c = mesh.clone(); mirror.add(c); }
+  }
+
+  private buildBoards() {
+    // 정문 처마 위의 이름. 밤에는 스스로 빛난다.
+    const name = new Panel(1024, 160);
+    name.draw((c, w, h) => { c.clearRect(0, 0, w, h); c.fillStyle = '#fff'; c.textAlign = 'center'; write(c, '시네마테크', w / 2, 14, w, 124, 1); c.textAlign = 'left'; });
+    const nm = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false }), letters = texture(name.tex);
+    nm.opacityNode = letters.a;
+    const sign = new Mesh(new PlaneGeometry(9, 9 * 160 / 1024), nm); sign.position.set(-12, 5.3, 14.22); sign.renderOrder = 3;
+    nm.colorNode = mix(color('#3a332c'), color('#ffe4bd').mul(1.7), U.night);
+    this.group.add(sign);
+    const { schedule: s, posters: p, echo: e } = plan.boards, t = plan.wall / 2;
+    this.board('lobby', this.schedule, s.x1 - s.x0, s.y1 - s.y0, (s.x0 + s.x1) / 2, (s.y0 + s.y1) / 2, t + 0.085, 0, 0.95);
+    p.x.forEach((x, i) => this.board('lobby', this.posters[i], p.w, p.y1 - p.y0, x, (p.y0 + p.y1) / 2, t + 0.095, 0, 0.8));
+    e.z.forEach((z, i) => this.board('after', this.echo[i], e.w, e.y1 - e.y0, 19 + t + 0.065, (e.y0 + e.y1) / 2, z, Math.PI / 2, 0.85));
+    const sc = plan.screen, m = new MeshBasicNodeMaterial({ fog: false });
+    // 스크린: 쉴 때는 흰 천, 글이 걸리면 제목이 비치고, 앉아 읽을 때는 어두운 바탕이 된다.
+    const cloth = color('#d9d5cb').mul(U.house.mul(0.42).add(0.02));
+    m.colorNode = mix(cloth, texture(this.screen.tex).rgb, this.screenOn).mul(float(1));
+    const mesh = new Mesh(new PlaneGeometry(sc.w, sc.h), m);
+    mesh.position.set(0, sc.y + sc.h / 2, sc.z);
+    this.rooms.hall.add(mesh);
+  }
+
+  /** 키오스크, 상영 시간표, 포스터에 실제 글 제목을 쓴다. */
+  setPosts(posts: Post[]) {
+    this.kiosk.draw((c, w, h) => {
+      c.fillStyle = PAPER; c.fillRect(0, 0, w, h);
+      c.fillStyle = INK; write(c, '어떤 글을 읽을까요?', 36, 48, w - 72, 46, 2);
+      let y = 190;
+      for (const p of posts.slice(0, 4)) {
+        c.fillStyle = '#c9c4b8'; c.fillRect(36, y, w - 72, 2);
+        c.fillStyle = INK; const next = write(c, p.title, 36, y + 22, w - 72, 32, 2);
+        c.fillStyle = '#6a665d'; write(c, meta(p), 36, next + 2, w - 72, 24, 1, 400);
+        y = next + 52;
+      }
+      c.fillStyle = MARK; c.beginPath(); c.roundRect(36, h - 126, w - 72, 86, 10); c.fill();
+      c.fillStyle = '#fff'; c.textAlign = 'center'; write(c, '눌러서 고르기', w / 2, h - 101, w, 32, 1); c.textAlign = 'left';
+    });
+    this.schedule.draw((c, w, h) => {
+      c.fillStyle = '#171513'; c.fillRect(0, 0, w, h);
+      c.fillStyle = '#ffb27a'; write(c, '오늘의 상영', 44, 36, 600, 40, 1);
+      let y = 118;
+      for (const p of posts.slice(0, 4)) {
+        c.fillStyle = '#4a443c'; c.fillRect(44, y - 12, w - 88, 2);
+        c.fillStyle = '#f6f0e4'; write(c, p.title, 44, y, w - 330, 38, 1);
+        c.fillStyle = '#b9b0a0'; c.textAlign = 'right'; write(c, meta(p), w - 44, y + 7, 330, 26, 1, 400); c.textAlign = 'left';
+        y += 78;
+      }
+      if (!posts.length) { c.fillStyle = '#b9b0a0'; write(c, '아직 걸린 글이 없어요', 44, y, w, 34, 1, 400); }
+    });
+    const inks = ['#b8482a', '#1f5b57', '#2f3a57'];
+    this.posters.forEach((panel, i) => panel.draw((c, w, h) => {
+      const p = posts[i];
+      c.fillStyle = p ? inks[i] : '#26231f'; c.fillRect(0, 0, w, h);
+      if (!p) { c.fillStyle = '#8f8676'; write(c, '다음 글을 기다리는 자리', 32, h - 118, w - 64, 27, 2, 400); return; }
+      c.fillStyle = 'rgb(255 255 255 / .13)';
+      for (let k = 0; k < 7; k++) { c.beginPath(); c.arc(w * 0.72, h * 0.3, 40 + k * 34, 0, 7); c.lineWidth = 10; c.strokeStyle = 'rgb(255 255 255 / .14)'; c.stroke(); }
+      c.fillStyle = '#fff'; write(c, p.title, 32, h * 0.52, w - 64, 46, 3);
+      c.fillStyle = 'rgb(255 255 255 / .8)'; write(c, meta(p), 32, h - 64, w - 64, 23, 1, 400);
+    }));
+    this.setEcho(null);
+  }
+
+  /** 여운 길의 벽. 방금 읽은 글의 제목과 문장만 남긴다. */
+  setEcho(p: Post | null) {
+    const lines = p ? firstLines(p, 2) : [];
+    const text = p ? [p.title, lines[0] ?? p.title, lines[1] ?? meta(p)] : ['', '', ''];
+    this.echo.forEach((panel, i) => panel.draw((c, w, h) => {
+      c.fillStyle = '#efeadf'; c.fillRect(0, 0, w, h);
+      if (!text[i]) return;
+      c.fillStyle = INK; write(c, text[i], 64, 74, w - 128, i ? 46 : 68, i ? 5 : 3, i ? 500 : 700, 1.4);
+      if (!i) { c.fillStyle = '#6d675b'; write(c, `방금 읽은 글 · ${meta(p!)}`, 64, h - 92, w - 128, 28, 1, 400); }
+    }));
+  }
+
+  /** null이면 흰 천, 글이면 제목, reading이면 읽기 바탕 */
+  setScreen(p: Post | null, reading = false) {
+    this.screenOn.value = p ? 1 : 0;
+    U.screen.value = p ? (reading ? 0.55 : 0.4) : 0;
+    if (p) this.screen.draw((c, w, h) => {
+      c.fillStyle = reading ? '#0c0c0c' : '#14110f'; c.fillRect(0, 0, w, h);
+      if (reading) return;
+      c.fillStyle = '#f3ede0'; write(c, p.title, 130, h * 0.42, w - 260, 104, 3);
+      c.fillStyle = '#a79e8d'; write(c, `${meta(p)} · 앉으면 시작합니다`, 130, h * 0.74, w - 260, 40, 1, 400);
+    });
+  }
+
+  showArrows(route: number[][] | null) {
+    if (this.arrows) { this.arrows.geometry.dispose(); this.arrows.removeFromParent(); this.arrows = null; }
+    if (!route) return;
+    const s = new Shape();
+    s.moveTo(0, 0.3); s.lineTo(0.34, -0.06); s.lineTo(0.34, -0.26); s.lineTo(0, 0.1); s.lineTo(-0.34, -0.26); s.lineTo(-0.34, -0.06);
+    const parts: BufferGeometry[] = [];
+    let run = 0;
+    for (let i = 0; i + 1 < route.length; i++) {
+      const [ax, az] = route[i], [bx, bz] = route[i + 1], len = Math.hypot(bx - ax, bz - az);
+      for (let d = 0.9; d < len - 0.3; d += 1.2) {
+        const g = new ShapeGeometry(s).rotateX(-Math.PI / 2).rotateY(Math.atan2(-(bx - ax), -(bz - az)))
+          .translate(ax + ((bx - ax) * d) / len, 0.012, az + ((bz - az) * d) / len);
+        g.setAttribute('along', new BufferAttribute(new Float32Array(g.attributes.position.count).fill(run + d), 1));
+        parts.push(g);
+      }
+      run += len;
+    }
+    this.arrows = new Mesh(mergeGeometries(parts), this.arrowMat);
+    this.arrows.renderOrder = 4; this.arrows.frustumCulled = false;
+    this.group.add(this.arrows);
+  }
+  dimArrows(hide: boolean) { if (this.arrows) this.arrows.visible = !hide; }
+
+  /** 움직인 것이 있으면 true */
+  update(dt: number, p: Point, room: RoomId, calm: boolean): boolean {
+    let moved = false;
+    const step = (v: number, to: number, s: number) => (calm ? to : v < to ? Math.min(to, v + dt * s) : Math.max(to, v - dt * s));
+    const ease = (k: number) => k * k * (3 - 2 * k);
+    const open: Record<string, number> = {};
+    for (const door of this.doors) {
+      const { d } = door, dx = p.x - (d.axis === 'z' ? d.c : d.at), dz = p.z - (d.axis === 'z' ? d.at : d.c);
+      const next = step(door.open, Math.hypot(dx, dz) < 3.6 ? 1 : 0, 1.5);
+      for (const l of door.leaves) l.position.x = ease(next) * (d.w / 2 - 0.06);
+      if (next !== door.open) moved = true;
+      door.open = open[d.id] = next;
+    }
+    for (const h of this.heads) {
+      const next = step(h.up, Math.hypot(p.x - h.x, p.z - h.z - 0.8) < 2.6 ? 1 : 0, 0.8);
+      if (next !== h.up) moved = true;
+      h.up = next;
+      for (const g of h.group) g.position.y = ease(next) * this.rise;
+    }
+    const inHall = room === 'hall';
+    this.rooms.hall.visible = inHall || open.hall > 0 || open.after > 0;
+    this.rooms.lobby.visible = !inHall || open.hall > 0;
+    this.rooms.after.visible = !inHall || open.after > 0;
+    this.seesOutside = !inHall || open.hall > 0 || open.after > 0;
+    return moved;
+  }
+  seesOutside = true;
+}

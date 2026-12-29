@@ -8,7 +8,7 @@ import { preview } from 'vite';
 const { chromium, devices } = createRequire(import.meta.url)('playwright');
 mkdirSync('shots', { recursive: true });
 const server = await preview({ preview: { port: 4180, host: '127.0.0.1' }, logLevel: 'error' });
-const url = 'http://127.0.0.1:4180/';
+const url = 'http://127.0.0.1:4180/?pace=6';
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'] });
 
 async function visit(name, options, hash = '') {
@@ -26,6 +26,10 @@ async function visit(name, options, hash = '') {
 async function whole(name, options) {
   const { page, shot, press, errors } = await visit(name, options);
   await shot('1-start');
+  await press('바로 내리기');
+  await page.waitForFunction(() => document.querySelector('#where').textContent === '시네마테크 앞', null, { timeout: 30000 });
+  await page.waitForTimeout(1200);
+  await shot('1-stop');
   await press('키오스크까지 안내');
   await page.getByText('키오스크에서 읽을 글을 고르세요.').waitFor({ timeout: 90000 });
   await shot('2-kiosk');
@@ -71,6 +75,10 @@ async function details() {
 
   // 키보드로 걷기: 앞으로 가면 북쪽(시네마테크 쪽)으로 간다
   const k = await visit('keys', { viewport: { width: 640, height: 400 } });
+  await k.press('섬 지도');
+  await k.shot('map');
+  await k.page.locator('#places button').first().click();
+  await k.page.waitForTimeout(1500);
   await k.page.keyboard.down('KeyW');
   await k.page.waitForFunction(() => document.querySelector('#where').textContent === '로비', null, { timeout: 90000 });
   await k.page.keyboard.up('KeyW');
