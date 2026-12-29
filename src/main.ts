@@ -1,7 +1,7 @@
 import './style.css';
 import { buildings, outline, platform, road, stopAt } from './ground';
 import { U } from './look';
-import { plan, roomAt } from './plan';
+import { drawSeat, plan, roomAt, routeOut, routeToSeat, seatName, seatStand, type Seat } from './plan';
 import { loadPosts, meta, postsAt, renderPost, search, type Post } from './posts';
 import { choose as chooseQuality, chosen, level } from './quality';
 import { Stage } from './scene';
@@ -18,6 +18,7 @@ const calmBox = $<HTMLInputElement>('calm');
 type Step = 'ride' | 'arrive' | 'ticket' | 'seated' | 'leave' | 'done';
 let step: Step = 'arrive';
 let ticket: Post | null = null;
+let seat: Seat = drawSeat(false);  // 표에 찍힌 자리. 표를 받을 때마다 새로 정한다
 let posts: Post[] = [];
 let guiding = false;
 let ride = -1;        // 트램을 타고 온 거리(m), 타지 않으면 -1
@@ -25,6 +26,8 @@ let tall = 1.6;       // 눈높이
 let lens = 0;         // 0 걷는 눈, 1 스크린에 맞춘 눈
 let house = 1;        // 상영관 조명
 let lensTo = 0, houseTo = 1;
+let down = 0;         // 0 섬, 1 앉음
+let looking = false;  // 앉아서 글 대신 상영관을 둘러보는 동안
 let dirty = true;
 let flat = false;     // 3D를 열 수 없는 기기
 let here: { step: Step; ticket: Post | null } | null = null; // 건물 앞에 선 채로 읽는 동안, 읽기 전의 상태
@@ -81,12 +84,13 @@ function updateCard() {
     return atKiosk ? card('키오스크에서 읽을 글을 고르세요.', ['글 고르기', () => openKiosk()])
       : card('로비의 키오스크에서 읽을 글을 고를 수 있어요.', ['키오스크까지 안내', () => toKiosk()], ['여기서 바로 고르기', () => openKiosk()]);
   }
-  if (step === 'ticket') return dist(plan.seat.x, plan.seat.front) < 1.4
-    ? card('여기가 자리예요. 앉으면 불이 꺼지고 글이 시작됩니다.', ['자리에 앉기', sit])
-    : card(`「${ticket!.title}」 표를 받았어요. 바닥의 화살표가 자리까지 이어집니다.`, ['자리까지 안내', () => guide(plan.routes.toSeat, 0, 0.4)], ['바로 읽기', sit]);
+  if (step === 'seated') return looking && card('자리에 앉아 있어요. 끌어서 상영관을 둘러볼 수 있어요.', ['글로 돌아가기', backToText], ['여운 길로 나가기', stand]);
+  if (step === 'ticket') return atSeat()
+    ? card(`여기가 ${seatName(seat)}, 표에 적힌 자리예요. 앉으면 불이 꺼지고 글이 시작됩니다.`, ['자리에 앉기', sit])
+    : card(`「${ticket!.title}」 표를 받았어요. 자리는 ${seatName(seat)}이고, 바닥의 화살표가 이어집니다.`, ['자리까지 안내', () => guide(routeToSeat(seat), ...facing(), seat.y)], ['바로 읽기', sit]);
   if (step === 'leave') return roomAt(walker.pos) === 'outside'
     ? finishWalk()
-    : card('여운 길을 지나 밖으로 나갈 수 있어요.', ['밖까지 안내', () => guide(plan.routes.toOutside, Math.PI)], ['다른 글 고르기', () => openKiosk()]);
+    : card('여운 길을 지나 밖으로 나갈 수 있어요.', ['밖까지 안내', () => guide(routeOut(seat), Math.PI)], ['다른 글 고르기', () => openKiosk()]);
   if (step === 'done') return card('다 읽고 나왔어요.', ['다른 글 고르기', () => openKiosk()], ['섬 지도', openMap]);
 }
 
@@ -95,8 +99,15 @@ function toKiosk() {
   guide(plan.routes.toKiosk, 0);
 }
 
-async function guide(route: number[][], yaw: number, tilt = 0) {
-  if (calm()) { walker.place(route.at(-1)!, yaw); walker.pitch = tilt; dirty = true; return updateCard(); }
+/** 자리에서 스크린 가운데를 보는 방향 */
+const facing = (): [number, number] => {
+  const s = plan.screen, d = seat.z - s.z;
+  return [Math.atan2(seat.x, d), Math.atan2(s.y + s.h / 2 - seat.y - plan.seating.eye, Math.hypot(seat.x, d)) * 0.8];
+};
+const atSeat = () => { const s = seatStand(seat); return dist(s.x, s.z) < 1.1 && Math.abs((walker.pos.y ?? 0) - seat.y) < 0.4; };
+
+async function guide(route: number[][], yaw: number, tilt = 0, y = 0) {
+  if (calm()) { walker.place(route.at(-1)!, yaw, y); walker.pitch = tilt; dirty = true; return updateCard(); }
   guiding = true; updateCard();
   await walker.follow(route, yaw, tilt);
   guiding = false; updateCard();
@@ -141,11 +152,11 @@ function choose(p: Post) {
   ticket = p;
   if (flat) return void sit();
   // 로비가 아닌 곳에서 골랐으면 키오스크 앞에서 표를 받은 것으로 한다.
-  if (step === 'done' || step === 'leave' || roomAt(walker.pos) === 'outside') walker.place(plan.routes.toSeat[0], 0);
-  step = 'ticket'; houseTo = 1; dirty = true;
-  stage.cinema.showArrows(plan.routes.toSeat); stage.cinema.setScreen(p);
+  if (step === 'done' || step === 'leave' || roomAt(walker.pos) === 'outside') walker.place([plan.kioskStand.x, plan.kioskStand.z], 0);
+  step = 'ticket'; houseTo = 1; dirty = true; seat = drawSeat(tall < 1.4);
+  stage.cinema.showArrows(routeToSeat(seat)); stage.cinema.setScreen(p);
   const t = $('ticket');
-  t.querySelector('b')!.textContent = p.title; t.querySelector('span')!.textContent = meta(p);
+  t.querySelector('b')!.textContent = p.title; t.querySelector('span')!.textContent = meta(p); t.querySelector('i')!.textContent = `GT관 ${seatName(seat)}`;
   t.hidden = true; void t.offsetWidth; t.hidden = false;
   updateCard();
 }
@@ -175,12 +186,12 @@ async function sit() {
   document.body.classList.add('reading'); document.body.classList.remove('walking');
   if (!flat && !here) {
     // 자리 앞에 서 있었으면 그대로 뒤로 앉고, 멀리 있었으면 자리로 옮긴다.
-    if (dist(plan.seat.x, plan.seat.front) > 2) { await veil(true); walker.place([plan.seat.x, plan.seat.front], 0); veil(false); }
-    walker.pitch = 0; walker.yaw = 0; sitting = true;
+    if (!atSeat()) { await veil(true); const s = seatStand(seat); walker.place([s.x, s.z], ...([facing()[0], seat.y] as const)); walker.pitch = facing()[1]; veil(false); }
+    sitting = true; walker.rooted = true; walker.foot = seat.y;
     stage.cinema.dimArrows(true); stage.cinema.setScreen(post, true);
     $('ticket').hidden = true;
     lensTo = 1; houseTo = 0;
-    if (calm()) { lens = 1; house = 0; }
+    if (calm()) { lens = down = 1; house = 0; }
     dirty = true;
   }
   article.innerHTML = renderPost(post);
@@ -197,17 +208,49 @@ async function sit() {
   article.append(end);
   try { history.replaceState(null, '', `#read-${encodeURIComponent(post.id)}`); } catch { /* 주소를 바꿀 수 없는 틀 안 */ }
   await wait(flat || here ? 0 : 2200);
-  if (step !== 'seated') return;
+  if (step !== 'seated' || looking) return;
+  openReader(0);
+}
+
+function openReader(top: number) {
   placeReader();
+  $('readerLook').hidden = flat || !!here;
   reader.hidden = false;
-  article.scrollTop = 0;
+  article.scrollTop = top;
   requestAnimationFrame(() => reader.classList.add('on'));
   article.focus({ preventScroll: true });
 }
 
+// ---- 앉은 채로 둘러보기 ----
+let page = 0;
+function lookAround() {
+  if (step !== 'seated' || looking || flat || here) return;
+  looking = true; page = reader.hidden ? 0 : article.scrollTop;
+  reader.classList.remove('on'); reader.hidden = true;
+  document.body.classList.remove('reading');
+  [walker.yaw, walker.pitch] = facing();
+  walker.enabled = true; lensTo = 0; houseTo = 0.35; dirty = true;
+  if (calm()) { lens = 0; house = houseTo; }
+  stage.cinema.setScreen(ticket, false, '');
+  updateCard();
+}
+async function backToText() {
+  if (!looking) return;
+  looking = false; walker.stop(); walker.enabled = false;
+  document.body.classList.add('reading');
+  stage.cinema.setScreen(ticket, true);
+  lensTo = 1; houseTo = 0; dirty = true;
+  if (calm()) { lens = 1; house = 0; }
+  await wait(1500);
+  if (step === 'seated' && !looking) openReader(page);
+}
+$('readerLook').onclick = () => { lookAround(); $('cardButtons').querySelector('button')?.focus({ preventScroll: true }); };
+// 글 바깥의 어두운 곳을 끌어도 둘러본다.
+addEventListener('pointerdown', (e) => { if (e.target === canvas && step === 'seated') lookAround(); }, true);
+
 async function stand() {
   if (step !== 'seated') return;
-  step = 'leave';
+  step = 'leave'; looking = false;
   try { history.replaceState(null, '', location.pathname + location.search); } catch { /* 위와 같다 */ }
   reader.classList.remove('on');
   await wait(700);
@@ -222,14 +265,16 @@ async function stand() {
   }
   lensTo = 0; houseTo = 0.45; // 나가는 동안은 반쯤 어둡게 둔다
   if (calm()) { lens = 0; house = houseTo; }
-  sitting = false; walker.place([plan.seat.x, plan.seat.front], 0);
-  stage.cinema.setScreen(null); stage.cinema.setEcho(ticket); stage.cinema.showArrows(plan.routes.toOutside);
+  sitting = false; walker.rooted = false;
+  { const s = seatStand(seat); walker.place([s.x, s.z], facing()[0], seat.y); }
+  if (calm()) down = 0;
+  stage.cinema.setScreen(null); stage.cinema.setEcho(ticket); stage.cinema.showArrows(routeOut(seat), seat.y);
   walker.enabled = true; dirty = true;
   updateCard();
   $('cardButtons').querySelector('button')?.focus({ preventScroll: true });
 }
 $('readerClose').onclick = stand;
-addEventListener('keydown', (e) => { if (e.key === 'Escape' && step === 'seated' && !reader.hidden) stand(); });
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && step === 'seated' && (!reader.hidden || (looking && !document.querySelector('dialog[open]')))) stand(); });
 
 function finishWalk() { step = 'done'; ticket = null; houseTo = 1; stage.cinema.showArrows(null); updateCard(); }
 let sitting = false;
@@ -280,7 +325,8 @@ async function jump(id: string) {
   $<HTMLDialogElement>('map').close();
   await veil(true);
   if (step === 'ride') { step = 'arrive'; ride = -1; stage.island.parked(); }
-  if (step === 'leave') finishWalk();
+  if (looking) { looking = sitting = walker.rooted = false; down = lens = lensTo = 0; step = 'leave'; try { history.replaceState(null, '', location.pathname + location.search); } catch { /* 위와 같다 */ } }
+  if (step === 'leave') { stage.cinema.setScreen(null); finishWalk(); }
   walker.place(b.front, (b.yaw * Math.PI) / 180); walker.pitch = id === 'observatory' ? 0.5 : 0.04; dirty = true;
   await veil(false);
   updateCard();
@@ -309,23 +355,26 @@ quality.value = chosen; quality.onchange = () => chooseQuality(quality.value);
 $('credits').textContent = `${site.source} 하늘과 재질 사진, 나무: Poly Haven, ambientCG (CC0). 그리기: three.js, marked (MIT). 건물은 실제 있는 건물이 아니라 새로 지어 본 것입니다.`;
 
 // ---- 매 장면 ----
-let last = 0, cap = 2, frames = 0, since = 0, slow = 0;
+let drawn = '', last = 0, cap = 2, frames = 0, since = 0, slow = 0;
 const ease = (k: number) => k * k * (3 - 2 * k);
 function frame(now: number) {
   const dt = Math.min(0.05, (now - last) / 1000 || 0) * pace;
   last = now;
-  const before = [walker.pos.x, walker.pos.z, walker.yaw, walker.pitch, lens, house].join();
   if (ride >= 0) rideOn(dt); else if (walker.enabled) walker.update(dt);
   const go = (v: number, to: number, s: number) => (v < to ? Math.min(to, v + dt * s) : Math.max(to, v - dt * s));
   lens = go(lens, lensTo, 0.7);
   house = go(house, houseTo, 0.6);
+  down = go(down, sitting ? 1 : 0, 0.9);
   U.house.value = 0.015 + 0.985 * house;
   const room = ride >= 0 ? 'outside' : roomAt(walker.pos);
   if (ride < 0 && room === 'outside') stage.island.idle(calm() ? 0 : dt);
   const shifting = stage.cinema.update(dt, walker.pos, room, calm());
   // 바깥에서는 물과 트램이 움직이므로 계속 그린다.
   const alive = !calm() && !here && (room !== 'hall' || (step === 'ticket' && !sitting));
-  const moved = shifting || alive || before !== [walker.pos.x, walker.pos.z, walker.yaw, walker.pitch, lens, house].join();
+  // 끌어서 돌린 것은 장면 사이에 들어오므로, 마지막으로 그린 모습과 견준다.
+  const now3 = [walker.pos.x, walker.pos.z, walker.pos.y, walker.foot, walker.lookYaw, walker.lookPitch, lens, down, house].join();
+  const moved = shifting || alive || drawn !== now3;
+  drawn = now3;
 
   frames++;
   if (now - since > 1000) {
@@ -342,14 +391,14 @@ function frame(now: number) {
   const k = ease(lens);
   if (ride >= 0) {
     stage.island.seatInTram(cabin, 0, 0.35 + tall, -1.7);
-    stage.aim(cabin, cabin.y, stage.island.tramYaw + walker.yaw, walker.pitch, 0);
+    stage.aim(cabin, cabin.y, stage.island.tramYaw + walker.lookYaw, walker.lookPitch, 0);
   } else {
-    const back = sitting ? k : 0;
-    stage.aim({ x: walker.pos.x, z: walker.pos.z + (plan.seat.z - plan.seat.front) * back }, tall + (plan.seat.eye - tall) * k, walker.yaw, walker.pitch, k);
+    const s = ease(down); // 앉으면 눈이 낮아지며 등받이 쪽으로 물러난다
+    stage.aim({ x: walker.pos.x, z: walker.pos.z + 0.3 * s }, walker.foot + tall + (plan.seating.eye - tall) * s, walker.lookYaw, walker.lookPitch, k);
   }
   if (stage.render(room, calm() ? 9 : dt)) dirty = true;
   $('where').textContent = whereNow();
-  if (step !== 'seated') updateCard();
+  if (step !== 'seated' || looking) updateCard();
 }
 
 addEventListener('resize', () => { if (!flat) { stage.resize(cap); dirty = true; } if (!reader.hidden) placeReader(); });

@@ -129,11 +129,11 @@ export class Stage {
    * 자리에 앉으면 고개를 드는 대신, 건축 사진의 시프트 렌즈처럼 화각을 옮겨 스크린이 반듯한 네모로 보이게 한다.
    * 그래서 HTML 읽기 층이 스크린에 정확히 겹친다. k는 0(걷는 눈)에서 1(스크린에 맞춘 눈)까지.
    */
-  aim(p: Point, eye: number, yaw: number, pitch: number, k: number) {
+  aim(p: Point, eye: number, yaw: number, pitch: number, k: number) { // eye는 땅에서 잰 눈높이
     const c = this.camera;
     c.fov = c.aspect < 1 ? 76 : 62;
     c.position.set(p.x, eye, p.z);
-    c.rotation.set(pitch * (1 - k), yaw, 0, 'YXZ');
+    c.rotation.set(pitch * (1 - k), yaw * (1 - k), 0, 'YXZ');
     c.updateProjectionMatrix();
     if (k > 0) {
       const s = plan.screen, d = p.z - s.z, n = c.near, half = Math.tan((c.fov * Math.PI) / 360) * n;

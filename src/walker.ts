@@ -1,5 +1,5 @@
 import { keepOnIsland, outdoorWalls, platform } from './ground';
-import { buildColliders, moveWithWalls, roomAt, type Point } from './plan';
+import { buildColliders, floorAt, moveWithWalls, roomAt, type Point } from './plan';
 
 const KEYS: Record<string, [number, number]> = {
   KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0],
@@ -12,6 +12,14 @@ export class Walker {
   yaw = 0;
   pitch = 0;
   enabled = true;
+  /** 앉아 있는 동안은 고개만 돌린다. */
+  rooted = false;
+  /** 발밑 높이를 부드럽게 따라가는 눈의 바닥 */
+  foot = 0;
+  /** 안내를 받아 걷는 동안 고개만 돌려 본 만큼. 손을 떼면 천천히 앞을 본다. */
+  private glance = { yaw: 0, pitch: 0, rest: 0 };
+  get lookYaw() { return this.yaw + this.glance.yaw; }
+  get lookPitch() { return Math.max(-1.2, Math.min(1.2, this.pitch + this.glance.pitch)); }
   /** 짧게 누른 자리를 알린다(끌지 않았을 때). */
   onTap: (x: number, y: number) => void = () => {};
   private solids = [...buildColliders(), ...outdoorWalls];
@@ -47,8 +55,11 @@ export class Walker {
       if (e.pointerId === this.stick.id) this.push(e);
       if (e.pointerId === this.look.id && this.enabled) {
         const k = e.pointerType === 'touch' ? 0.006 : 0.004;
-        this.yaw += (e.clientX - this.look.x) * k;
-        this.pitch = Math.max(-1.2, Math.min(1.2, this.pitch + (e.clientY - this.look.y) * k));
+        const dx = (e.clientX - this.look.x) * k, dy = (e.clientY - this.look.y) * k;
+        if (this.route) {
+          this.glance.yaw = Math.max(-2.6, Math.min(2.6, this.glance.yaw + dx));
+          this.glance.pitch = Math.max(-1.2, Math.min(1.2, this.glance.pitch + dy)); this.glance.rest = 1.2;
+        } else { this.yaw += dx; this.pitch = Math.max(-1.2, Math.min(1.2, this.pitch + dy)); }
         this.look.moved += Math.abs(e.clientX - this.look.x) + Math.abs(e.clientY - this.look.y);
         this.look.x = e.clientX; this.look.y = e.clientY;
       }
@@ -73,9 +84,12 @@ export class Walker {
   }
 
   stop() { this.held.clear(); this.stick.id = this.look.id = -1; this.stick.dx = this.stick.dy = 0; this.drawStick(); this.finish(false); }
-  private finish(arrived: boolean) { const f = this.done; this.route = this.done = null; f?.(arrived); }
+  private finish(arrived: boolean) {
+    this.yaw = this.lookYaw; this.pitch = this.lookPitch; this.glance = { yaw: 0, pitch: 0, rest: 0 }; // 보던 쪽을 그대로 본다
+    const f = this.done; this.route = this.done = null; f?.(arrived);
+  }
 
-  place([x, z]: number[], yaw: number) { this.finish(false); this.pos = { x, z }; this.yaw = yaw; this.pitch = 0; }
+  place([x, z]: number[], yaw: number, y = 0) { this.finish(false); this.foot = roomAt({ x, z }) === 'hall' ? floorAt(x, z, y) : 0; this.pos = { x, z, y: this.foot }; this.yaw = yaw; this.pitch = 0; }
 
   /** 안내 길을 따라 걷는다. 이미 지나온 구간은 건너뛰고 가장 가까운 곳에서 시작한다. */
   follow(route: number[][], face: number, tilt = 0): Promise<boolean> {
@@ -98,6 +112,10 @@ export class Walker {
   }
 
   update(dt: number): boolean {
+    this.foot += ((this.pos.y ?? 0) - this.foot) * Math.min(1, dt * 9);
+    if (Math.abs((this.pos.y ?? 0) - this.foot) < 0.002) this.foot = this.pos.y ?? 0;
+    if (this.look.id < 0 && (this.glance.rest -= dt) < 0) { const k = 1 - Math.min(1, dt * 2.5); this.glance.yaw *= k; this.glance.pitch *= k; }
+    if (this.rooted) return false;
     let mx = this.stick.dx, my = -this.stick.dy;
     for (const k of this.held) { mx += KEYS[k][0]; my += KEYS[k][1]; }
     const m = Math.hypot(mx, my);

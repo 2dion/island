@@ -22,7 +22,7 @@ npm run deploy      # 검사하고 빌드해서 gh-pages 브랜치에 올린다
 
 | 파일 | 내용 |
 | --- | --- |
-| `src/plan.json`, `plan.ts` | 시네마테크 도면. 벽, 문, 창, 좌석, 안내 길의 치수가 여기에만 있고 보이는 벽과 막히는 벽이 같은 상자다 |
+| `src/plan.json`, `plan.ts` | 시네마테크 도면. 벽, 문, 창, 좌석, 처마, 안내 길의 치수가 여기에만 있고 보이는 벽과 막히는 벽이 같은 상자다 |
 | `src/places.json`, `ground.ts` | 여덟 건물의 자리, 섬의 길과 광장, 트램 선로 |
 | `src/site.json` | 실제 섬 윤곽, 도로, 해안선, 육지 건물, 산 (`tools/site/`가 만든다) |
 | `src/materials.json`, `look.ts` | 재질과 하늘, 바다, 유리, 구운 방에 비치는 빛 |

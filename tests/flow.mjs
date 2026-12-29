@@ -22,12 +22,24 @@ async function visit(name, options, hash = '') {
   await page.goto(url + hash);
   await page.waitForSelector('body[data-ready]', { timeout: 180000 });
   const shot = async (n) => { await page.waitForTimeout(300); await page.screenshot({ path: `shots/${name}-${n}.jpg`, type: 'jpeg', quality: 85 }); };
+  // 끌면 화면이 정말 바뀌는지 본다. seated면 앉아서 둘러본 뒤 글로 돌아온다.
+  const looks = async (what, seated) => {
+    if (seated) { await press('둘러보기'); await page.waitForTimeout(2500); }
+    const { width: w, height: h } = page.viewportSize(), box = { x: 0, y: Math.round(h * 0.12), width: w, height: Math.round(h * 0.4) };
+    const a = await page.screenshot({ clip: box });
+    await page.waitForTimeout(600);
+    await page.mouse.move(w * 0.6, h * 0.4); await page.mouse.down(); await page.mouse.move(w * 0.3, h * 0.42, { steps: 5 }); await page.mouse.up();
+    await page.waitForTimeout(900);
+    const b = await page.screenshot({ clip: box });
+    assert.ok(!a.equals(b), `${what}: 끌어도 시선이 움직이지 않는다`);
+    if (seated) { await page.screenshot({ path: `shots/${name}-6-around.jpg`, type: 'jpeg', quality: 85 }); await press('글로 돌아가기'); await page.waitForSelector('#reader.on', { timeout: 30000 }); await page.waitForTimeout(1200); }
+  };
   const press = (label) => page.getByRole('button', { name: label }).first().click({ timeout: 90000 });
-  return { page, shot, press, errors };
+  return { page, shot, press, errors, looks };
 }
 
 async function whole(name, options) {
-  const { page, shot, press, errors } = await visit(name, options);
+  const { page, shot, press, errors, looks } = await visit(name, options);
   await shot('1-start');
   await press('바로 내리기');
   await page.waitForFunction(() => document.querySelector('#where').textContent === '시네마테크 앞', null, { timeout: 30000 });
@@ -41,7 +53,7 @@ async function whole(name, options) {
   await page.locator('#posts button').first().click();
   await shot('4-ticket');
   await press('자리까지 안내');
-  await page.getByText('여기가 자리예요').waitFor({ timeout: 90000 });
+  await page.getByText('표에 적힌 자리예요').waitFor({ timeout: 90000 });
   await shot('5-seat');
   await press('자리에 앉기');
   await page.waitForSelector('#reader.on', { timeout: 30000 });
@@ -52,8 +64,10 @@ async function whole(name, options) {
     return { w: r.width, h: r.height, font: getComputedStyle(a).fontSize, over: a.scrollWidth > a.clientWidth + 1, title: document.querySelector('#articleTitle').textContent };
   });
   assert.ok(layout.title && !layout.over, '글이 스크린 밖으로 넘친다');
+  await looks('안내가 끝난 자리', true);
   await press('다 읽었어요, 여운 길로');
-  await page.waitForTimeout(1500);
+  await page.waitForTimeout(2500);
+  await looks('일어난 뒤');
   await shot('7-leave');
   await press('밖까지 안내');
   await page.waitForFunction(() => document.querySelector('#where').textContent === '여운 길', null, { timeout: 90000 });

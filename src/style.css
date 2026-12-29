@@ -52,7 +52,8 @@ dialog h2 { margin: 0 0 4px; font-size: 24px; line-height: 1.25; }
 #reader.on { opacity: 1; }
 body.calm #reader { transition: none; }
 article { height: 100%; overflow-y: auto; overscroll-behavior: contain; padding: clamp(24px, 7%, 72px) clamp(20px, 9%, 110px) clamp(32px, 8%, 80px); padding-top: calc(72px + env(safe-area-inset-top)); outline: none; font-size: 18px; line-height: 1.8; }
-#readerClose { position: absolute; z-index: 1; top: max(10px, env(safe-area-inset-top)); right: 18px; background: #0c0c0c; border-color: #77736a; }
+#readerClose, #readerLook { position: absolute; z-index: 1; top: max(10px, env(safe-area-inset-top)); right: 18px; background: #0c0c0c; border-color: #77736a; }
+#readerLook { right: 118px; }
 article > * { max-width: 680px; margin-inline: auto; }
 article h2 { font-size: clamp(28px, 4.2vw, 46px); line-height: 1.2; margin-block: 0 12px; text-wrap: balance; }
 article h3 { font-size: 24px; line-height: 1.35; margin-block: 1.8em .5em; }

@@ -7,7 +7,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { color, float, mix, texture, uniform } from 'three/tsl';
 import { arrowMaterial, baked, clearGlass, outside, probe, U, type Room } from './look';
 import { put, scatter, type Part } from './models';
-import { buildSeating, buildWindows, plan, type Point, type RoomId } from './plan';
+import { buildSeating, buildWindows, floorAt, plan, roomAt, type Point, type RoomId } from './plan';
 import { firstLines, meta, type Post } from './posts';
 
 const FONT = '-apple-system, "Apple SD Gothic Neo", Pretendard, "Noto Sans KR", "Malgun Gothic", sans-serif';
@@ -138,6 +138,12 @@ export class Cinema {
         const flip = new Group(); flip.scale.x = s; flip.add(leaf); hold.add(flip);
         this.group.add(hold); leaves.push(leaf);
       }
+      if (solid) { // 벽 두께를 감싸는 문틀. 옆방을 그리지 않을 때에도 문틈으로 바깥이 비치지 않게 한다.
+        const w = d.w / 2, t = plan.wall / 2 + 0.01, side = (x: number) => new BoxGeometry(0.03, d.h, t * 2).translate(x, d.h / 2, 0);
+        const trim = new Mesh(mergeGeometries([side(-w + 0.013), side(w - 0.013), new BoxGeometry(d.w, 0.03, t * 2).translate(0, d.h - 0.013, 0)]), probe(d.id === 'after' ? 'after' : 'lobby', 'bronze'));
+        if (d.axis === 'z') trim.position.set(d.c, 0, d.at); else { trim.position.set(d.at, 0, d.c); trim.rotation.y = Math.PI / 2; }
+        this.group.add(trim);
+      }
       this.doors.push({ d, leaves, open: 0 });
     }
   }
@@ -246,33 +252,40 @@ export class Cinema {
   }
 
   /** null이면 흰 천, 글이면 제목, reading이면 읽기 바탕 */
-  setScreen(p: Post | null, reading = false) {
+  setScreen(p: Post | null, reading = false, note = '앉으면 시작합니다') {
     this.screenOn.value = p ? 1 : 0;
     U.screen.value = p ? (reading ? 0.55 : 0.4) : 0;
     if (p) this.screen.draw((c, w, h) => {
       c.fillStyle = reading ? '#0c0c0c' : '#14110f'; c.fillRect(0, 0, w, h);
       if (reading) return;
       c.fillStyle = '#f3ede0'; write(c, p.title, 130, h * 0.42, w - 260, 104, 3);
-      c.fillStyle = '#a79e8d'; write(c, `${meta(p)} · 앉으면 시작합니다`, 130, h * 0.74, w - 260, 40, 1, 400);
+      c.fillStyle = '#a79e8d'; write(c, note ? `${meta(p)} · ${note}` : meta(p), 130, h * 0.74, w - 260, 40, 1, 400);
     });
   }
 
-  showArrows(route: number[][] | null) {
+  private arrowFrom = 0;
+  /** from은 길이 시작하는 바닥의 높이 */
+  showArrows(route: number[][] | null, from = 0) {
+    this.arrowFrom = from;
     if (this.arrows) { this.arrows.geometry.dispose(); this.arrows.removeFromParent(); this.arrows = null; }
     if (!route) return;
     const s = new Shape();
     s.moveTo(0, 0.3); s.lineTo(0.34, -0.06); s.lineTo(0.34, -0.26); s.lineTo(0, 0.1); s.lineTo(-0.34, -0.26); s.lineTo(-0.34, -0.06);
     const parts: BufferGeometry[] = [];
-    let run = 0;
+    let run = 0, since = 0.3, y = floorAt(route[0][0], route[0][1], this.arrowFrom);
     for (let i = 0; i + 1 < route.length; i++) {
-      const [ax, az] = route[i], [bx, bz] = route[i + 1], len = Math.hypot(bx - ax, bz - az);
-      for (let d = 0.9; d < len - 0.3; d += 1.2) {
-        const g = new ShapeGeometry(s).rotateX(-Math.PI / 2).rotateY(Math.atan2(-(bx - ax), -(bz - az)))
-          .translate(ax + ((bx - ax) * d) / len, 0.012, az + ((bz - az) * d) / len);
-        g.setAttribute('along', new BufferAttribute(new Float32Array(g.attributes.position.count).fill(run + d), 1));
-        parts.push(g);
+      const [ax, az] = route[i], [bx, bz] = route[i + 1], len = Math.hypot(bx - ax, bz - az), n = Math.ceil(len / 0.05), g = (len / n);
+      for (let k = 1; k <= n; k++) {
+        const x = ax + ((bx - ax) * k) / n, z = az + ((bz - az) * k) / n, was = y;
+        y = roomAt({ x, z }) === 'hall' ? floorAt(x, z, y) : 0; run += g; since += g;
+        if (Math.abs(y - was) > 0.01) since = Math.min(since, 0.75); // 계단에서는 디딤판 가운데에 놓는다
+        const left = len - k * g;
+        const flat = [-0.3, 0.3].every((d) => { const q = { x: x + ((bx - ax) * d) / len, z: z + ((bz - az) * d) / len }; return roomAt(q) !== 'hall' || Math.abs(floorAt(q.x, q.z, y) - y) < 0.01; });
+        if (since < 1.2 || k * g < 0.5 || left < 0.3 || !flat) continue;
+        const a = new ShapeGeometry(s).rotateX(-Math.PI / 2).rotateY(Math.atan2(-(bx - ax), -(bz - az))).translate(x, y + 0.012, z);
+        a.setAttribute('along', new BufferAttribute(new Float32Array(a.attributes.position.count).fill(run), 1));
+        parts.push(a); since = 0;
       }
-      run += len;
     }
     this.arrows = new Mesh(mergeGeometries(parts), this.arrowMat);
     this.arrows.renderOrder = 4; this.arrows.frustumCulled = false;
@@ -289,7 +302,7 @@ export class Cinema {
     const open: Record<string, number> = {};
     for (const door of this.doors) {
       const { d } = door, dx = p.x - (d.axis === 'z' ? d.c : d.at), dz = p.z - (d.axis === 'z' ? d.at : d.c);
-      const next = step(door.open, Math.hypot(dx, dz) < 3.6 ? 1 : 0, 1.5);
+      const next = step(door.open, Math.hypot(dx, dz) < 3.6 && (p.y ?? 0) < 1 ? 1 : 0, 1.5);
       for (const l of door.leaves) l.position.x = ease(next) * (d.w / 2 - 0.06);
       if (next !== door.open) moved = true;
       door.open = open[d.id] = next;
