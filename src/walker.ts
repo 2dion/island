@@ -89,7 +89,7 @@ export class Walker {
     const f = this.done; this.route = this.done = null; f?.(arrived);
   }
 
-  place([x, z]: number[], yaw: number, y = 0) { this.finish(false); this.foot = roomAt({ x, z }) === 'hall' ? floorAt(x, z, y) : 0; this.pos = { x, z, y: this.foot }; this.yaw = yaw; this.pitch = 0; }
+  place([x, z]: number[], yaw: number, y = 0) { this.finish(false); this.foot = floorAt(x, z, y); this.pos = { x, z, y: this.foot }; this.yaw = yaw; this.pitch = 0; }
 
   /** 안내 길을 따라 걷는다. 이미 지나온 구간은 건너뛰고 가장 가까운 곳에서 시작한다. */
   follow(route: number[][], face: number, tilt = 0): Promise<boolean> {
@@ -139,7 +139,7 @@ export class Walker {
     const off = turn(this.yaw, Math.atan2(-dx, -dz));
     this.yaw += off * Math.min(1, dt * 4);
     this.pitch *= 1 - Math.min(1, dt * 3);
-    const s = Math.min(d, 3.6 * dt * Math.max(0.15, Math.cos(Math.min(Math.abs(off), 1.5)))) / d;
+    const s = Math.min(d, (roomAt(this.pos) === 'after' ? 1.9 : 3.6) * dt * Math.max(0.15, Math.cos(Math.min(Math.abs(off), 1.5)))) / d;
     const before = this.pos;
     this.go(dx * s, dz * s);
     // 벽이나 키오스크에 걸려 제자리면 안내를 끝내고 직접 걷게 한다.

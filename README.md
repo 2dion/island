@@ -2,7 +2,7 @@
 
 이디온섬(理知蘊島). 글 목록 대신, 걸어 들어가 자리에 앉아 글을 읽는 블로그입니다. https://2dion.github.io/island/
 
-수소트램으로 섬에 도착해 시네마테크 로비의 키오스크에서 글을 고르고, 표를 받아 바닥의 화살표를 따라 상영관에 앉으면 불이 꺼지고 스크린이 글을 읽는 화면이 됩니다. 다 읽으면 여운 길로 나옵니다. 도서관, 미술관, 컨벤션 센터, 메가 아레나, 웰니스 센터, 전망대, 여객 터미널은 지금 바깥 모습만 있습니다.
+수소트램으로 섬에 도착해 시네마테크 로비의 키오스크나 서가에서 글을 고르고, 표를 받아 바닥의 화살표를 따라 상영관에 앉으면 불이 꺼지고 스크린이 글을 읽는 화면이 됩니다. 1분이면 읽는 글은 작은 2관에서, 나머지는 1관에서 상영합니다. 다 읽으면 여운 길로 나와 의자에 앉거나 이어 읽을 글을 고릅니다. 도서관, 미술관, 컨벤션 센터, 메가 아레나, 웰니스 센터, 전망대, 여객 터미널은 지금 바깥 모습만 있습니다.
 
 ## 쓰는 법
 
@@ -10,7 +10,7 @@
 npm install
 npm run dev         # 고치면서 보기
 npm test            # 도면 검사: 문, 안내 길, 건물 자리, 물가, 해의 높이 (1초)
-npm run build && npm run test:flow   # 트램 도착부터 여운 길까지 화면에서 (Playwright 필요, 5분)
+npm run build && npm run test:flow   # 트램 도착부터 여운 길까지 화면에서 (Playwright 필요, 7분. `node tests/flow.mjs shelf lift`처럼 골라 돌릴 수 있다)
 npm run deploy      # 검사하고 빌드해서 gh-pages 브랜치에 올린다
 ```
 
@@ -28,7 +28,8 @@ npm run deploy      # 검사하고 빌드해서 gh-pages 브랜치에 올린다
 | `src/materials.json`, `look.ts` | 재질과 하늘, 바다, 유리, 구운 방에 비치는 빛 |
 | `src/quality.ts` | 화질 셋과 기기에 맞춘 처음 값 |
 | `src/green.ts` | 나무(가까우면 잎 판, 멀면 열여섯 방향 그림)와 잔디 |
-| `src/cinema.ts` | 문, 키오스크, 게시판, 스크린, 화살표, 여운 길의 벽 |
+| `src/cinema.ts` | 문, 키오스크, 게시판, 스크린, 화살표, 막과 영사기의 빛, 비상구 표지, 여운 길의 벽 |
+| `src/shelf.ts`, `sound.ts` | 로비 서가(글 한 편이 책 한 권), 그 자리에서 만드는 소리(처음에는 꺼짐) |
 | `src/island.ts`, `sky.ts` | 섬의 바깥, 트램의 움직임, 한국 시간으로 구한 해 |
 | `src/scene.ts`, `walker.ts` | 눈(카메라)과 빛, 걷기와 안내 |
 | `src/main.ts`, `posts.ts` | 읽는 흐름. 글은 2dion.com의 `index.island.json`에서 읽고, 다른 주소에서는 `src/feed.json` 사본을 쓴다 |
@@ -42,7 +43,7 @@ Python 3.11에 `bpy`가 필요하다.
 ```bash
 node tools/plan-out.ts                 # 도면을 Blender가 읽을 모양으로
 python3.11 models/cinema.py --draft    # 30초. 모양과 밝기를 볼 때
-python3.11 models/cinema.py            # 약 20분. 올릴 품질. --rooms hall --layer lamp 처럼 하나만 구울 수도 있다. 메모리가 모자라면 끊기니 다른 무거운 일과 함께 돌리지 않는다
+python3.11 models/cinema.py            # 약 20분. 올릴 품질. --rooms hall2 --layer lamp 처럼 하나만 구울 수도 있다. 메모리가 모자라면 끊기니 다른 무거운 일과 함께 돌리지 않는다
 python3.11 models/town.py && python3.11 models/props.py
 node tools/pack.mjs                    # build/*.glb를 줄여 public/model/로
 NODE_PATH=$(npm root -g) node tools/look.mjs plaza:day:-20,44,-15,0.06,1.6   # 정한 자리에서 사진 찍기
@@ -54,6 +55,8 @@ NODE_PATH=$(npm root -g) node tools/look.mjs plaza:day:-20,44,-15,0.06,1.6   # �
 python3 tools/sky.py && python3 tools/textures.py
 python3 -I tools/trees.py 모형폴더 && node tools/trees.mjs
 ```
+
+로비 루버의 살에는 빛을 굽지 않는다. 가는 살마다 구우면 물결무늬가 생겨서, 뒤판에만 굽고 살이 같은 자리의 빛을 읽는다.
 
 벽이나 가구의 크기를 바꾸면 그 방의 빛을 다시 구워야 한다. 자리만 조금 옮긴 것은 `--rooms none`으로 모양만 다시 내보낸다.
 

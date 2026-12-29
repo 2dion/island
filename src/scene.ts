@@ -4,9 +4,9 @@ import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { Cinema } from './cinema';
 import { Island } from './island';
-import { haze, loading, loadRest, mirrorOf, probeAt, setSky, surroundMaterial, U, type Room } from './look';
+import { haze, loading, loadRest, mirrorOf, probeAt, ROOMS, setSky, surroundMaterial, U, type Room } from './look';
 import { loadParts } from './models';
-import { plan, type Point, type RoomId } from './plan';
+import { hallOf, type HallId, type Point, type RoomId } from './plan';
 import { level } from './quality';
 import { lightFor, sunAt, type When } from './sky';
 
@@ -83,7 +83,7 @@ export class Stage {
     if (level === 'low') return;
     const house = U.house.value; U.house.value = 1;
     this.cinema.showAll();
-    for (const r of ['lobby', 'hall', 'after'] as Room[]) {
+    for (const r of ROOMS) {
       const t = this.roomMaps[r] = this.pmrem.fromScene(this.scene, 0, 0.1, 300, { size: 256, position: probeAt(r), renderTarget: this.roomMaps[r] ?? null } as any) as CubeRenderTarget;
       for (const n of mirrorOf[r] ?? []) n.value = t.texture;
     }
@@ -129,18 +129,18 @@ export class Stage {
    * 자리에 앉으면 고개를 드는 대신, 건축 사진의 시프트 렌즈처럼 화각을 옮겨 스크린이 반듯한 네모로 보이게 한다.
    * 그래서 HTML 읽기 층이 스크린에 정확히 겹친다. k는 0(걷는 눈)에서 1(스크린에 맞춘 눈)까지.
    */
-  aim(p: Point, eye: number, yaw: number, pitch: number, k: number) { // eye는 땅에서 잰 눈높이
+  aim(p: Point, eye: number, yaw: number, pitch: number, k: number, hall: HallId = 'hall') { // eye는 땅에서 잰 눈높이
     const c = this.camera;
     c.fov = c.aspect < 1 ? 76 : 62;
     c.position.set(p.x, eye, p.z);
     c.rotation.set(pitch * (1 - k), yaw * (1 - k), 0, 'YXZ');
     c.updateProjectionMatrix();
     if (k > 0) {
-      const s = plan.screen, d = p.z - s.z, n = c.near, half = Math.tan((c.fov * Math.PI) / 360) * n;
+      const s = hallOf(hall).screen, x = p.x - hallOf(hall).cx, d = p.z - s.z, n = c.near, half = Math.tan((c.fov * Math.PI) / 360) * n;
       const h = Math.max(s.h * 1.1, (s.w * 1.06) / c.aspect), w = h * c.aspect, mid = s.y + s.h / 2 - eye;
       const mix = (a: number, b: number) => a + (b - a) * k;
       c.projectionMatrix.makePerspective(
-        mix(-half * c.aspect, ((-w / 2 - p.x) * n) / d), mix(half * c.aspect, ((w / 2 - p.x) * n) / d),
+        mix(-half * c.aspect, ((-w / 2 - x) * n) / d), mix(half * c.aspect, ((w / 2 - x) * n) / d),
         mix(half, ((mid + h / 2) * n) / d), mix(-half, ((mid - h / 2) * n) / d), n, c.far, c.coordinateSystem,
       );
       c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
@@ -148,19 +148,19 @@ export class Stage {
   }
 
   /** 스크린에 맞춘 눈에서 스크린이 차지하는 네모(CSS px) */
-  screenRect() {
-    const s = plan.screen, aspect = innerWidth / innerHeight;
+  screenRect(hall: HallId = 'hall') {
+    const s = hallOf(hall).screen, aspect = innerWidth / innerHeight;
     const px = innerHeight / Math.max(s.h * 1.1, (s.w * 1.06) / aspect);
     const w = s.w * px, h = s.h * px;
     return { left: (innerWidth - w) / 2, top: (innerHeight - h) / 2, width: w, height: h };
   }
 
   private ray = new Raycaster();
-  /** 누른 자리에 있는 것이 list 안에 있고 가까우면 true */
+  /** 누른 자리에 있는 것. list 안에 없거나 멀면 null */
   hits(x: number, y: number, list: Object3D[], reach: number) {
     this.ray.setFromCamera(new Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), this.camera);
     this.ray.far = reach;
-    return this.ray.intersectObjects(list, false).length > 0;
+    return this.ray.intersectObjects(list, false)[0] ?? null;
   }
 
   render(room: RoomId, dt: number) {

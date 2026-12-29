@@ -92,7 +92,7 @@ export class Island {
   }
 
   private buildGround() {
-    const t = plan.wall / 2, foot: Line = [[-19 - t, 14 + t], [24 + t, 14 + t], [24 + t, -26 - t], [19 + t, -26 - t], [19 + t, -42 - t], [-19 - t, -42 - t]];
+    const t = plan.wall / 2, foot: Line = [[-19 - t, 14 + t], [38.4 + t, 14 + t], [38.4 + t, -18 - t], [24 + t, -18 - t], [24 + t, -36 - t], [19 + t, -36 - t], [19 + t, -42 - t], [-19 - t, -42 - t]];
     const grass = new Mesh(flat(outline, [foot]), grassMaterial());
     grass.receiveShadow = true;
     this.group.add(grass);
@@ -117,7 +117,7 @@ export class Island {
       return flat([[x - w, z - d], [x + w, z - d], [x + w, z + d], [x - w, z + d]]);
     });
     const walk = inset(9);
-    this.lay([flat(plaza, []), flat([[24.2, 14.3], [30, 14.3], [30, -30], [24.2, -30]]), ...paths.map(([p, w]) => ribbon(cut(p, 10), w / 2, -w / 2)), ...aprons, ribbon(walk, 3, -3, 0, 0, true)], 'paving', 3);
+    this.lay([flat(plaza, []), flat([[38.6, 14.3], [44, 14.3], [44, -36.3], [38.6, -36.3]]), flat([[19.3, -36.2], [56, -36.2], [56, -44], [19.3, -44]]), flat([[-19.2, 14.1], [-19.2, -38], [-22.5, -38], [-22.5, 14.1]]), ...paths.map(([p, w]) => ribbon(cut(p, 10), w / 2, -w / 2)), ...aprons, ribbon(walk, 3, -3, 0, 0, true)], 'paving', 3);
 
     // 풀이 돋는 자리를 그려 둔 그림
     if (level !== 'low') {
@@ -129,7 +129,7 @@ export class Island {
       c.fillStyle = c.strokeStyle = '#000'; c.lineJoin = 'round';
       strip(outline, 3, true); strip(road, 25); strip(track, 3.4); strip(inset(9), 6, true); for (const [p, w] of paths) strip(p, w);
       const rect = (a: number, b: number, d: number, e: number) => c.fillRect(a - 0.3, b - 0.3, d - a + 0.6, e - b + 0.6);
-      trace(plaza, true); c.fill(); strip(plaza, 0.3, true); rect(-20, -43, 30, 15); rect(platform.x - 2, platform.z - 21, platform.x + 2, platform.z + 21);
+      trace(plaza, true); c.fill(); strip(plaza, 0.3, true); rect(-22.6, -44, 24.4, 15); rect(23, -18.4, 44.1, 15); rect(19, -44.2, 56, -36); rect(platform.x - 2, platform.z - 21, platform.x + 2, platform.z + 21);
       for (const b of buildings) if (b.id !== 'cinema') rect(b.at[0] - b.half[0] - 9, b.at[1] - b.half[1] - 9, b.at[0] + b.half[0] + 9, b.at[1] + b.half[1] + 9);
       this.grass = lawn(el, box); this.group.add(this.grass);
     }

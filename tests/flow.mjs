@@ -7,8 +7,8 @@ import { preview } from 'vite';
 
 const { chromium, devices } = createRequire(import.meta.url)('playwright');
 mkdirSync('shots', { recursive: true });
-const server = await preview({ preview: { port: 4180, host: '127.0.0.1' }, logLevel: 'error' });
-const url = 'http://127.0.0.1:4180/?pace=6';
+const port = 4100 + (process.pid % 90), server = await preview({ preview: { port,  host: '127.0.0.1' }, logLevel: 'error' });
+const url = `http://127.0.0.1:${port}/?pace=6`;
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'] });
 
 const phone = { ...devices['iPhone 14'] };
@@ -71,8 +71,9 @@ async function whole(name, options) {
   await shot('7-leave');
   await press('밖까지 안내');
   await page.waitForFunction(() => document.querySelector('#where').textContent === '여운 길', null, { timeout: 90000 });
-  await page.waitForTimeout(1500);
+  await page.getByText(/이어 읽을 글이 걸려/).waitFor({ timeout: 90000 });
   await shot('8-after');
+  await press('밖까지 안내');
   await page.getByText('다 읽고 나왔어요.').waitFor({ timeout: 90000 });
   await shot('9-out');
   assert.deepEqual(errors, []);
@@ -85,6 +86,8 @@ async function details() {
   await page.waitForSelector('#reader.on', { timeout: 30000 });
   assert.equal(await page.evaluate(() => document.activeElement.id), 'article');
   await page.keyboard.press('Escape');
+  await press('밖까지 안내');
+  await page.getByText(/이어 읽을 글이 걸려/).waitFor({ timeout: 10000 });
   await press('밖까지 안내');
   await page.getByText('다 읽고 나왔어요.').waitFor({ timeout: 10000 });
   assert.deepEqual(errors, []);
@@ -127,13 +130,70 @@ async function details() {
   console.log('✔ 키보드로 정문을 지나 로비까지');
 }
 
+/** 서가에서 책을 눌러 1분짜리 글을 고르고, 2관에서 읽고, 여운 길 의자에 앉아 이어 읽을 글의 표를 뽑는다. */
+async function shelf() {
+  const { page, shot, press, errors } = await visit('shelf', { viewport: { width: 900, height: 560 } });
+  await press('바로 내리기'); await page.waitForTimeout(1200);
+  await press('서가까지 안내');
+  await page.getByText(/서가에 글 \d+편이/).waitFor({ timeout: 90000 }); await page.waitForTimeout(800);
+  await shot('1-shelf');
+  await page.mouse.click(450, 238);
+  await page.getByText(/에서 상영해요/).waitFor({ timeout: 10000 }); await page.waitForTimeout(900);
+  await shot('2-book');
+  for (let i = 0; !/2관에서/.test(await page.textContent('#cardText')); i++) {
+    assert.ok(i < 30, '2관의 글이 나오지 않는다');
+    await press('다시 꽂기'); await press('아무 책이나 꺼내기');
+  }
+  await press('다시 꽂기'); await press('감독별로 꽂기'); await page.waitForTimeout(500); await shot('3-director');
+  await press('연도별로 꽂기');
+  for (let i = 0; i < 40; i++) { await press('아무 책이나 꺼내기'); if (/2관에서/.test(await page.textContent('#cardText'))) break; await press('다시 꽂기'); }
+  await press('이 글로 표 뽑기'); await shot('4-ticket');
+  await press('자리까지 안내');
+  await page.getByText('표에 적힌 자리예요').waitFor({ timeout: 90000 });
+  assert.equal(await page.textContent('#where'), '2관'); await shot('5-hall2');
+  await press('자리에 앉기'); await page.waitForTimeout(700); await shot('6-title');
+  await page.waitForSelector('#reader.on', { timeout: 30000 }); await page.waitForTimeout(1500); await shot('7-read');
+  await press('다 읽었어요, 여운 길로'); await press('밖까지 안내');
+  await page.getByText(/이어 읽을 글이 걸려/).waitFor({ timeout: 90000 });
+  await press('의자에 앉기'); await page.getByText(/이어 읽을 글은/).waitFor({ timeout: 10000 }); await page.waitForTimeout(1200); await shot('8-bench');
+  await press('이 글 표 뽑기');
+  await page.getByText(/표를 받았어요/).waitFor({ timeout: 30000 });
+  assert.equal(await page.textContent('#where'), '로비');
+  assert.deepEqual(errors, []);
+  console.log('✔ 서가, 2관, 여운 길 의자, 이어 읽을 글');
+}
+
+/** 휠체어 눈높이로 자리를 받아 승강기를 타고 오르내린다. */
+async function lift() {
+  const { page, shot, press, errors } = await visit('lift', { viewport: { width: 720, height: 450 } });
+  await press('바로 내리기'); await page.waitForTimeout(1200);
+  await press('설정'); await page.locator('#height').selectOption('1.2'); await page.locator('#sound').check(); await press('설정');
+  for (let i = 0; ; i++) { // 뒤쪽 자리(H열)가 나올 때까지 표를 다시 뽑는다
+    assert.ok(i < 80, '뒤쪽 휠체어석이 나오지 않는다');
+    if (await page.getByText(/표를 받았어요/).count()) { await press('섬 지도'); await page.locator('#places button').first().click(); await page.waitForTimeout(700); }
+    await page.evaluate(() => document.querySelector('#kiosk').showModal());
+    if (!(await page.locator('#posts button').count())) { await page.evaluate(() => document.querySelector('#kiosk').close()); await press('여기서 바로 고르기'); }
+    await page.locator('#posts button').first().click();
+    if (/1관 H열/.test(await page.textContent('#cardText'))) break;
+  }
+  await press('자리까지 안내');
+  await page.getByText(/올라가고 있어요/).waitFor({ timeout: 90000 }); await page.waitForTimeout(400); await shot('1-up');
+  await page.getByText('표에 적힌 자리예요').waitFor({ timeout: 90000 }); await shot('2-seat');
+  await press('자리에 앉기'); await page.waitForSelector('#reader.on', { timeout: 30000 });
+  await press('다 읽었어요, 여운 길로'); await press('밖까지 안내');
+  await page.getByText(/내려가고 있어요/).waitFor({ timeout: 90000 });
+  await page.waitForFunction(() => document.querySelector('#where').textContent === '여운 길', null, { timeout: 90000 });
+  assert.deepEqual(errors, []);
+  console.log('✔ 휠체어 승강기로 오르내리기');
+}
+
 let failed = false;
 // 소프트웨어로 그려서 느리다. 긴 두 흐름은 함께, 나머지는 그 뒤에 돌린다. 이름을 붙이면 그것만 돌린다: npm run test:flow -- details
 const runs = {
-  pc: () => whole('pc', { viewport: { width: 1280, height: 720 } }), phone: () => whole('phone', { ...phone, deviceScaleFactor: 1 }), details,
+  pc: () => whole('pc', { viewport: { width: 1280, height: 720 } }), phone: () => whole('phone', { ...phone, deviceScaleFactor: 1 }), details, shelf, lift,
 };
 const only = process.argv.slice(2);
-for (const group of [['pc', 'phone'], ['details']])
+for (const group of [['pc', 'phone'], ['shelf', 'lift'], ['details']])
   for (const r of await Promise.allSettled(group.filter((n) => !only.length || only.includes(n)).map((n) => runs[n]())))
     if (r.status === 'rejected') { failed = true; console.error('✖', r.reason); }
 await browser.close();

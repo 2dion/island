@@ -6,7 +6,7 @@ import {
 import * as TSL from 'three/tsl';
 import table from './materials.json';
 import tops from './light.json';
-import { plan } from './plan';
+import { hallOf, isHall, plan, type HallId } from './plan';
 import { level } from './quality';
 
 // 셈의 형 선언이 벡터와 수를 섞는 쓰임을 다 담지 못해 느슨하게 쓴다.
@@ -58,6 +58,7 @@ export const U = {
   night: uniform(0),
   house: uniform(1),                // 상영관 조명
   screen: uniform(0),               // 스크린에서 나오는 빛
+  beam: uniform(0),                 // 영사기에서 나오는 빛줄기
   calm: uniform(0),
 };
 
@@ -289,10 +290,11 @@ export function hillMaterial() {
 }
 
 // ---- 실내 ----
-export type Room = 'lobby' | 'hall' | 'after';
+export type Room = 'lobby' | 'hall' | 'hall2' | 'after';
+export const ROOMS: Room[] = ['lobby', 'hall', 'after', 'hall2'];
 /** 방마다 한 점에서 둘러본 그림. 반짝이는 재질에 방이 비친다. scene.ts가 채운다. */
-export const mirrorOf: Record<Room, any> = { lobby: null, hall: null, after: null };
-export const probeAt = (r: Room) => { const b = plan.rooms.find((q) => q.id === r)!; return new Vector3((b.x0 + b.x1) / 2, r === 'hall' ? 9 : 2.2, (b.z0 + b.z1) / 2); };
+export const mirrorOf: Record<Room, any> = { lobby: null, hall: null, hall2: null, after: null };
+export const probeAt = (r: Room) => { const b = plan.rooms.find((q) => q.id === r)!; return new Vector3((b.x0 + b.x1) / 2, r === 'hall' ? 9 : r === 'hall2' ? 4 : 2.2, (b.z0 + b.z1) / 2); };
 const roomBox = (r: Room) => { const b = plan.rooms.find((q) => q.id === r)!; return [vec3(b.x0, 0, b.z0), vec3(b.x1, b.h, b.z1)] as const; };
 const empty = new Texture(); empty.image = { width: 0, height: 0 } as any;
 /** 방을 상자로 보고, 보는 자리에서 실제로 비칠 곳을 찾아 읽는다. */
@@ -302,7 +304,7 @@ function reflection(room: Room, n: any, rough: any, f0: any) {
   const d = positionWorld.add(r.mul(t)).sub(vec3(c.x, c.y, c.z));
   const node = pmremTexture(empty, normalize(d), rough); mirrorOf[room] ??= []; mirrorOf[room].push(node);
   const nv = clamp(dot(n, v), 0, 1), fres = pow(float(1).sub(nv), 5);
-  return node.mul(mix(f0, max(vec3(float(1).sub(rough)), f0), fres.mul(float(1).sub(rough.mul(0.5))))).mul(room === 'hall' ? U.house.mul(0.96).add(0.04) : float(1));
+  return node.mul(mix(f0, max(vec3(float(1).sub(rough)), f0), fres.mul(float(1).sub(rough.mul(0.5))))).mul(isHall(room) ? U.house.mul(0.96).add(0.04) : float(1));
 }
 /** 요철이 있는 재질의 세계 방향 */
 function bumped(name: string, k: number): any {
@@ -315,7 +317,7 @@ function bumped(name: string, k: number): any {
 }
 const roughOf = (name: string): any => { const e = entry(name), r = e.rough ?? (e.tex ? MEAN[e.tex] : 0.7); return e.tex && fine ? clamp(relief(e.tex).z.sub(MEAN[e.tex]).add(r), 0.05, 1) : float(r); };
 const f0Of = (name: string, a: any) => mix(vec3(0.04), a, entry(name).metal ?? 0);
-const lampAt: Record<Room, number> = { lobby: 6, hall: 24, after: 4.4 };
+const lampAt: Record<Room, number> = { lobby: 6, hall: 24, hall2: 8.6, after: 4.4 };
 /** 구운 빛에는 방향이 없으므로, 천장 쪽에서 온다고 보고 요철만큼 밝기를 고친다. */
 const lean = (room: Room, n: any) => {
   const c = probeAt(room), l = normalize(vec3(room === 'after' ? c.x : mix(positionWorld.x, c.x, 0.35), lampAt[room], room === 'after' ? positionWorld.z : mix(positionWorld.z, c.z, 0.5)).sub(positionWorld));
@@ -326,11 +328,11 @@ const lean = (room: Room, n: any) => {
 /** 실내의 껍데기. 미리 구운 빛 두 겹을 지금의 조명과 바깥 밝기로 섞고, 창으로 든 햇빛은 실시간으로 더한다. */
 export function baked(room: Room, name: string, mirrored = false) {
   const t = tops as Record<Room, Record<string, number>>, e = entry(name);
-  if (e.emit) { const m = new MeshBasicNodeMaterial({ fog: false }); m.colorNode = color(e.color).mul(room === 'hall' ? U.house.mul(3).add(0.08) : float(3.2)); return m; }
-  const second = room === 'hall' ? 'screen' : 'day';
+  if (e.emit) { const m = new MeshBasicNodeMaterial({ fog: false }); m.colorNode = color(e.color).mul(isHall(room) ? U.house.mul(3).add(0.08) : float(3.2)); return m; }
+  const second = isHall(room) ? 'screen' : 'day';
   const layer = (k: string) => { const s = texture(image(`./model/${room}-${k}.webp`), uv(1)).rgb; return s.mul(s).mul(t[room][k]); };
-  const light = layer('lamp').mul(room === 'hall' ? U.house : float(1)).add(layer(second).mul(room === 'hall' ? U.screen : U.sky)).toVar();
-  const lit = !mirrored && room !== 'hall', m: any = lit ? new MeshStandardNodeMaterial({ fog: false }) : new MeshBasicNodeMaterial({ fog: false });
+  const light = layer('lamp').mul(isHall(room) ? U.house : float(1)).add(layer(second).mul(isHall(room) ? U.screen : U.sky)).toVar();
+  const lit = !mirrored && !isHall(room), m: any = lit ? new MeshStandardNodeMaterial({ fog: false }) : new MeshBasicNodeMaterial({ fog: false });
   const a = albedo(name).toVar(), metal = fine ? e.metal ?? 0 : 0, body = a.mul(1 - metal);
   if (mirrored) { m.colorNode = body.mul(light).add(a.mul(metal * 0.4).mul(light)); return m; }
   const strength = ({ plaster: 0.9, oak: 0.8, terrazzo: 0, carpet: 1, hallpanel: 1 } as Record<string, number>)[name] ?? 0.7;
@@ -353,11 +355,28 @@ export function baked(room: Room, name: string, mirrored = false) {
 export function probe(room: Room, name: string) {
   const m = new MeshBasicNodeMaterial({ fog: false }), a = albedo(name).toVar(), n = normalWorld, metal = fine ? entry(name).metal ?? 0 : 0;
   let light: any;
-  if (room === 'hall') {
+  if (isHall(room)) {
     const front = max(n.z.negate(), 0).mul(0.75).add(max(n.y, 0).mul(0.35)), foot = smoothstep(-0.1, 0.9, fract(positionWorld.y.div(0.45)).mul(0.4).add(n.y.mul(0.5)).add(0.4));
     light = color('#ffe3c4').mul(U.house).mul(n.y.mul(0.55).add(0.45)).mul(foot).mul(0.5).add(color('#fff4e6').mul(U.screen).mul(front).mul(0.5));
   } else light = color('#fff1e0').mul(0.8).add(U.sky.mul(0.18)).mul(n.y.mul(0.24).add(n.z.mul(0.1)).add(0.66));
-  m.colorNode = a.mul(1 - metal * 0.9).mul(light).add(reflection(room, n, float(entry(name).rough ?? 0.6), f0Of(name, a)).mul(room === 'hall' ? 0.35 : 1));
+  m.colorNode = a.mul(1 - metal * 0.9).mul(light).add(reflection(room, n, float(entry(name).rough ?? 0.6), f0Of(name, a)).mul(isHall(room) ? 0.35 : 1));
+  return m;
+}
+
+/** 스크린 앞의 막. 주름이 진 천이라 면의 방향으로만 밝기를 나눈다. */
+export function curtainMaterial() {
+  const m = new MeshBasicNodeMaterial({ fog: false, side: 2 }), n = normalWorld;
+  const fold = abs(n.z).mul(0.75).add(n.x.mul(0.22)).add(0.12), high = clamp(positionWorld.y.div(24), 0, 1);
+  m.colorNode = color(entry('curtain').color).mul(fold).mul(U.house.mul(high.mul(0.5).add(0.55)).add(U.screen.mul(0.06)).add(0.012));
+  return m;
+}
+/** 영사기의 빛줄기. 겹친 껍질 몇 장이 먼지에 비친 빛처럼 보인다. */
+export function beamMaterial(h: HallId) {
+  const m = new MeshBasicNodeMaterial({ fog: false, side: 2, transparent: true, depthWrite: false, blending: 2 }), S = hallOf(h);
+  const far = clamp(float(S.port.z).sub(positionWorld.z).div(S.port.z - S.screen.z), 0, 1);
+  const dust = texture(noise, positionWorld.xy.mul(0.05).add(vec2(time.mul(0.006), time.mul(0.004)).mul(float(1).sub(U.calm)))).r.mul(0.7).add(0.5);
+  const near = smoothstep(2, 11, positionWorld.sub(cameraPosition).length());
+  m.colorNode = color('#fff1dc').mul(exp(far.mul(-3.2))).mul(dust).mul(near).mul(U.beam).mul(0.016);
   return m;
 }
 

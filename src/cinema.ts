@@ -4,11 +4,12 @@ import {
   Shape, ShapeGeometry, SRGBColorSpace, type Material, type Object3D,
 } from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { color, float, mix, texture, uniform } from 'three/tsl';
-import { arrowMaterial, baked, clearGlass, outside, probe, U, type Room } from './look';
+import { color, mix, texture, uniform } from 'three/tsl';
+import { arrowMaterial, baked, beamMaterial, clearGlass, curtainMaterial, outside, probe, ROOMS, U, type Room } from './look';
 import { put, scatter, type Part } from './models';
-import { buildSeating, buildWindows, floorAt, plan, roomAt, type Point, type RoomId } from './plan';
-import { firstLines, meta, type Post } from './posts';
+import { buildSeating, buildTactile, buildWindows, floorAt, hallOf, HALLS, isHall, lift, onLift, plan, roomAt, type HallId, type Point, type RoomId } from './plan';
+import { firstLines, meta, type nextOf, type Post } from './posts';
+import { Shelf } from './shelf';
 
 const FONT = '-apple-system, "Apple SD Gothic Neo", Pretendard, "Noto Sans KR", "Malgun Gothic", sans-serif';
 type Draw = (c: CanvasRenderingContext2D, w: number, h: number) => void;
@@ -63,8 +64,16 @@ export class Cinema {
   private heads: { group: Object3D[]; x: number; z: number; up: number }[] = [];
   private arrows: Mesh | null = null;
   private arrowMat = arrowMaterial();
-  private screen = new Panel(1600, 1120);
-  private screenOn = uniform(0);
+  private stages = Object.fromEntries(HALLS.map((h) => [h, {
+    panel: new Panel(1600, Math.round((1600 * hallOf(h).screen.h) / hallOf(h).screen.w)), on: uniform(0), drapes: [] as Mesh[], drawn: -1, beam: null as Mesh | null, cloth: null as Mesh | null,
+  }])) as Record<HallId, { panel: Panel; on: any; drapes: Mesh[]; drawn: number; beam: Mesh | null; cloth: Mesh | null }>;
+  private open = 0;     // 막이 걷힌 만큼
+  private openTo = 0;
+  private playing: HallId | null = null;
+  private liftParts: Object3D | null = null;
+  readonly shelf = new Shelf();
+  /** 문이 움직이기 시작할 때 알린다. */
+  onDoor: () => void = () => {};
   private kiosk = new Panel(512, 788, false);
   private schedule = new Panel(1280, 440);
   private posters = plan.boards.posters.x.map(() => new Panel(420, 600));
@@ -73,13 +82,15 @@ export class Cinema {
   rise = 0.35;
 
   build(parts: Record<string, Part[]>) {
-    for (const r of ['lobby', 'hall', 'after'] as Room[]) {
+    for (const r of ROOMS) {
       const g = this.rooms[r] = new Group();
       put(g, parts[r], (m) => baked(r, m)).forEach((m) => { m.receiveShadow = true; if (m.name === 'terrazzo') m.renderOrder = 2; });
-      if (r !== 'hall') { // 갈아 낸 바닥에 비치는 방
+      if (r === 'lobby') put(g, parts.slats, (m) => baked('lobby', m));
+      if (!isHall(r)) { // 갈아 낸 바닥에 비치는 방
         const mirror = new Group();
         mirror.scale.y = -1;
         put(mirror, parts[r], (m) => (m === 'terrazzo' ? null : baked(r, m, true)));
+        if (r === 'lobby') put(mirror, parts.slats, (m) => baked('lobby', m, true));
         this.windowsInMirror(mirror, r);
         g.add(mirror); g.userData.mirror = mirror;
       }
@@ -89,9 +100,69 @@ export class Cinema {
     put(this.group, parts.glass, () => clearGlass()).forEach((m) => { m.renderOrder = 5; });
     this.buildDoors();
     this.buildKiosks(parts);
-    const seats = buildSeating().chairs.map(([x, y, z]) => new Matrix4().makeTranslation(x, y, z));
-    scatter(this.rooms.hall, parts.chair, seats, (m) => probe('hall', m));
+    for (const h of HALLS) scatter(this.rooms[h], parts.chair, buildSeating(h).chairs.map(([x, y, z]) => new Matrix4().makeTranslation(x, y, z)), (m) => probe(h, h === 'hall2' && m === 'seat' ? 'seat2' : m));
+    this.buildStages(parts);
+    const { dots, lines } = buildTactile(), at = (x: number, z: number, turn = false) => new Matrix4().makeRotationY(turn ? Math.PI / 2 : 0).setPosition(x, 0.001, z), inside = (z: number) => z < 13.8;
+    scatter(this.rooms.lobby, parts.tact_dot, dots.filter((d) => inside(d[1])).map(([x, z]) => at(x, z)), (m) => probe('lobby', m)).forEach((m) => { m.renderOrder = 3; });
+    scatter(this.rooms.lobby, parts.tact_line, lines.filter((l) => inside(l.z)).map((l) => at(l.x, l.z, l.turn)), (m) => probe('lobby', m)).forEach((m) => { m.renderOrder = 3; });
+    scatter(this.shell, parts.tact_dot, dots.filter((d) => !inside(d[1])).map(([x, z]) => at(x, z).setPosition(x, 0.03, z)), (m) => outside(m));
+    scatter(this.shell, parts.tact_line, lines.filter((l) => !inside(l.z)).map((l) => at(l.x, l.z, l.turn).setPosition(l.x, 0.03, l.z)), (m) => outside(m));
+    this.rooms.lobby.add(this.shelf.mesh);
     this.buildBoards();
+  }
+
+  /** 막과 영사기의 빛줄기, 휠체어 승강기 */
+  private buildStages(parts: Record<string, Part[]>) {
+    const cloth = curtainMaterial();
+    for (const h of HALLS) {
+      const S = hallOf(h), st = this.stages[h], big = h === 'hall';
+      for (const s of [-1, 1]) {
+        const m = put(this.rooms[h], parts[big ? 'curtain' : 'curtain2'], () => cloth)[0];
+        m.matrixAutoUpdate = true; m.userData.side = s; m.frustumCulled = false;
+        m.position.set(S.cx + s * (S.screen.w / 2 + (big ? 2.4 : 1.2)), big ? 0.52 : 0.27, S.screen.z + 0.6);
+        st.drapes.push(m);
+      }
+      const p: number[] = [], P = S.port, z = S.screen.z + 0.1, lens = big ? 0.22 : 0.12;
+      for (const k of [0.3, 0.44, 0.58, 0.7, 0.8, 0.88, 0.94, 1]) {
+        const c = [[-1, -1], [1, -1], [1, 1], [-1, 1]], a = c.map(([u, v]) => [S.cx + u * lens * k, P.y + v * lens * k * 0.7, P.z]), b = c.map(([u, v]) => [S.cx + (u * S.screen.w * k) / 2, S.screen.y + S.screen.h / 2 + (v * S.screen.h * k) / 2, z]);
+        for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; p.push(...a[i], ...a[j], ...b[j], ...a[i], ...b[j], ...b[i]); }
+      }
+      const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(p), 3));
+      st.beam = new Mesh(g, beamMaterial(h)); st.beam.frustumCulled = false; st.beam.renderOrder = 8; st.beam.visible = false; this.rooms[h].add(st.beam);
+    }
+    const l = plan.lift, g = this.liftParts = new Group(); g.position.set((l.x0 + l.x1) / 2, 0, (l.z0 + l.z1) / 2);
+    put(g, parts.lift, (m) => probe('hall', m)); this.rooms.hall.add(g);
+  }
+
+  /** 비상구 표지와 방 이름. 표지는 불이 꺼져도 켜져 있다. */
+  private buildSigns() {
+    const exit = new Panel(512, 224);
+    exit.draw((c, w, h) => {
+      c.fillStyle = '#0a7a45'; c.fillRect(0, 0, w, h); c.strokeStyle = c.fillStyle = '#f4fff8'; c.lineCap = c.lineJoin = 'round';
+      c.fillRect(26, 26, 150, 172); c.fillStyle = '#0a7a45'; c.strokeStyle = '#0a7a45'; // 문과 뛰어나가는 사람
+      c.beginPath(); c.arc(112, 58, 14, 0, 7); c.fill(); c.lineWidth = 17;
+      const line = (...p: number[]) => { c.beginPath(); for (let i = 0; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); c.stroke(); };
+      line(104, 86, 92, 126); c.lineWidth = 13; line(92, 128, 118, 148, 112, 182); line(90, 128, 76, 156, 46, 160); line(106, 88, 134, 104, 152, 94); line(100, 88, 72, 92, 62, 116);
+      c.fillStyle = '#f4fff8'; write(c, '비상구', 204, 62, 300, 92, 1);
+    });
+    const lit = new MeshBasicNodeMaterial({ fog: false }); lit.colorNode = texture(exit.tex).rgb.mul(1.15);
+    const put = (room: Room, m: MeshBasicNodeMaterial, w: number, h: number, d: { axis: string; at: number; c: number }, dir: number, y: number, off = 0.03) => {
+      const q = new Mesh(new PlaneGeometry(w, h), m), t = plan.wall / 2 + off;
+      if (d.axis === 'z') { q.position.set(d.c, y, d.at + dir * t); q.rotation.y = dir > 0 ? 0 : Math.PI; } else { q.position.set(d.at + dir * t, y, d.c); q.rotation.y = (dir * Math.PI) / 2; }
+      this.rooms[room].add(q);
+    };
+    for (const d of plan.doors) {
+      const from = ([d.from, d.to].find(isHall) ?? [d.from, d.to].find((r) => r !== 'outside')) as Room, r = plan.rooms.find((q) => q.id === from)!;
+      put(from, lit, 0.62, 0.27, d, d.at > (d.axis === 'z' ? r.z0 + r.z1 : r.x0 + r.x1) / 2 ? -1 : 1, d.h + 0.26, 0.06);
+    }
+    const name = (text: string, w: number, h: number, d: { axis: string; at: number; c: number }, dir: number, y: number, off: number) => {
+      const p = new Panel(512, Math.round((512 * h) / w)), m = new MeshBasicNodeMaterial({ fog: false });
+      p.draw((c, a, b) => { c.fillStyle = '#26221d'; c.fillRect(0, 0, a, b); c.fillStyle = '#f6efe2'; c.textAlign = 'center'; const s = Math.min(b * 0.6, (a * 0.84) / text.length); write(c, text, a / 2, (b - s) / 2, a, s, 1); });
+      m.colorNode = texture(p.tex).rgb; put('lobby', m, w, h, d, dir, y, off);
+    };
+    const [one, two] = HALLS.map((h) => plan.doors.find((d) => d.id === h)!);
+    name('1관', 1.5, 0.6, one, 1, 3.05, 0.09); name('2관', 1.5, 0.6, two, -1, 3.2, 0.03);
+    for (const w of plan.wcDoors) name(w.name === '누구나' ? '누구나 화장실' : `${w.name} 화장실`, 1, 0.26, { axis: 'x', at: 24, c: w.z }, -1, 2.52, 0.03);
   }
 
   private windowsInMirror(mirror: Object3D, r: Room) {
@@ -119,15 +190,15 @@ export class Cinema {
     }
     const glass = clearGlass();
     for (const d of plan.doors) {
-      const solid = d.id === 'hall' || d.id === 'after', leaves: Mesh[] = [];
+      const solid = d.id !== 'main' && d.id !== 'exit', way = d.emergency, skin = (d.to === 'after' ? 'after' : 'lobby') as Room, leaves: Mesh[] = [];
       const lw = d.w / 2, h = d.h + 0.03; // 위는 벽 속으로 조금 들어가 틈이 보이지 않는다
       for (const s of [-1, 1]) {
         const box = (x0: number, x1: number, y0: number, y1: number, t = 0.05) => new BoxGeometry(x1 - x0, y1 - y0, t).translate((x0 + x1) / 2, (y0 + y1) / 2, 0);
         const frame = solid
           ? mergeGeometries([box(0, lw + 0.06, 0.005, h, 0.07)])
           : mergeGeometries([box(0, 0.07, 0.01, h), box(lw - 0.07, lw + 0.06, 0.01, h), box(0.07, lw - 0.07, 0.01, 0.13), box(0.07, lw - 0.07, h - 0.08, h)]);
-        const leaf = new Mesh(frame, solid ? probe(d.id === 'after' ? 'after' : 'lobby', 'timber') : probe('lobby', 'bronze'));
-        if (solid) leaf.add(new Mesh(mergeGeometries([0.035 + 0.006, -(0.035 + 0.006)].map((z) => box(0.12, 0.17, 0.9, 2.1, 0.02).translate(0, 0, z))), probe('lobby', 'bronze')));
+        const leaf = new Mesh(frame, solid ? probe(skin, way ? 'zinc' : 'timber') : probe('lobby', 'bronze'));
+        if (solid) leaf.add(new Mesh(mergeGeometries([0.035 + 0.006, -(0.035 + 0.006)].map((z) => (way ? box(0.1, lw - 0.1, 0.95, 1.07, 0.05) : box(0.12, 0.17, 0.9, 2.1, 0.02)).translate(0, 0, z))), probe(skin, way ? 'steel' : 'bronze')));
         else {
           const g = new Mesh(box(0.07, lw - 0.07, 0.13, h - 0.08, 0.01), glass); g.renderOrder = 6; leaf.add(g);
           // 유리문에 부딪히지 않게 눈높이마다 띠를 둔다.
@@ -140,7 +211,7 @@ export class Cinema {
       }
       if (solid) { // 벽 두께를 감싸는 문틀. 옆방을 그리지 않을 때에도 문틈으로 바깥이 비치지 않게 한다.
         const w = d.w / 2, t = plan.wall / 2 + 0.01, side = (x: number) => new BoxGeometry(0.03, d.h, t * 2).translate(x, d.h / 2, 0);
-        const trim = new Mesh(mergeGeometries([side(-w + 0.013), side(w - 0.013), new BoxGeometry(d.w, 0.03, t * 2).translate(0, d.h - 0.013, 0)]), probe(d.id === 'after' ? 'after' : 'lobby', 'bronze'));
+        const trim = new Mesh(mergeGeometries([side(-w + 0.013), side(w - 0.013), new BoxGeometry(d.w, 0.03, t * 2).translate(0, d.h - 0.013, 0)]), probe(skin, 'bronze'));
         if (d.axis === 'z') trim.position.set(d.c, 0, d.at); else { trim.position.set(d.at, 0, d.c); trim.rotation.y = Math.PI / 2; }
         this.group.add(trim);
       }
@@ -177,25 +248,25 @@ export class Cinema {
   }
 
   private buildBoards() {
+    this.buildSigns();
     // 정문 처마 위의 이름. 밤에는 스스로 빛난다.
     const name = new Panel(1024, 160);
     name.draw((c, w, h) => { c.clearRect(0, 0, w, h); c.fillStyle = '#fff'; c.textAlign = 'center'; write(c, '시네마테크', w / 2, 14, w, 124, 1); c.textAlign = 'left'; });
     const nm = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false }), letters = texture(name.tex);
     nm.opacityNode = letters.a;
-    const sign = new Mesh(new PlaneGeometry(9, 9 * 160 / 1024), nm); sign.position.set(-12, 5.3, 14.22); sign.renderOrder = 3;
+    for (const [x, y] of [[-12, 5.3], [31.2, 3.4]]) { const sign = new Mesh(new PlaneGeometry(9, 9 * 160 / 1024), nm); sign.position.set(x, y, 14.22); sign.renderOrder = 3; this.group.add(sign); }
     nm.colorNode = mix(color('#3a332c'), color('#ffe4bd').mul(1.7), U.night);
-    this.group.add(sign);
     const { schedule: s, posters: p, echo: e } = plan.boards, t = plan.wall / 2;
     this.board('lobby', this.schedule, s.x1 - s.x0, s.y1 - s.y0, (s.x0 + s.x1) / 2, (s.y0 + s.y1) / 2, t + 0.085, 0, 0.95);
     p.x.forEach((x, i) => this.board('lobby', this.posters[i], p.w, p.y1 - p.y0, x, (p.y0 + p.y1) / 2, t + 0.095, 0, 0.8));
     e.z.forEach((z, i) => this.board('after', this.echo[i], e.w, e.y1 - e.y0, 19 + t + 0.065, (e.y0 + e.y1) / 2, z, Math.PI / 2, 0.85));
-    const sc = plan.screen, m = new MeshBasicNodeMaterial({ fog: false });
     // 스크린: 쉴 때는 흰 천, 글이 걸리면 제목이 비치고, 앉아 읽을 때는 어두운 바탕이 된다.
-    const cloth = color('#d9d5cb').mul(U.house.mul(0.42).add(0.02));
-    m.colorNode = mix(cloth, texture(this.screen.tex).rgb, this.screenOn).mul(float(1));
-    const mesh = new Mesh(new PlaneGeometry(sc.w, sc.h), m);
-    mesh.position.set(0, sc.y + sc.h / 2, sc.z);
-    this.rooms.hall.add(mesh);
+    for (const h of HALLS) {
+      const sc = hallOf(h).screen, st = this.stages[h], m = new MeshBasicNodeMaterial({ fog: false });
+      m.colorNode = mix(color('#d9d5cb').mul(U.house.mul(0.42).add(0.02)), texture(st.panel.tex).rgb, st.on);
+      const mesh = new Mesh(new PlaneGeometry(sc.w, sc.h), m);
+      mesh.position.set(hallOf(h).cx, sc.y + sc.h / 2, sc.z); this.rooms[h].add(mesh); st.cloth = mesh;
+    }
   }
 
   /** 키오스크, 상영 시간표, 포스터에 실제 글 제목을 쓴다. */
@@ -239,29 +310,37 @@ export class Cinema {
     this.setEcho(null);
   }
 
-  /** 여운 길의 벽. 방금 읽은 글의 제목과 문장만 남긴다. */
-  setEcho(p: Post | null) {
-    const lines = p ? firstLines(p, 2) : [];
-    const text = p ? [p.title, lines[0] ?? p.title, lines[1] ?? meta(p)] : ['', '', ''];
+  /** 여운 길의 벽. 방금 읽은 글의 제목과 문장을 남기고, 마지막 벽에는 이어 읽을 글을 건다. */
+  setEcho(p: Post | null, next: ReturnType<typeof nextOf> = null) {
+    const line = p ? firstLines(p, 1)[0] ?? meta(p) : '', bg = ['#efeadf', '#efeadf', next ? '#24504d' : '#efeadf'];
     this.echo.forEach((panel, i) => panel.draw((c, w, h) => {
-      c.fillStyle = '#efeadf'; c.fillRect(0, 0, w, h);
-      if (!text[i]) return;
-      c.fillStyle = INK; write(c, text[i], 64, 74, w - 128, i ? 46 : 68, i ? 5 : 3, i ? 500 : 700, 1.4);
-      if (!i) { c.fillStyle = '#6d675b'; write(c, `방금 읽은 글 · ${meta(p!)}`, 64, h - 92, w - 128, 28, 1, 400); }
+      c.fillStyle = bg[i]; c.fillRect(0, 0, w, h);
+      if (!p || (i === 2 && !next)) return;
+      if (i === 2) {
+        c.fillStyle = '#bfe0d2'; write(c, `이어 읽을 글 · ${next!.why}`, 64, 74, w - 128, 30, 1, 500);
+        c.fillStyle = '#fff'; write(c, next!.post.title, 64, 142, w - 128, 68, 3, 700, 1.3);
+        c.fillStyle = '#bfe0d2'; return void write(c, meta(next!.post), 64, h - 92, w - 128, 28, 1, 400);
+      }
+      c.fillStyle = INK; write(c, i ? line : p.title, 64, 74, w - 128, i ? 46 : 68, i ? 5 : 3, i ? 500 : 700, 1.4);
+      if (!i) { c.fillStyle = '#6d675b'; write(c, `방금 읽은 글 · ${meta(p)}`, 64, h - 92, w - 128, 28, 1, 400); }
     }));
   }
 
   /** null이면 흰 천, 글이면 제목, reading이면 읽기 바탕 */
-  setScreen(p: Post | null, reading = false, note = '앉으면 시작합니다') {
-    this.screenOn.value = p ? 1 : 0;
-    U.screen.value = p ? (reading ? 0.55 : 0.4) : 0;
-    if (p) this.screen.draw((c, w, h) => {
+  setScreen(hall: HallId, p: Post | null, reading = false, note = '') {
+    for (const h of HALLS) this.stages[h].on.value = p && h === hall ? 1 : 0;
+    this.playing = p ? hall : null;
+    this.glow = p ? (reading ? 0.55 : 0.4) : 0;
+    if (p) this.stages[hall].panel.draw((c, w, h) => {
       c.fillStyle = reading ? '#0c0c0c' : '#14110f'; c.fillRect(0, 0, w, h);
       if (reading) return;
-      c.fillStyle = '#f3ede0'; write(c, p.title, 130, h * 0.42, w - 260, 104, 3);
-      c.fillStyle = '#a79e8d'; write(c, note ? `${meta(p)} · ${note}` : meta(p), 130, h * 0.74, w - 260, 40, 1, 400);
+      c.fillStyle = '#f3ede0'; write(c, p.title, 130, h * 0.36, w - 260, 104, 3);
+      c.fillStyle = '#a79e8d'; write(c, note ? `${meta(p)} · ${note}` : meta(p), 130, h * 0.76, w - 260, 40, 1, 400);
     });
   }
+  private glow = 0;
+  /** 막을 걷거나 친다. 걷히면 영사기가 켜진다. */
+  curtain(open: boolean, now = false) { this.openTo = open ? 1 : 0; if (now) this.open = this.openTo; }
 
   private arrowFrom = 0;
   /** from은 길이 시작하는 바닥의 높이 */
@@ -277,12 +356,12 @@ export class Cinema {
       const [ax, az] = route[i], [bx, bz] = route[i + 1], len = Math.hypot(bx - ax, bz - az), n = Math.ceil(len / 0.05), g = (len / n);
       for (let k = 1; k <= n; k++) {
         const x = ax + ((bx - ax) * k) / n, z = az + ((bz - az) * k) / n, was = y;
-        y = roomAt({ x, z }) === 'hall' ? floorAt(x, z, y) : 0; run += g; since += g;
+        y = floorAt(x, z, y); run += g; since += g;
         if (Math.abs(y - was) > 0.01) since = Math.min(since, 0.75); // 계단에서는 디딤판 가운데에 놓는다
         const left = len - k * g;
-        const flat = [-0.3, 0.3].every((d) => { const q = { x: x + ((bx - ax) * d) / len, z: z + ((bz - az) * d) / len }; return roomAt(q) !== 'hall' || Math.abs(floorAt(q.x, q.z, y) - y) < 0.01; });
-        if (since < 1.2 || k * g < 0.5 || left < 0.3 || !flat) continue;
-        const a = new ShapeGeometry(s).rotateX(-Math.PI / 2).rotateY(Math.atan2(-(bx - ax), -(bz - az))).translate(x, y + 0.012, z);
+        const flat = [-0.3, 0.3].every((d) => { const q = { x: x + ((bx - ax) * d) / len, z: z + ((bz - az) * d) / len }; return Math.abs(floorAt(q.x, q.z, y) - y) < 0.01; });
+        if (onLift({ x, z }) || since < 1.2 || k * g < 0.5 || left < 0.3 || !flat) continue;
+        const a = new ShapeGeometry(s).rotateX(-Math.PI / 2).rotateY(Math.atan2(-(bx - ax), -(bz - az))).translate(x, y + (roomAt({ x, z }) === 'outside' ? 0.045 : 0.014), z);
         a.setAttribute('along', new BufferAttribute(new Float32Array(a.attributes.position.count).fill(run), 1));
         parts.push(a); since = 0;
       }
@@ -302,7 +381,8 @@ export class Cinema {
     const open: Record<string, number> = {};
     for (const door of this.doors) {
       const { d } = door, dx = p.x - (d.axis === 'z' ? d.c : d.at), dz = p.z - (d.axis === 'z' ? d.at : d.c);
-      const next = step(door.open, Math.hypot(dx, dz) < 3.6 && (p.y ?? 0) < 1 ? 1 : 0, 1.5);
+      const next = step(door.open, Math.hypot(dx, dz) < (d.emergency ? 1.7 : 3.6) && (p.y ?? 0) < 1 ? 1 : 0, 1.5);
+      if (next > 0 && door.open === 0 && !calm) this.onDoor();
       for (const l of door.leaves) l.position.x = ease(next) * (d.w / 2 - 0.06);
       if (next !== door.open) moved = true;
       door.open = open[d.id] = next;
@@ -313,11 +393,23 @@ export class Cinema {
       h.up = next;
       for (const g of h.group) g.position.y = ease(next) * this.rise;
     }
-    const inHall = room === 'hall';
-    this.rooms.hall.visible = inHall || open.hall > 0 || open.after > 0;
-    this.rooms.lobby.visible = !inHall || open.hall > 0;
-    this.rooms.after.visible = !inHall || open.after > 0;
-    this.seesOutside = !inHall || open.hall > 0 || open.after > 0;
+    if (this.shelf.update(dt, calm)) moved = true;
+    if (this.liftParts && this.liftParts.position.y !== lift.y) { this.liftParts.position.y = lift.y; moved = true; }
+    // 막: 양쪽으로 접히며 걷힌다. 다 걷힐 즈음 스크린의 빛이 객석에 닿는다.
+    this.open = step(this.open, this.openTo, 0.36);
+    for (const h of HALLS) {
+      const st = this.stages[h], k = h === this.playing || room === h ? ease(this.open) : 0;
+      if (k === st.drawn) continue;
+      st.drawn = k; moved = true; st.cloth!.visible = k > 0;
+      const S = hallOf(h).screen, side = h === 'hall' ? 2.4 : 1.2, full = S.w / 2 + side + 0.05, high = S.y + S.h + (h === 'hall' ? 0.45 : 0.25);
+      for (const m of st.drapes) m.scale.set(-m.userData.side * (full + (side - 0.35 - full) * k), high, 1 + 0.35 * k);
+    }
+    const seen = this.playing ? ease(this.open) : 0;
+    U.screen.value = this.glow * seen; U.beam.value = seen;
+    for (const h of HALLS) this.stages[h].beam!.visible = h === this.playing && seen > 0.01;
+    const inHall = isHall(room), ajar = (r: string, other?: string) => plan.doors.some((d) => open[d.id] > 0 && (d.from === r || d.to === r) && (!other || d.from === other || d.to === other));
+    for (const r of ROOMS) this.rooms[r].visible = r === room || (isHall(r) ? !inHall && ajar(r) : !inHall || ajar(r, room));
+    this.seesOutside = !inHall || ajar(room);
     this.shell.visible = this.seesOutside;
     return moved;
   }

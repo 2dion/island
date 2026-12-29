@@ -1,6 +1,6 @@
 """시네마테크의 실내와 외형, 가구를 도면(build/plan-out.json)에서 만들고 방마다 빛을 굽는다.
-쓰는 법: node tools/plan-out.ts && python3.11 models/cinema.py [--draft] [--rooms lobby,hall,after]
-방마다 빛을 두 겹으로 굽는다. 로비와 여운 길은 (조명, 낮의 창빛), GT관은 (조명, 스크린 빛). 사이트가 두 겹을 섞어 낮밤과 상영을 만든다.
+쓰는 법: node tools/plan-out.ts && python3.11 models/cinema.py [--draft] [--rooms lobby,hall,after,hall2]
+방마다 빛을 두 겹으로 굽는다. 로비와 여운 길은 (조명, 낮의 창빛), 상영관은 (조명, 스크린 빛). 사이트가 두 겹을 섞어 낮밤과 상영을 만든다.
 """
 import sys, os, json, time
 sys.path.insert(0, os.path.dirname(__file__))
@@ -9,14 +9,15 @@ import numpy as np
 
 DRAFT = '--draft' in sys.argv
 ONLY = sys.argv[sys.argv.index('--layer') + 1] if '--layer' in sys.argv else None      # lamp, day, screen 가운데 하나만
-BAKE = sys.argv[sys.argv.index('--rooms') + 1].split(',') if '--rooms' in sys.argv else ['lobby', 'hall', 'after']
+BAKE = sys.argv[sys.argv.index('--rooms') + 1].split(',') if '--rooms' in sys.argv else ['lobby', 'hall', 'after', 'hall2']
 D = json.load(open(os.path.join(ROOT, 'build/plan-out.json')))
 plan, walls = D['plan'], D['walls']
 rooms = {r['id']: r for r in plan['rooms']}
+HALLS = ('hall', 'hall2')
 T = plan['wall'] / 2
 reset()
-M = {k: Mesh(k) for k in ('lobby', 'hall', 'after', 'ext')}
-FIN = {'lobby': 'plaster', 'hall': 'hallwall', 'after': 'plaster', 'ext': 'limestone'}
+M = {k: Mesh(k) for k in ('lobby', 'hall', 'after', 'hall2', 'ext')}
+FIN = {'lobby': 'plaster', 'hall': 'hallwall', 'after': 'plaster', 'hall2': 'hallwall', 'ext': 'limestone'}
 
 def in_wall(p):
     return any(w['x0'] < p[0] < w['x1'] and w['y0'] < p[1] < w['y1'] and w['z0'] < p[2] < w['z1'] for w in walls)
@@ -38,6 +39,14 @@ def where(p):
         if r['x0'] < p[0] < r['x1'] and r['z0'] < p[2] < r['z1'] and 0 < p[1] < r['h']: return r['id']
     return 'ext'
 
+def covered(w, ax, s, y0, y1):
+    """다른 벽의 옆면과 같은 자리에 겹치는 벽 끝이면 그리지 않는다."""
+    if ax == 'y': return False
+    k, u = ax + ('1' if s > 0 else '0'), 'z' if ax == 'x' else 'x'
+    if w[u + '1'] - w[u + '0'] > T * 2 + .01: return False
+    return all(any(o is not w and o[k] == w[k] and o['y0'] <= y0 and o['y1'] >= y1 and o[u + '0'] <= v <= o[u + '1'] and o[u + '1'] - o[u + '0'] > .41 for o in walls)
+               for v in (w[u + '0'] + .01, w[u + '1'] - .01))
+
 # ---- 껍데기: 벽의 면마다 바로 앞이 어느 방인지 보고 그 방의 재질을 입힌다 ----
 levels = sorted({r['h'] for r in rooms.values()})
 for w in walls:
@@ -48,30 +57,30 @@ for w in walls:
             cx, cy, cz = (w['x0'] + w['x1']) / 2, (y0 + y1) / 2, (w['z0'] + w['z1']) / 2
             e = s * .05
             p = {'x': (at + e, cy, cz), 'y': (cx, at + e, cz), 'z': (cx, cy, at + e)}[ax]
-            if in_wall(p): continue
+            if in_wall(p) or covered(w, ax, s, y0, y1): continue
             r = where(p)
+            if r not in FIN: continue      # 들어갈 수 없는 방의 안쪽
             mat = FIN[r]
-            if r == 'ext' and w['y1'] > 20: mat = 'zinc'
+            if r == 'ext' and w['y1'] > 8: mat = 'zinc'
             if ax == 'x': M[r].rect('x', at, w['z0'], w['z1'], y0, y1, mat, s)
             elif ax == 'y': M[r].rect('y', at, w['x0'], w['x1'], w['z0'], w['z1'], mat, s)
             else: M[r].rect('z', at, w['x0'], w['x1'], y0, y1, mat, s)
 
-FLOOR = {'lobby': 'terrazzo', 'hall': 'carpet', 'after': 'terrazzo'}
-CEIL = {'lobby': 'ceiling', 'hall': 'black', 'after': 'ceiling'}
+FLOOR = {'lobby': 'terrazzo', 'hall': 'carpet', 'after': 'terrazzo', 'hall2': 'carpet'}
+CEIL = {'lobby': 'ceiling', 'hall': 'black', 'after': 'ceiling', 'hall2': 'black'}
 for k, r in rooms.items():
+    if k not in M: continue
     M[k].rect('y', 0, r['x0'] + T, r['x1'] - T, r['z0'] + T, r['z1'] - T, FLOOR[k])
     M[k].rect('y', r['h'], r['x0'] + T, r['x1'] - T, r['z0'] + T, r['z1'] - T, CEIL[k], -1)
-    # 지붕과 난간벽
-    a, b, c, d, h = r['x0'] - T, r['x1'] + T, r['z0'] - T, r['z1'] + T, r['h']
-    if k == 'lobby': c = T
-    if k == 'after': a = r['x0'] + T
-    cap = 'bronze'
-    M['ext'].box(a, b, h, h + .5, c, d, 'zinc' if k == 'hall' else 'limestone', 'tb')
-    M['ext'].rect('y', h + .3, a + .3, b - .3, c + .3, d - .3, 'roof')
-    for bx in ((a, b, c, c + .3), (a, b, d - .3, d), (a, a + .3, c + .3, d - .3), (b - .3, b, c + .3, d - .3)):
-        M['ext'].rect('y', h + .5, *bx, cap)
-    for ax, at, u, v, s in (('z', c + .3, a + .3, b - .3, 1), ('z', d - .3, a + .3, b - .3, -1), ('x', a + .3, c + .3, d - .3, 1), ('x', b - .3, c + .3, d - .3, -1)):
-        M['ext'].rect(ax, at, u, v, h + .3, h + .5, cap, s)
+# 지붕과 난간벽. 더 높은 방의 벽 속으로는 들어가지 않는다.
+for a, b, c, d, h, mat in ((-19 - T, 19 + T, -42 - T, T, 26, 'zinc'), (-19 - T, 24 - T, T, 14 + T, 6, 'limestone'), (24 - T, 38.4 + T, -18 - T, 4.6 + T, 9, 'zinc'),
+                           (24 - T, 38.4 + T, 4.6 + T, 14 + T, 6, 'limestone'), (19 + T, 24 + T, -36 - T, -18 - T, 4.5, 'limestone'), (19 + T, 24 - T, -18 - T, T, 4.5, 'limestone')):
+    X = M['ext']
+    X.box(a, b, h, h + .5, c, d, mat, 'tb')
+    X.rect('y', h + .3, a + .3, b - .3, c + .3, d - .3, 'roof')
+    for bx in ((a, b, c, c + .3), (a, b, d - .3, d), (a, a + .3, c + .3, d - .3), (b - .3, b, c + .3, d - .3)): X.rect('y', h + .5, *bx, 'bronze')
+    for ax, at, u, v, sg in (('z', c + .3, a + .3, b - .3, 1), ('z', d - .3, a + .3, b - .3, -1), ('x', a + .3, c + .3, d - .3, 1), ('x', b - .3, c + .3, d - .3, -1)):
+        X.rect(ax, at, u, v, h + .3, h + .5, 'bronze', sg)
 for d in plan['doors']:
     u0, u1, k = d['c'] - d['w'] / 2, d['c'] + d['w'] / 2, d['to'] if d['to'] != 'outside' else d['from']
     r = (u0, u1, d['at'] - T, d['at'] + T) if d['axis'] == 'z' else (d['at'] - T, d['at'] + T, u0, u1)
@@ -84,29 +93,41 @@ B = plan['boards']['schedule']
 # 북쪽 벽의 참나무 루버. 상영관 입구, 시간표, 포스터 자리는 비운다.
 P = plan['boards']['posters']
 HD = next(d for d in plan['doors'] if d['id'] == 'hall'); h0, h1 = HD['c'] - HD['w'] / 2, HD['c'] + HD['w'] / 2
-gaps = [(h0 - .15, h1 + .15, 0, 3), (B['x0'] - .06, B['x1'] + .06, B['y0'] - .06, B['y1'] + .06)] + [(x - P['w'] / 2 - .06, x + P['w'] / 2 + .06, P['y0'] - .06, P['y1'] + .06) for x in P['x']]
+gaps = [(h0 - .15, h1 + .15, 0, 2.6), (B['x0'] - .06, B['x1'] + .06, B['y0'] - .06, B['y1'] + .06)] + [(x - P['w'] / 2 - .06, x + P['w'] / 2 + .06, P['y0'] - .06, P['y1'] + .06) for x in P['x']]
+# 살 하나하나에 빛을 구우면 가는 줄마다 어긋나 물결무늬가 생긴다. 뒤판에만 굽고 살은 그 빛을 나눠 쓴다.
+WEST, EAST, LOW, TOP = -18.78, 23.76, .12, 5.9
+cells = []
+xs = sorted({WEST, EAST, *[v for g in gaps for v in g[:2]]}); ys = sorted({LOW, TOP, *[min(max(v, LOW), TOP) for g in gaps for v in g[2:]]})
+for x0, x1 in zip(xs, xs[1:]):
+    for y0, y1 in zip(ys, ys[1:]):
+        if any(a < (x0 + x1) / 2 < b and c < (y0 + y1) / 2 < d for a, b, c, d in gaps): continue
+        cells.append((x0, x1, y0, y1)); L.rect('z', north + .012, x0, x1, y0, y1, 'oakback')
+SL = Mesh('slats')
 x = -18.72
-while x < 18.7:
-    ys = [(.12, 5.9)]
+while x < 23.7:
+    ys = [(LOW, TOP)]
     for a, b, c, d in gaps:
-        if a < x + .05 and x < b:
+        if a < x + .055 and x < b:
             ys = [s for y0, y1 in ys for s in ((y0, min(y1, c)), (max(y0, d), y1)) if s[1] - s[0] > .02]
-    first = len(L.uv)
-    for y0, y1 in ys: L.box(x, x + .055, y0, y1, north, north + .07, 'oak', 'n')
+    first = len(SL.uv)
+    for y0, y1 in ys:
+        SL.rect('z', north + .07, x, x + .055, y0, y1, 'oak')
+        for at, sg in ((x, -1), (x + .055, 1)): SL.rect('x', at, north, north + .07, y0, y1, 'oakside', sg)
+        SL.rect('y', y0, x, x + .055, north, north + .07, 'oakside', -1); SL.rect('y', y1, x, x + .055, north, north + .07, 'oakside')
     du, dv = (math.sin(x * 91.7) * 4375.85) % 1, (math.sin(x * 47.3) * 2731.19) % 1      # 살마다 다른 나무라서 결이 이어지지 않는다
-    L.uv[first:] = [[(u + du, v + dv) for u, v in q] for q in L.uv[first:]]
+    SL.uv[first:] = [[(u + du, v + dv) for u, v in q] for q in SL.uv[first:]]
     x += .12
-for a, b, c, d in ((h0 - .18, h0, 0, 3.0), (h1, h1 + .18, 0, 3.0), (h0 - .18, h1 + .18, 2.8, 3.0)): L.box(a, b, c, d, north, north + .16, 'bronze', 'n')
+for a, b, c, d in ((h0 - .18, h0, 0, 2.58), (h1, h1 + .18, 0, 2.58), (h0, h1, 2.4, 2.58)): L.box(a, b, c, d, north, north + .16, 'bronze', 'n')
 L.box(B['x0'] - .06, B['x1'] + .06, B['y0'] - .06, B['y1'] + .06, north, north + .08, 'black', 'n')
 for x in P['x']: L.box(x - P['w'] / 2 - .06, x + P['w'] / 2 + .06, P['y0'] - .06, P['y1'] + .06, north, north + .09, 'black', 'n')
 # 걸레받이, 천장의 긴 조명 홈
-for a, b in ((-18.8, -1.6), (1.6, 18.8)): L.box(a, b, 0, .1, south - .02, south, 'bronze', 's')
-L.box(-18.8, -18.78, 0, .1, T, south, 'bronze', 'w'); L.box(18.78, 18.8, 0, .1, T, south, 'bronze', 'e')
-LAMPS = {'lobby': [], 'hall': [], 'after': []}
+for a, b in ((-18.8, -1.6), (1.6, 23.8)): L.box(a, b, 0, .1, south - .02, south, 'bronze', 's')
+L.box(-18.8, -18.78, 0, .1, T, south, 'bronze', 'w'); 
+LAMPS = {k: [] for k in ('lobby', 'hall', 'after', 'hall2')}
 for z in (2.0, 5.4, 8.8, 12.2):
-    L.box(-17.6, 17.6, 5.93, 6, z - .11, z + .11, 'bronze', 'tb')
-    L.rect('y', 5.95, -17.6, 17.6, z - .11, z + .11, 'lamp', -1)
-    LAMPS['lobby'].append((0, 5.92, z, 35.2, .2, 400, (1, .96, .9)))
+    L.box(-17.6, 22.6, 5.93, 6, z - .11, z + .11, 'bronze', 'tb')
+    L.rect('y', 5.95, -17.6, 22.6, z - .11, z + .11, 'lamp', -1)
+    LAMPS['lobby'].append((2.5, 5.92, z, 40.2, .2, 457, (1, .96, .9)))
 def bench(m, b):
     m.rbox(b['x0'], b['x1'], .36, .44, b['z0'], b['z1'], 'oak', .012)
     lx, lz = b['x1'] - b['x0'], b['z1'] - b['z0']
@@ -114,6 +135,23 @@ def bench(m, b):
         if lx > lz: m.box(b['x0'] + lx * t - .02, b['x0'] + lx * t + .02, 0, .36, b['z0'] + .05, b['z1'] - .05, 'bronze', 't')
         else: m.box(b['x0'] + .05, b['x1'] - .05, 0, .36, b['z0'] + lz * t - .02, b['z0'] + lz * t + .02, 'bronze', 't')
 for b in plan['benches']: bench(M['lobby'] if b['x0'] < 19 else M['after'], b)
+# 서가: 알루미늄 기둥에 얇은 철판 선반을 건다. 책은 사이트가 글에 맞춰 꽂는다.
+F = plan['shelf']; bw = (F['x1'] - F['x0']) / F['bays']
+for i in range(F['bays'] + 1):
+    x = F['x0'] + i * bw
+    L.box(x - .02, x + .02, .06, 2.32, F['z0'] - .02, F['z0'] + .03, 'steel')
+    L.box(x - .02, x + .02, .06, .1, F['z0'] + .03, F['z1'], 'steel', 'n')
+for i in range(F['bays']):
+    a, b = F['x0'] + i * bw + .025, F['x0'] + (i + 1) * bw - .025
+    for y in F['rows']:
+        L.box(a, b, y - .03, y - .012, F['z0'] + .03, F['z1'] - .01, 'white'); L.box(a, b, y - .03, y + .03, F['z1'] - .01, F['z1'], 'white')
+    L.box(a, b, 2.24, 2.26, F['z0'] + .03, F['z1'] - .06, 'white')
+# 화장실 문. 안은 만들지 않아 닫혀 있다.
+for w in plan['wcDoors']:
+    X0 = 24 - T; z = w['z']
+    L.box(X0 - .03, X0, 0, 2.2, z - .5, z + .5, 'timber', 'e')
+    for a, b, c, d in ((z - .58, z - .5, 0, 2.28), (z + .5, z + .58, 0, 2.28), (z - .5, z + .5, 2.2, 2.28)): L.box(X0 - .06, X0, c, d, a, b, 'bronze', 'e')
+    L.box(X0 - .08, X0 - .03, .85, 1.25, z + .36, z + .39, 'steel', 'e'); L.box(X0 - .034, X0 - .03, .02, .3, z - .48, z + .48, 'steel', 'e')
 
 # ---- 창: 틀은 방에, 유리는 따로 ----
 G = Mesh('glass')
@@ -131,52 +169,66 @@ for w in D['windows']:
         for mesh, s in ((M[k], -out), (M['ext'], out)):
             mesh.rect(ax, at + s * .045, u0, u1, y0, y1, 'bronze', s)
 
-# ---- GT관 ----
-H = M['hall']
-Q = plan['seating']; seat = D['seating']
-for s in seat['steps']:
-    H.box(s['x0'], s['x1'], s['y0'], s['y1'], s['z0'], s['z1'], 'carpet', 'bsew')
+# ---- 상영관 둘 ----
+def hall(k):
+    H, Q, D2, room = M[k], plan['halls'][k], D['halls'][k], rooms[k]
+    cx, big = Q['cx'], k == 'hall'
+    W0, W1, back = room['x0'] + T, room['x1'] - T, room['z0'] + T
     a0, a1 = Q['aisle']
-    if s.get('half'):     # 세로 계단의 디딤판 옆면과 발밑 조명
-        top = s['y1'] + Q['rise'] / 2
-        H.rect('x', s['x0'], s['z0'], s['z1'], s['y1'], top, 'carpet', 1); H.rect('x', s['x1'], s['z0'], s['z1'], s['y1'], top, 'carpet', -1)
-        H.rect('z', s['z0'] - .004, s['x0'] + .08, s['x1'] - .08, s['y1'] - .06, s['y1'] - .04, 'lamp', -1)
-for g in seat['guards']:
-    under = g['y1'] == Q['headroom']      # 뒷줄 밑의 통로 벽
-    H.box(g['x0'], g['x1'], g['y0'], g['y1'], g['z0'], g['z1'], 'oak' if under else 'hallwall', 'bt' if under else '' if g['y0'] else 'b')
-    if not under: H.rbox(g['x0'] - .02, g['x1'] + .02, g['y1'], g['y1'] + .04, g['z0'], g['z1'], 'oak', .01)
-mouth = Q['z0'] + Q['wideFrom'] * Q['depth']
-for s in (-1, 1):         # 옆 통로의 천장과 벽 아래 긴 조명
-    a, b = sorted((s * (Q['narrow'] - .12), s * Q['wide']))
-    H.rect('y', Q['headroom'], a, b, mouth, -T, 'black', -1)
-    H.rect('x', s * (Q['narrow'] + .004), mouth + .2, -.5, .12, .15, 'lamp', s)
-    LAMPS['hall'].append((s * (Q['narrow'] + .06), .3, mouth / 2, -mouth - 1, .06, 90, (1, .86, .7), s))
-    H.rect('y', Q['headroom'] - .005, s * 17.2 - .06, s * 17.2 + .06, mouth + .5, -.7, 'lamp', -1)
-    LAMPS['hall'].append((s * 17.2, Q['headroom'] - .03, mouth / 2, .12, -mouth - 1.2, 70, (1, .86, .7)))
-for x, y, z in seat['bays']:   # 휠체어 자리의 바닥 표시
-    for a, b, c, d in ((x - .43, x + .43, z - .7, z - .67), (x - .43, x + .43, z + .4, z + .43), (x - .43, x - .4, z - .67, z + .4), (x + .4, x + .43, z - .67, z + .4)): H.rect('y', .004, a, b, c, d, 'white')
-# 뒤쪽 벽의 영사 창
-H.box(-3.2, 3.2, 14.2, 15.5, -.5, -.2, 'black', 's'); H.box(-3, 3, 14.35, 15.35, -.52, -.5, 'bronze', 's')
-for x in (-1.5, 1.5): H.rect('z', -.525, x - 1.1, x + 1.1, 14.5, 15.2, 'black', -1)
-S = plan['screen']
-sx, y0, y1, z = S['w'] / 2, S['y'], S['y'] + S['h'], S['z']
-H.rect('z', z - .16, -18.8, 18.8, .0, 25.9, 'black')
-for a, b, c, d in ((-sx - .5, -sx, y0 - .5, y1 + .5), (sx, sx + .5, y0 - .5, y1 + .5), (-sx, sx, y0 - .5, y0), (-sx, sx, y1, y1 + .5)): H.box(a, b, c, d, z - .05, z + .25, 'black', 'n')
-H.box(-18.8, 18.8, 0, .5, -41.75, -38.5, 'black', 'nbwe')
-# 옆벽: 흡음 패널과 그 사이의 세로 조명
-for w in D['hall']['panels']:
-    X = w['side'] * 18.8; lo, hi = sorted((X, X - w['side'] * .16)); zc = w['z']
-    H.rbox(lo, hi, w['y0'], 12.2, zc - 1.25, zc + 1.25, 'hallpanel', .04)
-    H.rbox(lo, hi, 12.5, 22.5, zc - 1.25, zc + 1.25, 'hallpanel', .04)
-for w in D['hall']['lights']:
-    X = w['side'] * 18.8; lo, hi = sorted((X, X - w['side'] * .05))
-    H.box(lo, hi, w['y0'], w['y1'], w['z'] - .03, w['z'] + .03, 'lamp')
-    LAMPS['hall'].append((w['side'] * 18.7, (w['y0'] + w['y1']) / 2, w['z'], .06, 3.4, 190, (1, .82, .62), -w['side']))
-for x in range(-15, 16, 6):
-    for zc in range(-34, 0, 6):
-        H.tube(x, zc, 25.86, 26, .22, .22, 'black', 10, False)
-        H.rect('y', 25.9, x - .15, x + .15, zc - .15, zc + .15, 'lamp', -1)
-        LAMPS['hall'].append((x, 25.8, zc, .5, .5, 620, (1, .9, .78)))
+    for s in D2['steps']:
+        H.box(s['x0'], s['x1'], s['y0'], s['y1'], s['z0'], s['z1'], 'carpet', 'bsew')
+        if s.get('half'):     # 세로 계단의 디딤판 옆면과 발밑 조명
+            top = s['y1'] + Q['rise'] / 2
+            H.rect('x', s['x0'], s['z0'], s['z1'], s['y1'], top, 'carpet', 1); H.rect('x', s['x1'], s['z0'], s['z1'], s['y1'], top, 'carpet', -1)
+            H.rect('z', s['z0'] - .004, s['x0'] + .08, s['x1'] - .08, s['y1'] - .06, s['y1'] - .04, 'lamp', -1)
+    for g in D2['guards']:
+        under = g.get('under')      # 뒷줄 밑의 통로 벽
+        H.box(g['x0'], g['x1'], g['y0'], g['y1'], g['z0'], g['z1'], 'oak' if under else 'hallwall', 'bt' if under else '' if g['y0'] else 'b')
+        if not under and g['y1'] % 1 > .3: H.rbox(g['x0'] - .02, g['x1'] + .02, g['y1'], g['y1'] + .04, g['z0'], g['z1'], 'oak', .01)
+    if big:
+        mouth = Q['z0'] + Q['wideFrom'] * Q['depth']
+        for s in (-1, 1):         # 옆 통로의 천장과 벽 아래 긴 조명
+            a, b = sorted((s * (Q['narrow'] - .12), s * Q['wide']))
+            H.rect('y', Q['headroom'], a, b, mouth, -T, 'black', -1)
+            H.rect('x', s * (Q['narrow'] + .004), mouth + .2, -.5, .12, .15, 'lamp', s)
+            LAMPS[k].append((s * (Q['narrow'] + .06), .3, mouth / 2, -mouth - 1, .06, 90, (1, .86, .7), s))
+            H.rect('y', Q['headroom'] - .005, s * 17.2 - .06, s * 17.2 + .06, mouth + .5, -.7, 'lamp', -1)
+            LAMPS[k].append((s * 17.2, Q['headroom'] - .03, mouth / 2, .12, -mouth - 1.2, 70, (1, .86, .7)))
+        # 휠체어 승강기의 기둥과 앞 난간
+        l = plan['lift']; ym = D['liftTop']
+        for x in (l['x0'], l['x1']): H.box(x - .05, x + .05, 0, ym + 1.3, l['z0'] - .14, l['z0'] - .04, 'steel', 'b')
+        H.box(l['x0'] - .05, l['x1'] + .05, ym + 1.3, ym + 1.4, l['z0'] - .14, l['z0'] - .04, 'steel')
+    for x, y, z in D2['bays']:   # 휠체어 자리의 바닥 표시
+        for a, b, c, d in ((x - .43, x + .43, z - .7, z - .67), (x - .43, x + .43, z + .4, z + .43), (x - .43, x - .4, z - .67, z + .4), (x + .4, x + .43, z - .67, z + .4)): H.rect('y', y + .004, a, b, c, d, 'white')
+    # 뒤쪽 벽의 영사 창
+    P2 = Q['port']; e = 1 if big else .5; zb = room['z1'] - T
+    H.box(cx - 3.2 * e, cx + 3.2 * e, P2['y'] - .65 * e, P2['y'] + .65 * e, zb - .3, zb, 'black', 's')
+    H.box(cx - 3 * e, cx + 3 * e, P2['y'] - .5 * e, P2['y'] + .5 * e, zb - .32, zb - .3, 'bronze', 's')
+    for x in (-1.5 * e, 1.5 * e): H.rect('z', zb - .325, cx + x - 1.1 * e, cx + x + 1.1 * e, P2['y'] - .35 * e, P2['y'] + .35 * e, 'black', -1)
+    S = Q['screen']
+    sx, y0, y1, z, f = S['w'] / 2, S['y'], S['y'] + S['h'], S['z'], .5 if big else .25
+    H.rect('z', z - .16, W0, W1, 0, room['h'] - .1, 'black')
+    for a, b, c, d in ((-sx - f, -sx, y0 - f, y1 + f), (sx, sx + f, y0 - f, y1 + f), (-sx, sx, y0 - f, y0), (-sx, sx, y1, y1 + f)): H.box(cx + a, cx + b, c, d, z - .05, z + .25, 'black', 'n')
+    st = 3 if big else 1.6
+    H.box(W0, W1, 0, f, z - .15, z + st, 'black', 'nbwe')
+    # 막이 걸리는 봉과 그 앞의 가림막
+    H.box(cx - sx - (2.6 if big else 1.3), cx + sx + (2.6 if big else 1.3), y1 + f + .1, y1 + f + (1.4 if big else .6), z + 1, z + 1.1, 'black')
+    # 옆벽: 흡음 패널과 그 사이의 세로 조명
+    pw, top = Q['panel']['w'] / 2, Q['panel']['top']
+    for w in D2['panels']:
+        X = W1 if w['side'] > 0 else W0; lo, hi = sorted((X, X - w['side'] * .16)); zc = w['z']
+        H.rbox(lo, hi, w['y0'], top, zc - pw, zc + pw, 'hallpanel' if big else 'hallpanel2', .04)
+        if big: H.rbox(lo, hi, 12.5, 22.5, zc - pw, zc + pw, 'hallpanel', .04)
+    for w in D2['lights']:
+        X = W1 if w['side'] > 0 else W0; lo, hi = sorted((X, X - w['side'] * .05)); long = w['y1'] - w['y0']
+        H.box(lo, hi, w['y0'], w['y1'], w['z'] - .03, w['z'] + .03, 'lamp')
+        LAMPS[k].append((X - w['side'] * .1, (w['y0'] + w['y1']) / 2, w['z'], .06, long, 190 if big else 46, (1, .82, .62), -w['side']))
+    for x, zc in ([(x, z) for x in range(-15, 16, 6) for z in range(-34, 0, 6)] if big else [(cx + x, z) for x in (-5, 0, 5) for z in (-14, -10, -6, -2, 2)]):
+        h = room['h']
+        H.tube(x, zc, h - .14, h, .22, .22, 'black', 10, False)
+        H.rect('y', h - .1, x - .15, x + .15, zc - .15, zc + .15, 'lamp', -1)
+        LAMPS[k].append((x, h - .2, zc, .5, .5, 620 if big else 95, (1, .9, .78)))
+for k in HALLS: hall(k)
 
 # ---- 여운 길 ----
 A = M['after']
@@ -186,21 +238,42 @@ for zc in E['z']:
     A.box(19.2, 19.42, E['y1'] + .42, E['y1'] + .5, zc - E['w'] / 2, zc + E['w'] / 2, 'bronze', 'w')
     A.rect('y', E['y1'] + .415, 19.24, 19.4, zc - E['w'] / 2, zc + E['w'] / 2, 'lamp', -1)
     LAMPS['after'].append((19.33, E['y1'] + .4, zc, .12, E['w'], 110, (1, .92, .82)))
-A.box(23.5, 23.8, 4.28, 4.34, -25.8, 13.8, 'plaster', 'e')
-A.rect('y', 4.345, 23.52, 23.78, -25.8, 13.8, 'lamp', 1)
-LAMPS['after'].append((23.65, 4.36, -6, .2, 39.4, 170, (1, .92, .82), 'up'))
-LAMPS['after'].append((21.5, 4.3, -6, 2.6, 39, 330, (1, .94, .87)))   # 긴 홈에서 번지는 빛을 고르게 채운다
-for zc in range(-24, 14, 4): A.box(19.2, 23.8, 4.34, 4.5, zc - .06, zc + .06, 'oak', 'twe')
+A.box(23.5, 23.8, 4.28, 4.34, -35.8, -.2, 'plaster', 'e')
+A.rect('y', 4.345, 23.52, 23.78, -35.8, -.2, 'lamp', 1)
+LAMPS['after'].append((23.65, 4.36, -18, .2, 35.4, 153, (1, .92, .82), 'up'))
+LAMPS['after'].append((21.5, 4.3, -18, 2.6, 35, 297, (1, .94, .87)))   # 긴 홈에서 번지는 빛을 고르게 채운다
+for zc in range(-34, 0, 4): A.box(19.2, 23.8, 4.34, 4.5, zc - .06, zc + .06, 'oak', 'twe')
 
 # ---- 외형 ----
 X = M['ext']
-def fin(x, z, dx, dz, y0):
-    X.box(x - (.05 if dx == 0 else 0) - (.16 if dx < 0 else 0), x + (.05 if dx == 0 else 0) + (.16 if dx > 0 else 0), y0, 26.5,
+def fin(x, z, dx, dz, y0, top=26.5):
+    X.box(x - (.05 if dx == 0 else 0) - (.16 if dx < 0 else 0), x + (.05 if dx == 0 else 0) + (.16 if dx > 0 else 0), y0, top,
           z - (.05 if dz == 0 else 0) - (.16 if dz < 0 else 0), z + (.05 if dz == 0 else 0) + (.16 if dz > 0 else 0), 'zinc', 'b')
+def over(at, u):      # 비상구 위에서 시작한다
+    return next((d['h'] + .12 for d in plan['doors'] if d['axis'] == 'x' and d['at'] == at and abs(u - d['c']) < d['w'] / 2 + .12), 0)
 u = -18.6
 while u < 18.7: fin(u, .2, 0, 1, 6.5); fin(u, -42.2, 0, -1, 0); u += .93
 u = -41.6
-while u < 0: fin(-19.2, u, -1, 0, 0); fin(19.2, u, 1, 0, 5 if u > -26.2 else 0); u += .93
+while u < 0: fin(-19.2, u, -1, 0, over(-19, u)); fin(19.2, u, 1, 0, 5 if u > -36.2 else 0); u += .93
+u = 24.4
+while u < 38.5: fin(u, -18.2, 0, -1, 0, 9.5); fin(u, 4.8, 0, 1, 6.5, 9.5); u += .93
+u = -17.7
+while u < 4.6: fin(38.6, u, 1, 0, over(38.4, u), 9.5); fin(23.8, u, -1, 0, 5 if u < .2 else 6.5, 9.5); u += .93
+# 물막이: 바깥으로 난 문마다 문턱에 누워 있다가 물이 차면 일어서는 판과 양옆의 틀, 그 앞의 배수 홈
+for d in plan['doors']:
+    if 'outside' not in (d['from'], d['to']): continue
+    if d['axis'] == 'z': o = 1 if d['at'] > 0 else -1; put = lambda u0, u1, y0, y1, v0, v1, m: X.box(u0, u1, y0, y1, *sorted((d['at'] + o * v0, d['at'] + o * v1)), m, 'b')
+    else: o = 1 if d['at'] > 0 else -1; put = lambda u0, u1, y0, y1, v0, v1, m: X.box(*sorted((d['at'] + o * v0, d['at'] + o * v1)), y0, y1, u0, u1, m, 'b')
+    c, w = d['c'], d['w'] / 2 + .1
+    put(c - w, c + w, .03, .042, T + .02, T + .02 + plan['barrier'], 'steel')
+    for i in range(7): put(c - w + .05, c + w - .05, .042, .048, T + .1 + i * .12, T + .13 + i * .12, 'black')
+    for s in (-1, 1): put(*sorted((c + s * w, c + s * (w + .12))), 0, plan['barrier'] + .1, T, T + .14, 'steel')
+    put(c - w - .3, c + w + .3, .03, .036, T + 1.05, T + 1.3, 'black')
+    for i in range(int((w * 2 + .6) / .06)): put(c - w - .29 + i * .06, c - w - .26 + i * .06, .036, .042, T + 1.06, T + 1.29, 'steel')
+# 전기와 기계는 물이 닿지 않는 지붕 위에 둔다.
+for a, b, c, d, h in ((27, 30.4, 7, 9.4, 1.9), (31.4, 34.8, 7, 9.4, 1.9), (27, 34.8, 10.6, 12, 1.2)):
+    X.box(a, b, 6.45, 6.45 + h, c, d, 'zinc', 'b')
+    for i in range(int(h / .2) - 1): X.box(a + .2, b - .2, 6.6 + i * .2, 6.66 + i * .2, d, d + .04, 'bronze', 'n')
 # 정문 처마와 기둥 없는 포치
 for c in plan['canopies']: X.rbox(c['x0'], c['x1'], c['y0'], c['y1'], c['z0'], c['z1'], 'bronze', .03)
 c = plan['canopies'][0]
@@ -224,16 +297,41 @@ KH.quad([(-.19, .80, .0565), (.19, .80, .0565), (.19, 1.385, .0565), (-.19, 1.38
 KH.box(-.05, .05, .745, .758, .05, .0575, 'black', 'n')      # 표가 나오는 틈
 KH.rbox(-.22, .22, .655, .69, -.055, .14, 'white', .012, 2)   # 표를 받는 턱
 
+TL, TD = Mesh('tact_line'), Mesh('tact_dot')      # 점자블록 0.3 m. 선은 z를 따라 간다
+for t in (TL, TD): t.box(-.148, .148, 0, .004, -.148, .148, 'tactile', 'b')
+for x in (-.1125, -.0375, .0375, .1125): TL.box(x - .016, x + .016, .004, .009, -.135, .135, 'tactile', 'b')
+for i in range(6):
+    for j in range(6): TD.tube(-.125 + i * .05, -.125 + j * .05, .004, .009, .016, .011, 'tactile', 6)
+LF = Mesh('lift')       # 가운데가 원점인 승강기 바닥
+l = plan['lift']; lx, lz = (l['x1'] - l['x0']) / 2 - .02, (l['z1'] - l['z0']) / 2 - .02
+LF.box(-lx, lx, -.05, .006, -lz, lz, 'zinc'); LF.box(-lx, lx, .006, .01, lz - .1, lz - .04, 'tactile', 'b')
+for y0, y1 in ((1.05, 1.1), (.55, .58), (.1, .13)):      # 남쪽만 트인 난간
+    LF.box(-lx, lx, y0, y1, -lz, -lz + .04, 'steel'); LF.box(lx - .04, lx, y0, y1, -lz + .04, lz - .1, 'steel')
+for x, z in ((-lx, -lz), (0, -lz), (lx - .04, -lz), (lx - .04, 0), (lx - .04, lz - .14)): LF.box(x, x + .04, 0, 1.05, z, z + .04, 'steel', 'bt')
+LF.box(lx - .12, lx - .04, .82, 1.0, .1, .34, 'white'); LF.box(lx - .125, lx - .12, .88, .94, .19, .25, 'lamp')
+def drape(name, folds, deep):      # 폭 1, 높이 1인 막. 사이트가 크기를 정하고 옆으로 걷는다
+    c, n = Mesh(name), folds * 8
+    f = lambda i: (i / n, deep * (math.sin(i / 8 * math.tau) + .25 * math.sin(i / 8 * math.tau * .37 + 1)))
+    for i in range(n):
+        (xa, za), (xb, zb) = f(i), f(i + 1)
+        c.quad([(xa, 0, za), (xb, 0, zb), (xb, 1, zb), (xa, 1, za)], 'curtain')
+    return c
+CA, CB = drape('curtain', 34, .16), drape('curtain2', 16, .09)
 meshes = {k: m.make() for k, m in M.items()}
-glass, chair, kb, kh = G.make(), C.make(), KB.make(), KH.make()
+glass, chair, kb, kh, slats, *extra = [m.make() for m in (G, C, KB, KH, SL, TL, TD, LF, CA, CB)]
+for o in extra[3:]:      # 막의 주름은 부드럽게
+    for p in o.data.polygons: p.use_smooth = True
+    o.data.validate(); bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active = o
+    bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.mesh.remove_doubles(threshold=1e-5); bpy.ops.object.mode_set(mode='OBJECT')
 
 # ---- 빛 굽기 ----
 occl = []
 def link(ob, x, y, z):
     o = bpy.data.objects.new('occl', ob.data); o.location = (x, -z, y); bpy.context.scene.collection.objects.link(o); occl.append(o)
-for x, y, z in D['seating']['chairs']: link(chair, x, y, z)
+for k in HALLS:
+    for x, y, z in D['halls'][k]['chairs']: link(chair, x, y, z)
 for k in plan['kiosks']: link(kb, k['x'], 0, k['z']); link(kh, k['x'], 0, k['z'])
-for o in (glass, chair, kb, kh): o.hide_render = True
+for o in (glass, chair, kb, kh, slats, *extra): o.hide_render = True
 
 sc = bpy.context.scene
 sc.render.engine = 'CYCLES'
@@ -260,12 +358,13 @@ def lights(room):
         sc.collection.objects.link(o); out.append(o)
     return out
 
-def screen_light():
-    a = bpy.data.lights.new('s', 'AREA'); a.shape = 'RECTANGLE'; a.size, a.size_y, a.energy, a.color = S['w'], S['h'], 14000, (1, .97, .93)
-    o = bpy.data.objects.new('s', a); o.location = (0, -(S['z'] + .3), S['y'] + S['h'] / 2); o.rotation_euler = (math.pi / 2, 0, math.pi)
+def screen_light(k):
+    S = plan['halls'][k]['screen']
+    a = bpy.data.lights.new('s', 'AREA'); a.shape = 'RECTANGLE'; a.size, a.size_y, a.energy, a.color = S['w'], S['h'], 19.5 * S['w'] * S['h'], (1, .97, .93)
+    o = bpy.data.objects.new('s', a); o.location = (plan['halls'][k]['cx'], -(S['z'] + .3), S['y'] + S['h'] / 2); o.rotation_euler = (math.pi / 2, 0, math.pi)
     sc.collection.objects.link(o); return [o]
 
-SIZE = {'lobby': 2048, 'hall': 2048, 'after': 2048}
+SIZE = {'lobby': 2048, 'hall': 2048, 'after': 2048, 'hall2': 1024}
 SPP = 24 if DRAFT else 48
 meta = {}
 metaf = os.path.join(ROOT, 'src/light.json')
@@ -332,14 +431,33 @@ def bake(room, layer, objs, sky):
     bpy.data.images.remove(img)
     json.dump(meta, open(metaf, 'w'))      # 도중에 끊겨도 이미 구운 방은 쓸 수 있게
 
-for room in ('lobby', 'hall', 'after'): unwrap(meshes[room])
+for room in ('lobby', 'hall', 'after', 'hall2'): unwrap(meshes[room])
+
+def share_light():
+    """루버의 살이 뒤판의 구운 빛을 같은 자리에서 읽게 한다."""
+    me, src = slats.data, meshes['lobby'].data
+    lay, mi = src.uv_layers['light'].data, src.materials.find('oakback')
+    maps = []
+    for p in src.polygons:
+        if p.material_index != mi: continue
+        pts = [(src.vertices[src.loops[i].vertex_index].co, lay[i].uv) for i in p.loop_indices]
+        A = np.array([[c.x, c.z, 1] for c, _ in pts]); B = np.array([list(u) for _, u in pts])
+        maps.append((A[:, 0].min(), A[:, 0].max(), A[:, 1].min(), A[:, 1].max(), np.linalg.lstsq(A, B, rcond=None)[0]))
+    assert len(maps) == len(cells)
+    out = me.uv_layers.new(name='light').data
+    for p in me.polygons:
+        c = p.center; q = min(maps, key=lambda m: max(m[0] - c.x, c.x - m[1], 0) + max(m[2] - c.z, c.z - m[3], 0))
+        for i in p.loop_indices:
+            v = me.vertices[me.loops[i].vertex_index].co
+            out[i].uv = np.array([min(max(v.x, q[0] + .03), q[1] - .03), min(max(v.z, q[2] + .03), q[3] - .03), 1]) @ q[4]
+share_light()
 for room in BAKE:
     if room == 'none': continue
     for k, o in meshes.items(): o.hide_render = False
-    for layer in ('lamp', 'screen' if room == 'hall' else 'day'):
+    for layer in ('lamp', 'screen' if room in HALLS else 'day'):
         if ONLY and layer != ONLY: continue
-        bake(room, layer, {'lamp': lambda: lights(room), 'screen': screen_light, 'day': lambda: []}[layer](), 1.6 if layer == 'day' else 0)
+        bake(room, layer, {'lamp': lambda: lights(room), 'screen': lambda: screen_light(room), 'day': lambda: []}[layer](), 1.6 if layer == 'day' else 0)
 
 for o in occl + [ground]: bpy.data.objects.remove(o)
-export(os.path.join(ROOT, 'build/cinema.glb'), [*meshes.values(), glass, chair, kb, kh])
+export(os.path.join(ROOT, 'build/cinema.glb'), [*meshes.values(), glass, chair, kb, kh, slats, *extra])
 for k, o in meshes.items(): print(k, sum(len(p.vertices) - 2 for p in o.data.polygons), len(o.data.materials))
