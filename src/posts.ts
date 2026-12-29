@@ -5,12 +5,19 @@ export interface Post { id: string; title: string; date: string; tags: string[];
 
 const clean = (list: any[]): Post[] => list.filter((p) => p?.id && p?.title).map((p) => ({
   id: String(p.id), title: String(p.title), date: String(p.date ?? '').slice(0, 10), tags: p.tags ?? [],
-  readingTime: Number(p.readingTime) || 1, place: String(p.place ?? ''), permalink: String(p.permalink ?? ''),
+  readingTime: Number(p.readingTime) || 1, place: String(p.place || 'library'), permalink: String(p.permalink ?? ''),
   body: String(p.rawContent ?? p.summary ?? ''),
 }));
 
-/** 같은 주소의 블로그에서 글을 읽어 온다. 블로그가 옆에 없으면(미리보기) 담아 둔 사본을 쓴다. 지어낸 글은 넣지 않는다. */
+/** 지금 블로그의 글과 예전 블로그에서 옮겨 온 글을 새 글부터 모은다. 지어낸 글은 넣지 않는다. */
 export async function loadPosts(): Promise<Post[]> {
+  const [now, old] = await Promise.all([blogPosts(), import('./archive.json').then((m) => clean(m.default.posts), () => [])]);
+  const ids = new Set(now.map((p) => p.id));
+  return [...now, ...old.filter((p) => !ids.has(p.id))].sort((a, b) => b.date.localeCompare(a.date));
+}
+
+/** 같은 주소의 블로그에서 글을 읽어 온다. 블로그가 옆에 없으면(미리보기) 담아 둔 사본을 쓴다. */
+async function blogPosts(): Promise<Post[]> {
   if (/(^|\.)2dion\.com$/.test(location.hostname)) {
     try {
       const res = await fetch('/index.island.json', { signal: AbortSignal.timeout(5000) });
@@ -20,10 +27,16 @@ export async function loadPosts(): Promise<Post[]> {
   return clean(snapshot.posts);
 }
 
-/** 시네마테크에 둘 글. 아직 영화 글이 없으면 모든 글을 보여 준다. */
-export function cinemaPosts(all: Post[]): { posts: Post[]; hasCinema: boolean } {
-  const mine = all.filter((p) => p.place === 'cinema');
-  return mine.length ? { posts: mine, hasCinema: true } : { posts: all, hasCinema: false };
+/** 그 건물에 둔 글. 건물을 정하지 않은 글은 도서관에 둔다. */
+export const postsAt = (all: Post[], place: string) => all.filter((p) => p.place === place);
+
+/** 제목과 꼬리표(감독, 주제)에서 찾고, 하나도 없으면 본문에서 찾는다. */
+export function search(list: Post[], text: string): Post[] {
+  const words = text.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return list;
+  const find = (of: (p: Post) => string) => list.filter((p) => { const s = of(p).toLowerCase(); return words.every((w) => s.includes(w)); });
+  const near = find((p) => `${p.title} ${p.tags.join(' ')}`);
+  return near.length ? near : find((p) => p.body);
 }
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -51,6 +64,6 @@ export function renderPost(p: Post): string {
 /** 글의 처음 문장 몇 개를 꾸밈 없이 꺼낸다. 여운 길의 벽에 쓴다. */
 export function firstLines(p: Post, n: number): string[] {
   const text = p.body.replace(/```[\s\S]*?```/g, ' ').split('\n').filter((l) => l.trim() && !/^\s*(#|\||!\[|<|[-*+]\s|\d+\.\s)/.test(l)).join(' ')
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`>]/g, '').replace(/\s+/g, ' ').trim();
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\\([^\w\s])/g, '$1').replace(/[*_`~]|^> ?/g, '').replace(/\s+/g, ' ').trim();
   return (text.match(/[^.!?。]+[.!?。]+/g) ?? (text ? [text] : [])).map((s) => s.trim()).filter((s) => s.length > 8).slice(0, n);
 }

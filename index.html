@@ -30,14 +30,15 @@
   <div id="cardButtons"></div>
 </main>
 <dialog id="kiosk" aria-labelledby="kioskTitle">
-  <h2 id="kioskTitle">어떤 글을 읽을까요?</h2>
-  <p id="kioskNote"></p>
+  <h2 id="kioskTitle" tabindex="-1" autofocus>어떤 글을 읽을까요?</h2>
+  <p id="kioskNote" role="status"></p>
+  <p id="findRow"><label for="find">글 찾기</label><input id="find" type="search" autocomplete="off" placeholder="영화 제목, 감독, 주제"></p>
   <ul id="posts"></ul>
   <button id="kioskClose" type="button">닫기</button>
 </dialog>
 <dialog id="map" aria-labelledby="mapTitle">
   <h2 id="mapTitle">섬 지도</h2>
-  <p class="note">글을 읽을 수 있는 곳은 시네마테크입니다. 다른 건물은 바깥만 볼 수 있어요.</p>
+  <p class="note">시네마테크는 안에 들어가 읽고, 다른 건물은 문 앞에서 읽습니다.</p>
   <div class="split"><div id="mapDrawing" aria-hidden="true"></div><ul id="places"></ul></div>
   <button id="mapClose" type="button">닫기</button>
 </dialog>

@@ -37,6 +37,11 @@ dialog h2 { margin: 0 0 4px; font-size: 24px; line-height: 1.25; }
 #kioskNote { margin: 0 0 16px; color: var(--soft); }
 #posts { list-style: none; margin: 0 0 16px; padding: 0; border-top: 1px solid var(--line); }
 #posts li { border-bottom: 1px solid var(--line); }
+#posts .year { padding: 18px 4px 6px; color: var(--soft); font-size: 14px; font-weight: 700; }
+#findRow { margin: 0 0 16px; }
+#findRow label { display: block; font-size: 14px; }
+#find { width: 100%; min-height: 44px; font: inherit; padding: 8px 12px; border: 1px solid var(--ink); border-radius: 4px; background: transparent; color: inherit; }
+#kioskTitle { outline: none; }
 #posts button { width: 100%; min-height: 64px; padding: 12px 4px; border: 0; border-radius: 0; text-align: left; }
 #posts strong { display: block; font-size: 18px; }
 #posts span { color: var(--soft); font-size: 14px; }
