@@ -4,6 +4,7 @@ import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 import { preview } from 'vite';
+import plan from '../src/plan.json' with { type: 'json' };
 
 const { chromium, devices } = createRequire(import.meta.url)('playwright');
 mkdirSync('shots', { recursive: true });
@@ -105,6 +106,24 @@ async function details() {
   await l.shot('map');
   assert.deepEqual(l.errors, []);
   console.log('✔ 도서관 글을 건물 앞에서 읽기');
+
+  // 방에 놓인 것이 벽을 뚫고 나가지 않는다(막이 두 배로 늘어나 옆방과 바깥에 보인 적이 있다)
+  const b = await browser.newPage(); await b.goto(`http://127.0.0.1:${port}/?gl&skip&photo&q=low`); await b.waitForSelector('body[data-photo]', { timeout: 60000 });
+  const stray = await b.evaluate((plan) => {
+    const { cinema } = window.stage, out = [];
+    for (const open of [false, true]) {
+      cinema.curtain(open); cinema.update(9, { x: 0, z: -30 }, 'hall', true); cinema.group.updateMatrixWorld(true);
+      for (const r of plan.rooms) cinema.rooms[r.id]?.traverse((m) => {
+        if (!m.isMesh || m.isInstancedMesh) return;
+        m.geometry.computeBoundingBox(); const q = m.geometry.boundingBox.clone().applyMatrix4(m.matrixWorld);
+        if (q.max.y < 0.01 && q.min.y < -0.3) return; // 바닥에 비친 방
+        if (q.min.x < r.x0 - 0.5 || q.max.x > r.x1 + 0.5 || q.min.z < r.z0 - 0.5 || q.max.z > r.z1 + 0.5 || q.max.y > r.h + 0.5) out.push([r.id, m.name, q.min.toArray(), q.max.toArray()].join(' '));
+      });
+    }
+    return out;
+  }, plan);
+  assert.deepEqual(stray, []); await b.close();
+  console.log('✔ 방에 놓인 것이 벽 안에 있다');
 
   // 글 찾기: 감독 이름으로 찾아 고른다
   const f = await visit('find', { ...phone, deviceScaleFactor: 1, reducedMotion: 'reduce' });

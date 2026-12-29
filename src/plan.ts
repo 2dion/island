@@ -83,6 +83,10 @@ const L = data.lift;
 export const lift = { y: 0 };
 export const liftTop = L.row * data.halls.hall.rise;
 export const onLift = (p: Point) => p.x > L.x0 && p.x < L.x1 && p.z > L.z0 && p.z < L.z1;
+/** 승강기의 아래층 문과 위층 문. 바닥이 그 층에 와 있지 않으면 잠겨서 지나갈 수 없다. */
+const gate = (y: number): Box => ({ x0: L.x0, x1: L.x1, y0: y, y1: y + 1.1, z0: L.z1 - 0.1, z1: L.z1 });
+export const liftGates = [gate(0), gate(liftTop)];
+export const shutGates = () => liftGates.filter((g) => Math.abs(lift.y - g.y0) > 0.02);
 /** 승강기가 닿는 단은 두 줄을 터서 휠체어가 돌 수 있게 한다. */
 const deck = (h: HallId, x: number) => h === 'hall' && x < -data.halls.hall.narrow;
 

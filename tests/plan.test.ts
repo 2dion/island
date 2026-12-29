@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildColliders, buildHallWalls, buildTactile, buildWalls, buildWindows, drawSeat, floorAt, hallOf, HALLS, isHall, lift, liftTop, moveWithWalls, onLift, plan, restBenches, roomAt, routeOut, routeToSeat, rowZ, seatName, seats, seatsOf, seatStand, shelfSlots, type Point } from '../src/plan.ts';
+import { buildColliders, buildHallWalls, buildTactile, buildWalls, buildWindows, drawSeat, floorAt, hallOf, HALLS, isHall, lift, liftTop, moveWithWalls, onLift, plan, restBenches, roomAt, routeOut, routeToSeat, rowZ, seatName, seats, seatsOf, seatStand, shelfSlots, shutGates, type Point } from '../src/plan.ts';
 
 import { buildings, inPolygon, keepOnIsland, onTrack, outdoorWalls, outline, paths, platform, stopAt, track } from '../src/ground.ts';
 import { sunAt } from '../src/sky.ts';
@@ -129,6 +129,10 @@ test('객석의 옆면으로 떨어지거나 줄을 넘어가지 않는다', () 
   assert.equal(floorAt(-17.2, -8, 0), 0); assert.ok(floorAt(-17.2, -8, 6) > 6);
   lift.y = 0;
   const r = seats.find((q) => q.rear && q.bay)!; assert.equal(walk(seatStand(r), { x: -18.1, z: -20 }).y, r.y, '승강기가 내려가 있을 때 떨어진다');
+  // 문이 잠기면 위에서는 낭떠러지 앞에, 아래에서는 올라간 바닥 밑에 갈 수 없다.
+  const edge = moveWithWalls(seatStand(r), -17.9 - seatStand(r).x, -4, shutGates()); assert.ok(edge.z > plan.lift.z1 + 0.3, '위층 문이 막지 않는다');
+  lift.y = liftTop; const under = moveWithWalls({ x: -17.9, z: -13, y: 0 }, 0, -4, shutGates()); assert.ok(under.z > plan.lift.z1 + 0.3, '아래층 문이 막지 않는다');
+  lift.y = 0; assert.ok(moveWithWalls({ x: -17.9, z: -13, y: 0 }, 0, -3.6, shutGates()).z < plan.lift.z1, '승강기가 와 있는데 문이 막는다');
 });
 
 test('무작위 자리: 맨 앞줄은 빼고 고르고, 휠체어 눈높이에서는 휠체어 자리를 준다', () => {

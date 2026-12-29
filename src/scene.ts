@@ -67,7 +67,7 @@ export class Stage {
   async setTime(when: When) {
     const { alt, az } = sunAt(when), l = lightFor(alt, az);
     await setSky(l.sky);
-    this.sun.color.copy(l.sun); this.sun.intensity = 1;
+    this.sun.color.copy(l.sun); this.sun.intensity = 1; this.sun.shadow.intensity = 1 - 0.45 * l.night; // 달그림자는 옅다
     U.sun.value.copy(l.dir); U.sunColor.value.copy(l.sun); U.sky.value.copy(l.amb);
     U.az.value = l.az; U.lift.value.set(...l.lift); U.gain.value = l.gain;
     U.night.value = l.night; this.expose = l.expose;

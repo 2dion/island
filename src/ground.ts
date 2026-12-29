@@ -71,6 +71,9 @@ export const paths: [number[][], number][] = [
 ];
 export const plaza = [[-38, 14.2], [62, 14.2], [62, 62], [-20, 62], [-38, 40]];
 
+/** 광장과 시네마테크 둘레의 돌 포장. 까는 쪽과 풀을 비우는 쪽이 같은 자료를 쓴다. */
+export const slabs = [plaza, [[38.6, 14.3], [44, 14.3], [44, -36.3], [38.6, -36.3]], [[19.3, -36.2], [56, -36.2], [56, -44], [19.3, -44]], [[-19.2, 14.1], [-19.2, -38], [-22.5, -38], [-22.5, 14.1]]];
+
 /** 트램 선로: 간선도로의 동쪽 나란히. s는 길을 따라 잰 거리 */
 const TRACK = 19;
 export const track = offset(road, TRACK).filter(([x, z]) => inPolygon(x, z, outline) && nearest(x, z, outline, true).d > 14);

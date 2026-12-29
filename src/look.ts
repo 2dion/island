@@ -10,7 +10,7 @@ import { hallOf, isHall, plan, type HallId } from './plan';
 import { level } from './quality';
 
 // 셈의 형 선언이 벡터와 수를 섞는 쓰임을 다 담지 못해 느슨하게 쓴다.
-const {abs, atan, attribute, cameraPosition, clamp, color, dot, exp, exp2, float, floor, Fn, fract, fwidth, hash, max, min, mix, normalize, normalMap, normalWorld, normalWorldGeometry, pmremTexture, positionWorld, pow, reflect, screenCoordinate, select, smoothstep, step, texture, time, transformNormalToView, uniform, uv, vec2, vec3} = TSL as any;
+const {abs, atan, attribute, cameraPosition, clamp, color, dot, exp, exp2, float, floor, Fn, If, fract, fwidth, hash, max, min, mix, normalize, normalMap, normalWorld, normalWorldGeometry, pmremTexture, positionWorld, pow, reflect, screenCoordinate, select, smoothstep, step, texture, time, transformNormalToView, uniform, uv, vec2, vec3} = TSL as any;
 
 type MatName = keyof typeof table;
 interface Entry { color: string; tex?: string; size?: number; emit?: boolean; rough?: number; metal?: number }
@@ -106,19 +106,30 @@ export async function setSky(name: string) {
   skyTex.dispose(); skyTex.image = i as unknown as HTMLImageElement; skyTex.needsUpdate = true;
 }
 /** 어느 쪽을 보든 찍은 하늘에서 그 방향의 빛을 읽는다. 해의 실제 높이에 맞게 위아래를 고쳐 편다. */
-const skyRead = (d: any, blur: any) => {
+const skySpot = (d: any) => {
   const e = clamp(d.y, 0, 1).asin().mul(180 / Math.PI), [a, b] = [U.lift.x, U.lift.y];
   const up = select(e.lessThan(a), e.mul(b.div(a)), b.add(e.sub(a).mul(float(90).sub(b).div(float(90).sub(a)))));
   const u = atan(d.x, d.z.negate()).sub(U.az).div(Math.PI * 2).add(0.5);
-  const v = (texture(skyTex, vec2(u, float(1).sub(up.div(90)))) as any).level(blur).rgb;
-  return exp2(v.mul(8.3264)).sub(1).div(20).mul(U.gain);
+  return vec2(u, float(1).sub(up.div(90)));
 };
+const skyGlow = (v: any) => exp2(v.mul(8.3264)).sub(1).div(20).mul(U.gain);
+const skyRead = (d: any, blur: any) => skyGlow((texture(skyTex, skySpot(d)) as any).level(blur).rgb);
 export const skyAt = (d: any, blur: any = 0) => skyRead(d, float(blur));
 
+const TAPS = fine ? 12 : 6;
 export function skyMaterial() {
   const m = new MeshBasicNodeMaterial({ side: 1, depthWrite: false, fog: false });
   m.colorNode = Fn(() => {
-    const d = normalize(positionWorld.sub(cameraPosition)), c = skyAt(d).toVar(), s = dot(d, U.sun);
+    const d = normalize(positionWorld.sub(cameraPosition)), at = skySpot(d).toVar(), s = dot(d, U.sun);
+    // 압축된 그림은 맑은 하늘에 네모난 색 계단이 남는다. 둘레를 고르게 섞은 색을 바탕으로 쓰고, 별과 구름처럼 뚜렷한 것만 원래 그림에서 되살린다.
+    const v = (texture(skyTex, at) as any).level(0).rgb.toVar();
+    If(U.night.greaterThan(0.5), () => { // 낮에는 구름이 많아 티가 나지 않는다
+      const base = vec3(0).toVar();
+      for (let i = 0; i < TAPS; i++) { const r = Math.sqrt((i + 0.5) / TAPS) * 0.011, t = i * 2.39996; base.addAssign((texture(skyTex, at.add(vec2(Math.cos(t) * r * 0.5, Math.sin(t) * r * 2))) as any).level(3).rgb.div(TAPS)); }
+      const off = v.sub(base).toVar(), clear = smoothstep(0.012, 0.045, max(max(abs(off.r), abs(off.g)), abs(off.b)));
+      v.assign(base.add(off.mul(clear)));
+    });
+    const c = skyGlow(v).toVar();
     c.mulAssign(hash(screenCoordinate.x.add(screenCoordinate.y.mul(1733))).sub(0.5).mul(0.034).add(1)); // 하늘의 띠를 없애는 잔 얼룩
     // 해는 그림에서 잘라 냈으므로 다시 그린다. 구름에 가리면 흐려진다.
     const bare = smoothstep(0.99990, 0.99997, s).mul(float(1).sub(U.night)).mul(9), halo = pow(max(s, 0), 900).mul(0.5);
@@ -393,7 +404,7 @@ export function clearGlass() {
 
 /** 바닥의 안내 화살표. 가는 쪽으로 빛이 흐른다. */
 export function arrowMaterial() {
-  const m = new MeshBasicNodeMaterial({ fog: false, transparent: true, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -24 });
+  const m = new MeshBasicNodeMaterial({ fog: false, transparent: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
   const along = attribute('along', 'float') as Node<'float'>;
   const wave = pow(fract(along.div(9).sub(time.mul(0.45)).negate()), 3);
   m.colorNode = color('#ff5a10').mul(mix(wave.mul(1.4).add(0.9), 1.4, U.calm));

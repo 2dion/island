@@ -184,7 +184,7 @@ def hall(k):
     for g in D2['guards']:
         under = g.get('under')      # 뒷줄 밑의 통로 벽
         H.box(g['x0'], g['x1'], g['y0'], g['y1'], g['z0'], g['z1'], 'oak' if under else 'hallwall', 'bt' if under else '' if g['y0'] else 'b')
-        if not under and g['y1'] % 1 > .3: H.rbox(g['x0'] - .02, g['x1'] + .02, g['y1'], g['y1'] + .04, g['z0'], g['z1'], 'oak', .01)
+        if not under and g['y1'] % 1 > .3: H.rbox(g['x0'] - .02, g['x1'] + .02, g['y1'], g['y1'] + .04, g['z0'], g['z1'], 'zinc' if g['y0'] and g['y1'] < D['liftTop'] else 'oak', .01)      # 승강기 앞 문턱은 금속
     if big:
         mouth = Q['z0'] + Q['wideFrom'] * Q['depth']
         for s in (-1, 1):         # 옆 통로의 천장과 벽 아래 긴 조명
@@ -309,6 +309,11 @@ for y0, y1 in ((1.05, 1.1), (.55, .58), (.1, .13)):      # 남쪽만 트인 난�
     LF.box(-lx, lx, y0, y1, -lz, -lz + .04, 'steel'); LF.box(lx - .04, lx, y0, y1, -lz + .04, lz - .1, 'steel')
 for x, z in ((-lx, -lz), (0, -lz), (lx - .04, -lz), (lx - .04, 0), (lx - .04, lz - .14)): LF.box(x, x + .04, 0, 1.05, z, z + .04, 'steel', 'bt')
 LF.box(lx - .12, lx - .04, .82, 1.0, .1, .34, 'white'); LF.box(lx - .125, lx - .12, .88, .94, .19, .25, 'lamp')
+GT, gw = Mesh('gate'), l['x1'] - l['x0']      # 승강기 문. 원점이 돌쩌귀이고 x쪽으로 닫힌다
+for x in (.02, gw - .06): GT.box(x, x + .04, .06, 1.1, -.02, .02, 'steel')
+for y0, y1 in ((.06, .1), (1.05, 1.1)): GT.box(.06, gw - .06, y0, y1, -.02, .02, 'steel')
+for i in range(1, 12): GT.box(.06 + i * (gw - .12) / 12 - .006, .06 + i * (gw - .12) / 12 + .006, .1, 1.05, -.006, .006, 'steel', 'bt')
+GT.box(gw - .2, gw - .08, .9, .94, .02, .06, 'oak')
 def drape(name, folds, deep):      # 폭 1, 높이 1인 막. 사이트가 크기를 정하고 옆으로 걷는다
     c, n = Mesh(name), folds * 8
     f = lambda i: (i / n, deep * (math.sin(i / 8 * math.tau) + .25 * math.sin(i / 8 * math.tau * .37 + 1)))
@@ -318,8 +323,8 @@ def drape(name, folds, deep):      # 폭 1, 높이 1인 막. 사이트가 크기
     return c
 CA, CB = drape('curtain', 34, .16), drape('curtain2', 16, .09)
 meshes = {k: m.make() for k, m in M.items()}
-glass, chair, kb, kh, slats, *extra = [m.make() for m in (G, C, KB, KH, SL, TL, TD, LF, CA, CB)]
-for o in extra[3:]:      # 막의 주름은 부드럽게
+glass, chair, kb, kh, slats, *extra = [m.make() for m in (G, C, KB, KH, SL, TL, TD, LF, GT, CA, CB)]
+for o in extra[4:]:      # 막의 주름은 부드럽게
     for p in o.data.polygons: p.use_smooth = True
     o.data.validate(); bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active = o
     bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.mesh.remove_doubles(threshold=1e-5); bpy.ops.object.mode_set(mode='OBJECT')

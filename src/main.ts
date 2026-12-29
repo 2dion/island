@@ -354,7 +354,7 @@ async function stand() {
     walker.enabled = true; dirty = true; updateCard();
     return $('cardButtons').querySelector('button')?.focus({ preventScroll: true });
   }
-  lensTo = 0; houseTo = 0.45; // 나가는 동안은 반쯤 어둡게 둔다
+  lensTo = 0; houseTo = 0.85; // 나가는 길이 잘 보이게 불을 켠다
   if (calm()) { lens = 0; house = houseTo; }
   sitting = false; walker.rooted = false;
   { const s = seatStand(seat); walker.place([s.x, s.z], facing()[0], seat.y); }

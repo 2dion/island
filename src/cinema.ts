@@ -7,7 +7,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { color, mix, texture, uniform } from 'three/tsl';
 import { arrowMaterial, baked, beamMaterial, clearGlass, curtainMaterial, outside, probe, ROOMS, U, type Room } from './look';
 import { put, scatter, type Part } from './models';
-import { buildSeating, buildTactile, buildWindows, floorAt, hallOf, HALLS, isHall, lift, onLift, plan, roomAt, type HallId, type Point, type RoomId } from './plan';
+import { buildSeating, buildTactile, buildWindows, floorAt, hallOf, HALLS, isHall, lift, LIFT, liftGates, onLift, plan, roomAt, type HallId, type Point, type RoomId } from './plan';
 import { firstLines, meta, type nextOf, type Post } from './posts';
 import { Shelf } from './shelf';
 
@@ -65,12 +65,13 @@ export class Cinema {
   private arrows: Mesh | null = null;
   private arrowMat = arrowMaterial();
   private stages = Object.fromEntries(HALLS.map((h) => [h, {
-    panel: new Panel(1600, Math.round((1600 * hallOf(h).screen.h) / hallOf(h).screen.w)), on: uniform(0), drapes: [] as Mesh[], drawn: -1, beam: null as Mesh | null, cloth: null as Mesh | null,
-  }])) as Record<HallId, { panel: Panel; on: any; drapes: Mesh[]; drawn: number; beam: Mesh | null; cloth: Mesh | null }>;
+    panel: new Panel(1600, Math.round((1600 * hallOf(h).screen.h) / hallOf(h).screen.w)), on: uniform(0), drapes: [] as Object3D[], drawn: -1, beam: null as Mesh | null, cloth: null as Mesh | null,
+  }])) as Record<HallId, { panel: Panel; on: any; drapes: Object3D[]; drawn: number; beam: Mesh | null; cloth: Mesh | null }>;
   private open = 0;     // 막이 걷힌 만큼
   private openTo = 0;
   private playing: HallId | null = null;
   private liftParts: Object3D | null = null;
+  private gates: { q: Object3D; y: number; open: number }[] = [];
   readonly shelf = new Shelf();
   /** 문이 움직이기 시작할 때 알린다. */
   onDoor: () => void = () => {};
@@ -117,8 +118,9 @@ export class Cinema {
     for (const h of HALLS) {
       const S = hallOf(h), st = this.stages[h], big = h === 'hall';
       for (const s of [-1, 1]) {
-        const m = put(this.rooms[h], parts[big ? 'curtain' : 'curtain2'], () => cloth)[0];
-        m.matrixAutoUpdate = true; m.userData.side = s; m.frustumCulled = false;
+        // 묶은 모형은 제 크기로 되돌리는 행렬을 따로 가지므로, 늘이고 옮기는 일은 바깥 묶음이 맡는다.
+        const m = new Group(); put(m, parts[big ? 'curtain' : 'curtain2'], () => cloth)[0].frustumCulled = false;
+        this.rooms[h].add(m); m.userData.side = s;
         m.position.set(S.cx + s * (S.screen.w / 2 + (big ? 2.4 : 1.2)), big ? 0.52 : 0.27, S.screen.z + 0.6);
         st.drapes.push(m);
       }
@@ -132,6 +134,9 @@ export class Cinema {
     }
     const l = plan.lift, g = this.liftParts = new Group(); g.position.set((l.x0 + l.x1) / 2, 0, (l.z0 + l.z1) / 2);
     put(g, parts.lift, (m) => probe('hall', m)); this.rooms.hall.add(g);
+    for (const b of liftGates) { // 서쪽 벽에 달린 여닫이문. 바닥이 그 층에 와 있고 사람이 다가올 때만 열린다.
+      const q = new Group(); q.position.set(b.x0, b.y0, (b.z0 + b.z1) / 2); put(q, parts.gate, (m) => probe('hall', m)); this.rooms.hall.add(q); this.gates.push({ q, y: b.y0, open: 0 });
+    }
   }
 
   /** 비상구 표지와 방 이름. 표지는 불이 꺼져도 켜져 있다. */
@@ -315,7 +320,8 @@ export class Cinema {
     const line = p ? firstLines(p, 1)[0] ?? meta(p) : '', bg = ['#efeadf', '#efeadf', next ? '#24504d' : '#efeadf'];
     this.echo.forEach((panel, i) => panel.draw((c, w, h) => {
       c.fillStyle = bg[i]; c.fillRect(0, 0, w, h);
-      if (!p || (i === 2 && !next)) return;
+      if (!p) { c.fillStyle = '#8a8375'; return void write(c, ['여운 길', '글을 읽고 나오면 그 글의 문장이 여기에 걸려요.', '이어 읽을 글이 걸리는 자리예요.'][i], 64, 74, w - 128, i ? 46 : 68, 3, i ? 500 : 700, 1.4); }
+      if (i === 2 && !next) return;
       if (i === 2) {
         c.fillStyle = '#bfe0d2'; write(c, `이어 읽을 글 · ${next!.why}`, 64, 74, w - 128, 30, 1, 500);
         c.fillStyle = '#fff'; write(c, next!.post.title, 64, 142, w - 128, 68, 3, 700, 1.3);
@@ -395,6 +401,10 @@ export class Cinema {
     }
     if (this.shelf.update(dt, calm)) moved = true;
     if (this.liftParts && this.liftParts.position.y !== lift.y) { this.liftParts.position.y = lift.y; moved = true; }
+    for (const g of this.gates) {
+      const near = Math.abs(lift.y - g.y) < 0.02 && Math.abs((p.y ?? 0) - g.y) < 0.4 && Math.hypot(p.x - LIFT[0], p.z - plan.lift.z1) < 1.9, next = step(g.open, near ? 1 : 0, 1.6);
+      if (next !== g.open) { g.open = next; g.q.rotation.y = (-Math.PI / 2) * ease(next); moved = true; }
+    }
     // 막: 양쪽으로 접히며 걷힌다. 다 걷힐 즈음 스크린의 빛이 객석에 닿는다.
     this.open = step(this.open, this.openTo, 0.36);
     for (const h of HALLS) {
