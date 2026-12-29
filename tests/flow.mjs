@@ -11,6 +11,9 @@ const server = await preview({ preview: { port: 4180, host: '127.0.0.1' }, logLe
 const url = 'http://127.0.0.1:4180/?pace=6';
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'] });
 
+const phone = { ...devices['iPhone 14'] };
+delete phone.defaultBrowserType;
+
 async function visit(name, options, hash = '') {
   const page = await (await browser.newContext(options)).newPage();
   const errors = [];
@@ -64,7 +67,7 @@ async function whole(name, options) {
 
 async function details() {
   // 글 주소로 바로 열기, 동작 줄이기, 키보드만으로 닫기
-  const { page, press, errors } = await visit('link', { viewport: { width: 1280, height: 720 }, reducedMotion: 'reduce' }, '#read-blog-hello-world');
+  const { page, press, errors } = await visit('link', { viewport: { width: 1280, height: 720 }, reducedMotion: 'reduce' }, '#read-cinema-19');
   await page.waitForSelector('#reader.on', { timeout: 30000 });
   assert.equal(await page.evaluate(() => document.activeElement.id), 'article');
   await page.keyboard.press('Escape');
@@ -72,6 +75,31 @@ async function details() {
   await page.getByText('다 읽고 나왔어요.').waitFor({ timeout: 10000 });
   assert.deepEqual(errors, []);
   console.log('✔ 글 주소로 바로 열기, 동작 줄이기, Esc');
+
+  // 시네마테크 밖의 글: 주소로 열면 그 건물 앞에서 읽고, 닫으면 그 자리에 남는다
+  const l = await visit('library', { viewport: { width: 1280, height: 720 }, reducedMotion: 'reduce' }, '#read-cinema-67');
+  await l.page.waitForSelector('#reader.on', { timeout: 30000 });
+  await l.press('다 읽었어요');
+  await l.page.getByText(/도서관에 .* 글이 \d+편 있어요/).waitFor({ timeout: 30000 });
+  await l.press('글 고르기');
+  await l.shot('choose');
+  await l.press('닫기');
+  await l.press('섬 지도');
+  await l.shot('map');
+  assert.deepEqual(l.errors, []);
+  console.log('✔ 도서관 글을 건물 앞에서 읽기');
+
+  // 글 찾기: 감독 이름으로 찾아 고른다
+  const f = await visit('find', { ...phone, deviceScaleFactor: 1, reducedMotion: 'reduce' });
+  await f.press('여기서 바로 고르기');
+  const all = await f.page.locator('#posts button').count();
+  await f.shot('all');
+  await f.page.getByLabel('글 찾기').fill('고레에다');
+  const some = await f.page.locator('#posts button').count();
+  assert.ok(all > 70 && some > 0 && some < 10, `찾기 결과 ${some}/${all}`);
+  await f.shot('some');
+  assert.deepEqual(f.errors, []);
+  console.log(`✔ 글 찾기 ${some}/${all}`);
 
   // 키보드로 걷기: 앞으로 가면 북쪽(시네마테크 쪽)으로 간다
   const k = await visit('keys', { viewport: { width: 640, height: 400 } });
@@ -86,8 +114,6 @@ async function details() {
 }
 
 let failed = false;
-const phone = { ...devices['iPhone 14'] };
-delete phone.defaultBrowserType;
 for (const r of await Promise.allSettled([
   whole('pc', { viewport: { width: 1280, height: 720 } }), whole('phone', { ...phone, deviceScaleFactor: 1 }), details(),
 ])) if (r.status === 'rejected') { failed = true; console.error('✖', r.reason); }

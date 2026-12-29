@@ -199,13 +199,14 @@ export class Cinema {
       c.fillStyle = INK; write(c, '어떤 글을 읽을까요?', 36, 48, w - 72, 46, 2);
       let y = 190;
       for (const p of posts.slice(0, 4)) {
+        if (y > h - 280) break; // 아래 단추와 겹치지 않게
         c.fillStyle = '#c9c4b8'; c.fillRect(36, y, w - 72, 2);
         c.fillStyle = INK; const next = write(c, p.title, 36, y + 22, w - 72, 32, 2);
         c.fillStyle = '#6a665d'; write(c, meta(p), 36, next + 2, w - 72, 24, 1, 400);
         y = next + 52;
       }
       c.fillStyle = MARK; c.beginPath(); c.roundRect(36, h - 126, w - 72, 86, 10); c.fill();
-      c.fillStyle = '#fff'; c.textAlign = 'center'; write(c, '눌러서 고르기', w / 2, h - 101, w, 32, 1); c.textAlign = 'left';
+      c.fillStyle = '#fff'; c.textAlign = 'center'; write(c, posts.length > 4 ? `${posts.length}편에서 고르기` : '눌러서 고르기', w / 2, h - 101, w, 32, 1); c.textAlign = 'left';
     });
     this.schedule.draw((c, w, h) => {
       c.fillStyle = '#171513'; c.fillRect(0, 0, w, h);
