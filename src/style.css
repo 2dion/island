@@ -27,9 +27,20 @@ h1 { margin: 0; font-size: 17px; font-weight: 700; background: var(--paper); pad
 #cardButtons { display: flex; flex-wrap: wrap; gap: 8px; }
 #cardButtons button { flex: 1 1 140px; }
 
-#stick { display: none; position: fixed; left: 20px; bottom: 210px; width: 96px; height: 96px; border-radius: 50%; border: 2px solid rgb(27 27 26 / .45); background: rgb(244 243 239 / .4); pointer-events: none; }
-#stick i { position: absolute; left: 50%; top: 50%; width: 40px; height: 40px; margin: -20px; border-radius: 50%; background: rgb(27 27 26 / .55); }
-@media (pointer: coarse) { body.walking:not(.riding) #stick { display: block; } }
+/* 손가락이 닿은 곳에 나타나는 조작 막대 */
+#stick { display: none; position: fixed; width: 96px; height: 96px; margin: -48px; border-radius: 50%; border: 2px solid rgb(244 243 239 / .8); background: rgb(27 27 26 / .25); pointer-events: none; }
+#stick.on { display: block; }
+#stick.rush { border-color: var(--mark); }
+#stick i { position: absolute; left: 50%; top: 50%; width: 40px; height: 40px; margin: -20px; border-radius: 50%; background: rgb(244 243 239 / .85); }
+#hint { display: none; position: fixed; inset: 45% 0 auto; pointer-events: none; }
+#hint span { flex: 1; text-align: center; color: #fff; font-size: 15px; text-shadow: 0 0 6px #000, 0 0 2px #000; }
+@media (pointer: coarse) {
+  body.walking:not(.riding):not(.steered):not(.reading) #hint { display: flex; }
+  #card, header, #ticket { transition: opacity .2s; }
+  body.steering #card, body.steering header, body.steering #ticket { opacity: 0; pointer-events: none; }
+  body.steering header > * { pointer-events: none; }
+}
+.slim { display: none; }
 
 dialog { width: min(520px, calc(100% - 24px)); max-height: min(680px, calc(100% - 48px)); border: 0; border-radius: 6px; padding: 24px; background: var(--paper); color: var(--ink); overflow: auto; }
 dialog::backdrop { background: rgb(20 20 20 / .55); }
@@ -102,5 +113,19 @@ body.calm #veil { transition: none; }
 #loading p { margin: 0; font-size: 18px; }
 #loading.off { opacity: 0; pointer-events: none; visibility: hidden; transition: opacity .6s, visibility 0s .6s; }
 
-@media (max-width: 560px) { header { gap: 6px; } h1 { display: none; } #where { padding: 11px 12px; font-size: 14px; } header button { padding: 8px 12px; } }
-@media (max-height: 460px) { #card { width: min(400px, 60%); left: auto; right: 12px; transform: none; padding: 12px; } #stick { bottom: 24px; } }
+/* 휴대폰: 화면을 가리는 것을 줄인다 */
+@media (max-width: 560px), (max-height: 460px) {
+  h1, #mapButton, .wide { display: none; }
+  span.slim { display: inline; }
+  #mapInMenu { display: block; width: 100%; margin-bottom: 8px; }
+  #where { padding: 6px 10px; font-size: 14px; }
+  #menuButton { margin-left: auto; }
+  #card { padding: 10px 12px 12px; }
+  #card p { margin: 0 0 8px; font-size: 15px; line-height: 1.4; }
+  #cardButtons button { flex: 1 1 0; padding: 8px 10px; white-space: nowrap; }
+  #cardButtons:has(> :nth-child(3)) button { flex: 1 1 40%; }
+  #ticket { animation: print .9s cubic-bezier(.2, .8, .3, 1) both, gone .4s 4s forwards; pointer-events: none; }
+  body.calm #ticket { animation: gone 0s 4s forwards; }
+}
+@keyframes gone { to { opacity: 0; visibility: hidden; } }
+@media (max-height: 460px) { #card { width: min(400px, 60%); left: auto; right: 12px; transform: none; } }

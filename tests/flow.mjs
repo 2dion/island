@@ -35,7 +35,12 @@ async function visit(name, options, hash = '') {
     assert.ok(!a.equals(b), `${what}: 끌어도 시선이 움직이지 않는다`);
     if (seated) { await page.screenshot({ path: `shots/${name}-6-around.jpg`, type: 'jpeg', quality: 85 }); await press('글로 돌아가기'); await page.waitForSelector('#reader.on', { timeout: 30000 }); await page.waitForTimeout(1200); }
   };
-  const press = (label) => page.getByRole('button', { name: label }).first().click({ timeout: 90000 });
+  // 휴대폰에서는 지도가 메뉴 안에, 셋째 단추부터는 '더 보기' 안에 있다.
+  const press = async (label) => {
+    const button = page.getByRole('button', { name: label }).first(), fold = page.getByRole('button', { name: label === '섬 지도' ? '메뉴' : '더 보기' });
+    if (!(await button.isVisible()) && await fold.isVisible()) await fold.click();
+    await button.click({ timeout: 90000 });
+  };
   return { page, shot, press, errors, looks };
 }
 
@@ -137,6 +142,26 @@ async function details() {
   assert.deepEqual(f.errors, []);
   console.log(`✔ 글 찾기 ${some}/${all}`);
 
+  // 휴대폰: 왼쪽을 밀면 걷고, 미는 동안 안내가 사라졌다가 손을 떼면 돌아온다
+  const t = await visit('touch', { ...phone, deviceScaleFactor: 1 });
+  await t.press('바로 내리기'); await t.page.waitForTimeout(1500);
+  const { height: high } = t.page.viewportSize(), covered = await t.page.evaluate(() => document.querySelector('#card').offsetHeight);
+  assert.ok(covered < high * 0.18, `안내 카드가 화면을 너무 가린다(${covered}/${high})`);
+  await t.shot('1-idle');
+  await t.press('더 보기'); await t.shot('2-more');
+  const cdp = await t.page.context().newCDPSession(t.page), touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+  const opacity = () => t.page.evaluate(() => Number(getComputedStyle(document.querySelector('#card')).opacity));
+  await touch('touchStart', 90, 400); await touch('touchMove', 90, 370); await touch('touchMove', 95, 310);
+  await t.page.waitForFunction(() => getComputedStyle(document.querySelector('#card')).opacity === '0', null, { timeout: 20000 });
+  await t.shot('3-steer');
+  assert.ok(await t.page.evaluate(() => document.querySelector('#stick').className === 'on rush'), '끝까지 밀어도 빨라지지 않는다');
+  await touch('touchEnd');
+  await t.page.waitForFunction(() => getComputedStyle(document.querySelector('#card')).opacity === '1', null, { timeout: 20000 });
+  assert.equal(await opacity(), 1); await t.shot('4-after');
+  await t.press('메뉴'); await t.shot('5-menu');
+  assert.deepEqual(t.errors, []);
+  console.log('✔ 휴대폰에서 밀어 걷기');
+
   // 키보드로 걷기: 앞으로 가면 북쪽(시네마테크 쪽)으로 간다
   const k = await visit('keys', { viewport: { width: 640, height: 400 } });
   await k.press('섬 지도');
@@ -184,7 +209,7 @@ async function shelf() {
 
 /** 휠체어 눈높이로 자리를 받아 승강기를 타고 오르내린다. */
 async function lift() {
-  const { page, shot, press, errors } = await visit('lift', { viewport: { width: 720, height: 450 } });
+  const { page, shot, press, errors } = await visit('lift', { viewport: { width: 720, height: 480 } });
   await press('바로 내리기'); await page.waitForTimeout(1200);
   await press('설정'); await page.locator('#height').selectOption('1.2'); await page.locator('#sound').check(); await press('설정');
   for (let i = 0; ; i++) { // 뒤쪽 자리(H열)가 나올 때까지 표를 다시 뽑는다

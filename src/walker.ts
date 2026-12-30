@@ -24,8 +24,11 @@ export class Walker {
   onTap: (x: number, y: number) => void = () => {};
   private solids = [...buildColliders(), ...outdoorWalls];
   private fast = false;
+  private rush = false;
   private held = new Set<string>();
-  private stick = { id: -1, x: 0, y: 0, dx: 0, dy: 0 };
+  private stick = { id: -1, x: 0, y: 0, dx: 0, dy: 0, moved: 0, at: 0 };
+  /** 화면을 밀어 걷거나 둘러보는 중 */
+  get steering() { return (this.stick.id >= 0 && this.stick.moved > 10) || (this.look.id >= 0 && this.look.moved > 10); }
   private look = { id: -1, x: 0, y: 0, moved: 0, at: 0 };
   private route: number[][] | null = null;
   private face = 0;
@@ -46,9 +49,9 @@ export class Walker {
     el.addEventListener('pointerdown', (e) => {
       if (!this.enabled) return;
       el.setPointerCapture(e.pointerId);
-      const b = this.stickEl.getBoundingClientRect();
-      const near = e.pointerType === 'touch' && Math.hypot(e.clientX - b.x - b.width / 2, e.clientY - b.y - b.height / 2) < 90;
-      if (near && this.stick.id < 0) { this.stick = { id: e.pointerId, x: b.x + b.width / 2, y: b.y + b.height / 2, dx: 0, dy: 0 }; this.push(e); }
+      // 손가락은 화면 왼쪽 어디든 닿은 곳이 조작 막대가 되고, 오른쪽은 둘러본다.
+      const left = e.pointerType === 'touch' && !this.rooted && !document.body.classList.contains('riding') && e.clientX < innerWidth * 0.45 && e.clientY > innerHeight * 0.2;
+      if (left && this.stick.id < 0) { this.stick = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0, moved: 0, at: e.timeStamp }; this.drawStick(); }
       else if (this.look.id < 0) this.look = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0, at: e.timeStamp };
     });
     el.addEventListener('pointermove', (e) => {
@@ -69,17 +72,23 @@ export class Walker {
         this.look.id = -1;
         if (e.type === 'pointerup' && this.look.moved < 8 && e.timeStamp - this.look.at < 400) this.onTap(e.clientX, e.clientY);
       }
-      if (e.pointerId === this.stick.id) { this.stick.id = -1; this.stick.dx = this.stick.dy = 0; this.drawStick(); }
+      if (e.pointerId === this.stick.id) {
+        if (e.type === 'pointerup' && this.stick.moved < 8 && e.timeStamp - this.stick.at < 400) this.onTap(e.clientX, e.clientY);
+        this.stick.id = -1; this.stick.dx = this.stick.dy = 0; this.drawStick(); }
     };
     el.addEventListener('pointerup', up);
     el.addEventListener('pointercancel', up);
   }
 
   private push(e: PointerEvent) {
-    const dx = (e.clientX - this.stick.x) / 44, dy = (e.clientY - this.stick.y) / 44, m = Math.max(1, Math.hypot(dx, dy));
+    const dx = (e.clientX - this.stick.x) / 44, dy = (e.clientY - this.stick.y) / 44, far = Math.hypot(dx, dy), m = Math.max(1, far);
+    this.stick.moved = Math.max(this.stick.moved, far * 44); if (this.stick.moved < 6) return;
+    this.rush = far > 1.7; // 끝까지 밀면 빨리 걷는다
     this.stick.dx = dx / m; this.stick.dy = dy / m; this.drawStick();
   }
   private drawStick() {
+    this.stickEl.classList.toggle('on', this.stick.id >= 0); this.stickEl.classList.toggle('rush', this.stick.id >= 0 && this.rush);
+    this.stickEl.style.left = `${this.stick.x}px`; this.stickEl.style.top = `${this.stick.y}px`;
     (this.stickEl.firstElementChild as HTMLElement).style.transform = `translate(${this.stick.dx * 30}px, ${this.stick.dy * 30}px)`;
   }
 
@@ -111,6 +120,9 @@ export class Walker {
     this.pos = moveWithWalls(this.pos, dx, dz, [...this.solids, ...shutGates()], inside);
   }
 
+  /** 직접 걷는 빠르기(m/s). 바깥은 넓어서 더 빨리 걷는다. */
+  private get speed() { return roomAt(this.pos) === 'outside' ? 7 : 5; }
+
   update(dt: number): boolean {
     this.foot += ((this.pos.y ?? 0) - this.foot) * Math.min(1, dt * 9);
     if (Math.abs((this.pos.y ?? 0) - this.foot) < 0.002) this.foot = this.pos.y ?? 0;
@@ -121,7 +133,7 @@ export class Walker {
     const m = Math.hypot(mx, my);
     if (m > 0.08) {
       if (this.route) this.finish(false);
-      const s = ((this.fast ? 9 : 3.2) * dt) / Math.max(1, m), sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
+      const s = (this.speed * (this.fast || (this.stick.id >= 0 && this.rush) ? 1.7 : 1) * dt) / Math.max(1, m), sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
       this.go((mx * cos - my * sin) * s, (-mx * sin - my * cos) * s);
       return true;
     }
@@ -137,9 +149,9 @@ export class Walker {
     const [tx, tz] = this.route[0], dx = tx - this.pos.x, dz = tz - this.pos.z, d = Math.hypot(dx, dz);
     if (d < 0.08) { this.route.shift(); return true; }
     const off = turn(this.yaw, Math.atan2(-dx, -dz));
-    this.yaw += off * Math.min(1, dt * 4);
+    this.yaw += off * Math.min(1, dt * 6);
     this.pitch *= 1 - Math.min(1, dt * 3);
-    const s = Math.min(d, (roomAt(this.pos) === 'after' ? 1.9 : 3.6) * dt * Math.max(0.15, Math.cos(Math.min(Math.abs(off), 1.5)))) / d;
+    const s = Math.min(d, (roomAt(this.pos) === 'after' ? 3 : this.speed + 0.5) * dt * Math.max(0.15, Math.cos(Math.min(Math.abs(off), 1.5)))) / d;
     const before = this.pos;
     this.go(dx * s, dz * s);
     // 벽이나 키오스크에 걸려 제자리면 안내를 끝내고 직접 걷게 한다.

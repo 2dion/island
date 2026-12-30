@@ -387,7 +387,7 @@ export class Cinema {
     const open: Record<string, number> = {};
     for (const door of this.doors) {
       const { d } = door, dx = p.x - (d.axis === 'z' ? d.c : d.at), dz = p.z - (d.axis === 'z' ? d.at : d.c);
-      const next = step(door.open, Math.hypot(dx, dz) < (d.emergency ? 1.7 : 3.6) && (p.y ?? 0) < 1 ? 1 : 0, 1.5);
+      const next = step(door.open, Math.hypot(dx, dz) < (d.emergency ? 1.7 : 5) && (p.y ?? 0) < 1 ? 1 : 0, 2.2);
       if (next > 0 && door.open === 0 && !calm) this.onDoor();
       for (const l of door.leaves) l.position.x = ease(next) * (d.w / 2 - 0.06);
       if (next !== door.open) moved = true;
