@@ -12,6 +12,7 @@ find "$work" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
 cp -r dist/. "$work"/
 rm -f "$work/draft.html"
 touch "$work/.nojekyll"
+echo "$src $(date -u +%FT%TZ)" > "$work/version.txt" # 지금 열린 주소가 어느 판인지 확인하고, 대기열에서 멈춘 배포를 다시 걸 수 있게 한다
 cd "$work"
 git add -A
 git diff --cached --quiet && { echo "바뀐 것이 없다"; exit 0; }
