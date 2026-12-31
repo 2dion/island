@@ -9,7 +9,7 @@ import type { When } from './sky';
 export async function setup(stage: Stage, posts: Post[]) {
   stage.renderer.setAnimationLoop(null);
   await stage.rest(() => {});
-  document.querySelectorAll<HTMLElement>('header, #card, #loading, #stick').forEach((e) => { e.style.display = 'none'; });
+  document.querySelectorAll<HTMLElement>('header, #mapButton, #card, #loading, #stick').forEach((e) => { e.style.display = 'none'; });
   const { info } = stage.renderer;
   info.autoReset = false;
   (window as unknown as Record<string, unknown>).photo = async (when: When, [x, z, yaw, pitch, eye, screen = 0, house = 1, aim = 0, open = 1, up = 0]: number[]) => {

@@ -1,14 +1,13 @@
-// 로비 서가: 글 한 편이 책 한 권이다. 누르면 앞으로 나온다.
+// 로비 서가: 글 한 편이 포스터 한 장이나 DVD 하나다. 누르면 앞으로 나온다.
 import { BufferAttribute, BufferGeometry, CanvasTexture, Mesh, MeshBasicNodeMaterial, SRGBColorSpace } from 'three/webgpu';
 import { attribute, color, texture } from 'three/tsl';
 import { write } from './cinema';
 import { plan, shelfSlots } from './plan';
+import { poster } from './poster';
 import { directorOf, type Post } from './posts';
 
 export type Order = 'year' | 'director';
-const SIZE = 2048, COLS = 12, CW = 170, CH = 237, ROW = 256, D = 0.024;
-const INKS = ['#8f3b26', '#24504d', '#2e3a57', '#6d5a2f', '#4a4a48', '#7a4a55', '#3f5a3a', '#a06a2c', '#51415f', '#2f5d74'];
-const inkOf = (s: string) => INKS[[...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % INKS.length];
+const SIZE = 2048, COLS = 12, CW = 162, CH = 226, ROW = 227;
 
 export class Shelf {
   readonly mesh: Mesh;
@@ -39,12 +38,12 @@ export class Shelf {
     this.mesh = new Mesh(g, m); this.mesh.frustumCulled = false;
   }
 
-  /** 책 하나의 네 면. 선반에서는 뒤로 조금 기대고, 꺼내면 바로 서서 앞으로 나온다. */
+  /** 포스터나 DVD 하나의 네 면. 선반에서는 뒤로 조금 기대고, 꺼내면 바로 서서 앞으로 나온다. 작은 DVD는 더 가까이, 더 크게 온다. */
   private place(i: number) {
-    const F = plan.shelf, s = shelfSlots[i], k = this.pull[i], e = k * k * (3 - 2 * k), there = this.list[i] !== undefined;
-    const w = (F.w / 2) * (1 + 0.35 * e) * (there ? 1 : 0), h = F.h * (1 + 0.35 * e) * (there ? 1 : 0), lean = 0.07 * (1 - e), cx = s.x + F.w / 2;
-    const y0 = s.y + (1.2 - s.y) * 0.35 * e, z = F.z1 - 0.035 + 0.5 * e, a = [cx - w, y0, z], b = [cx + w, y0, z], c = [cx + w, y0 + h, z - lean], d = [cx - w, y0 + h, z - lean];
-    const back = (p: number[]) => [p[0], p[1], p[2] - D];
+    const s = shelfSlots[i], big = s.poster ? 0.35 : 1, thick = s.poster ? 0.006 : 0.022, k = this.pull[i], e = k * k * (3 - 2 * k), there = this.list[i] !== undefined;
+    const w = (s.w / 2) * (1 + big * e) * (there ? 1 : 0), h = s.h * (1 + big * e) * (there ? 1 : 0), lean = 0.07 * (1 - e), cx = s.x + s.w / 2;
+    const y0 = s.y + (1.2 - s.y) * (s.poster ? 0.35 : 0.8) * e, z = plan.shelf.z1 - 0.035 + 0.5 * e, a = [cx - w, y0, z], b = [cx + w, y0, z], c = [cx + w, y0 + h, z - lean], d = [cx - w, y0 + h, z - lean];
+    const back = (p: number[]) => [p[0], p[1], p[2] - thick];
     (this.pos.array as Float32Array).set([a, b, c, d, d, c, back(c), back(d), back(a), a, d, back(d), b, back(b), back(c), c].flat(), i * 48);
   }
 
@@ -58,32 +57,37 @@ export class Shelf {
       const known = posts.filter(directorOf).sort((a, b) => directorOf(a).localeCompare(directorOf(b), 'ko')), rest = posts.filter((p) => !directorOf(p));
       list.push('감독', ...known); if (rest.length) list.push('그 밖', ...rest);
     }
+    // 남는 칸에는 새 글을 한 번 더 놓아 빈 선반이 없게 한다.
+    if (shelfSlots.length - list.length > 2) list.push('새 글', ...posts.slice(0, shelfSlots.length - list.length - 1));
     this.list = list.slice(0, shelfSlots.length);
     const c = this.ctx;
     this.list.forEach((p, i) => {
       const x = (i % COLS) * CW, y = Math.floor(i / COLS) * ROW;
       c.save(); c.beginPath(); c.rect(x, y, CW, ROW); c.clip();
-      if (typeof p === 'string') { c.fillStyle = '#ece8df'; c.fillRect(x, y, CW, ROW); c.fillStyle = '#1d1b19'; write(c, p, x + 14, y + 90, CW - 20, 54, 1); }
-      else {
-        const by = directorOf(p);
-        c.fillStyle = inkOf(by || p.title); c.fillRect(x, y, CW, ROW);
-        c.fillStyle = 'rgb(255 255 255 / .16)'; c.fillRect(x + 14, y + 14, CW - 28, 3);
-        c.fillStyle = '#fff'; write(c, p.title, x + 14, y + 30, CW - 26, 25, 5, 700, 1.22);
-        c.fillStyle = 'rgb(255 255 255 / .82)'; if (by) write(c, by, x + 14, y + CH - 64, CW - 24, 16, 1, 500);
-        write(c, p.date.slice(0, 7).replace('-', '. '), x + 14, y + CH - 42, CW - 24, 15, 1, 400);
+      if (typeof p === 'string') { c.fillStyle = '#ece8df'; c.fillRect(x, y, CW, ROW); c.fillStyle = '#1d1b19'; write(c, p, x + 14, y + 90, CW - 20, 50, 1); }
+      else if (shelfSlots[i].poster) { c.fillStyle = '#f3efe6'; c.fillRect(x, y, CW, ROW); poster(c, p, x + 6, y + 6, CW - 13, CH - 13); }
+      else { // DVD: 검은 상자의 비닐 속에 든 표지
+        c.fillStyle = '#141312'; c.fillRect(x, y, CW, ROW); poster(c, p, x + 9, y + 4, CW - 14, CH - 9);
+        const g = c.createLinearGradient(x, y, x + CW, y + CH); g.addColorStop(0.3, 'rgb(255 255 255 / 0)'); g.addColorStop(0.42, 'rgb(255 255 255 / .16)'); g.addColorStop(0.5, 'rgb(255 255 255 / 0)');
+        c.fillStyle = g; c.fillRect(x + 9, y + 4, CW - 14, CH - 9);
       }
       c.restore();
     });
     this.tex.needsUpdate = true;
     for (let i = 0; i < shelfSlots.length; i++) this.place(i);
     this.pos.needsUpdate = true;
-    this.mesh.geometry.computeBoundingSphere(); this.mesh.geometry.boundingSphere!.radius += 1; // 꺼낸 책까지 누를 수 있게
+    this.mesh.geometry.computeBoundingSphere(); this.mesh.geometry.boundingSphere!.radius += 1; // 꺼낸 것까지 누를 수 있게
   }
 
   /** 눌린 삼각형이 어느 글인지 */
-  at(face: number | undefined | null): Post | null { const p = face == null ? null : this.list[Math.floor(face / 8)]; return p && typeof p !== 'string' ? p : null; }
-  take(p: Post | null) { this.out = p ? this.list.indexOf(p) : -1; }
-  /** 책이 움직였으면 true */
+  at(face: number | undefined | null): Post | null {
+    const i = face == null ? -1 : Math.floor(face / 8), p = this.list[i];
+    if (!p || typeof p === 'string') return null;
+    this.hit = i; return p;
+  }
+  private hit = -1; // 같은 글이 두 칸에 있으면 누른 칸의 것이 나온다
+  take(p: Post | null) { this.out = !p ? -1 : this.list[this.hit] === p ? this.hit : this.list.indexOf(p); }
+  /** 움직였으면 true */
   update(dt: number, calm: boolean): boolean {
     let moved = false;
     for (let i = 0; i < this.pull.length; i++) {

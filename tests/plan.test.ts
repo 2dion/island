@@ -117,7 +117,7 @@ test('키오스크와 서가에서 어느 자리든 걸어가 앉고, 여운 길
       assert.ok(near(p, seatStand(s)) && Math.abs(p.y! - s.y) < 1e-6, `${seatName(s)}: 높이가 다르다 ${p.y}`);
       if (from === plan.shelfStand) continue;
       const q = go(p, routeOut(s), `${seatName(s)}에서 나올 때`);
-      assert.equal(roomAt(q), 'outside'); assert.equal(lift.y, 0);
+      assert.equal(roomAt(q), 'lobby'); assert.equal(lift.y, 0);
     }
   }
 });
@@ -128,11 +128,11 @@ test('객석의 옆면으로 떨어지거나 줄을 넘어가지 않는다', () 
   assert.equal(walk(at, { x: at.x, z: at.z + 3 }).y, s.y);
   assert.equal(floorAt(-17.2, -8, 0), 0); assert.ok(floorAt(-17.2, -8, 6) > 6);
   lift.y = 0;
-  const r = seats.find((q) => q.rear && q.bay)!; assert.equal(walk(seatStand(r), { x: -18.1, z: -20 }).y, r.y, '승강기가 내려가 있을 때 떨어진다');
+  const r = seats.find((q) => q.rear && q.bay)!; assert.equal(walk(seatStand(r), { x: -14.9, z: -20 }).y, r.y, '승강기가 내려가 있을 때 떨어진다');
   // 문이 잠기면 위에서는 낭떠러지 앞에, 아래에서는 올라간 바닥 밑에 갈 수 없다.
-  const edge = moveWithWalls(seatStand(r), -17.9 - seatStand(r).x, -4, shutGates()); assert.ok(edge.z > plan.lift.z1 + 0.3, '위층 문이 막지 않는다');
-  lift.y = liftTop; const under = moveWithWalls({ x: -17.9, z: -13, y: 0 }, 0, -4, shutGates()); assert.ok(under.z > plan.lift.z1 + 0.3, '아래층 문이 막지 않는다');
-  lift.y = 0; assert.ok(moveWithWalls({ x: -17.9, z: -13, y: 0 }, 0, -3.6, shutGates()).z < plan.lift.z1, '승강기가 와 있는데 문이 막는다');
+  const edge = moveWithWalls({ x: -14.9, z: -14.8, y: liftTop }, 0, -4, shutGates()); assert.ok(edge.z > plan.lift.z1 + 0.3, '위층 문이 막지 않는다');
+  lift.y = liftTop; const under = moveWithWalls({ x: -17.2, z: -16.4, y: 0 }, 3, 0, shutGates()); assert.ok(under.x < plan.lift.x0 - 0.3, '아래층 문이 막지 않는다');
+  lift.y = 0; assert.ok(moveWithWalls({ x: -17.2, z: -16.4, y: 0 }, 2.2, 0, shutGates()).x > plan.lift.x0, '승강기가 와 있는데 문이 막는다');
 });
 
 test('무작위 자리: 맨 앞줄은 빼고 고르고, 휠체어 눈높이에서는 휠체어 자리를 준다', () => {
@@ -156,8 +156,8 @@ test('점자블록이 가구나 벽에 막히지 않고, 정문에서 키오스�
 });
 
 test('서가의 칸이 글보다 많고, 벤치 맞은편에 여운 길 벽이 있다', () => {
-  assert.equal(new Set(shelfSlots.map((s) => `${s.x.toFixed(2)},${s.y}`)).size, 90);
-  assert.ok(shelfSlots.every((s) => s.x >= plan.shelf.x0 && s.x + plan.shelf.w <= plan.shelf.x1 && s.y + plan.shelf.h <= 2.1));
+  assert.equal(new Set(shelfSlots.map((s) => `${s.x.toFixed(2)},${s.y}`)).size, 95);
+  assert.ok(shelfSlots.every((s) => s.x >= plan.shelf.x0 && s.x + s.w <= plan.shelf.x1 && s.y + s.h <= 2.1));
   restBenches.forEach((b, i) => assert.ok(Math.abs(b.z - plan.boards.echo.z[i]) < 0.5));
   for (const d of plan.doors) if (!d.emergency && (d.from === 'outside' || d.to === 'outside')) for (const w of plan.windows) assert.ok(w.y0 >= plan.barrier, '창 턱이 물막이보다 낮다');
   assert.ok(!isHall('lobby'));
@@ -244,4 +244,20 @@ test('정류장은 하나이고 중앙광장에 있다. 광장은 시네마테�
   for (const b of buildings) assert.ok(Math.abs(b.at[0] - square.x) > b.half[0] + square.r || Math.abs(b.at[1] - square.z) > b.half[1] + square.r, `${b.name}과 겹친다`);
   const doors = CARS.flatMap((c, i) => (c.part === 'tram_cab' ? [c.back + (i ? -0.75 : 0.75) * -1] : c.part === 'tram_mid' ? [c.back] : []));
   for (const d of doors) assert.ok(Math.abs(berth - d - stopAt) < 19, '문이 승강장 밖에 선다');
+});
+
+test('비상구가 흩어져 있고, 승강기가 입장하는 길을 막지 않는다', () => {
+  const outs = plan.doors.filter((d) => d.from === 'hall' || d.to === 'hall'), r = plan.rooms.find((q) => q.id === 'hall')!;
+  const corner = (d: (typeof outs)[number]) => { const [x, z] = d.axis === 'x' ? [d.at, d.c] : [d.c, d.at]; return `${x < 0 ? '왼' : '오른'}쪽 ${z < (r.z0 + r.z1) / 2 ? '앞' : '뒤'}`; };
+  assert.equal(new Set(outs.map(corner)).size, 4, '네 귀퉁이에 하나씩이어야 한다');
+  const S = hallOf('hall'), inner = plan.lift.x0 - 0.05, solid = buildColliders();
+  for (let z = -23; z < -1.5; z += 0.5) for (const x of [-18.4, inner - 0.4]) assert.ok(near(moveWithWalls({ x, z, y: 0 }, 0, 0.01, solid), { x, z: z + 0.01 }), `(${x}, ${z})에서 옆 통로가 좁다`);
+  assert.ok(S.narrow <= -plan.lift.x0);
+});
+
+test('밖으로 난 문마다 포치가 문을 덮는다', () => {
+  for (const d of plan.doors) if (d.to === 'outside' || d.from === 'outside') {
+    const o = d.at > 0 ? 1 : -1, [x, z] = d.axis === 'z' ? [d.c, d.at + o * 1.2] : [d.at + o * 1.2, d.c], w = d.w / 2;
+    assert.ok(plan.canopies.some((c) => (d.axis === 'z' ? c.x0 <= x - w && c.x1 >= x + w && c.z0 < z && z < c.z1 : c.z0 <= z - w && c.z1 >= z + w && c.x0 < x && x < c.x1) && c.y0 > d.h), `${d.name}에 포치가 없다`);
+  }
 });

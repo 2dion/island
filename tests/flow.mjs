@@ -35,9 +35,9 @@ async function visit(name, options, hash = '') {
     assert.ok(!a.equals(b), `${what}: 끌어도 시선이 움직이지 않는다`);
     if (seated) { await page.screenshot({ path: `shots/${name}-6-around.jpg`, type: 'jpeg', quality: 85 }); await press('글로 돌아가기'); await page.waitForSelector('#reader.on', { timeout: 30000 }); await page.waitForTimeout(1200); }
   };
-  // 휴대폰에서는 지도가 메뉴 안에, 셋째 단추부터는 '더 보기' 안에 있다.
+  // 휴대폰에서는 셋째 단추부터 '더 보기' 안에 있다.
   const press = async (label) => {
-    const button = page.getByRole('button', { name: label }).first(), fold = page.getByRole('button', { name: label === '섬 지도' ? '메뉴' : '더 보기' });
+    const button = page.getByRole('button', { name: label }).first(), fold = page.getByRole('button', { name: '더 보기' });
     if (!(await button.isVisible()) && await fold.isVisible()) await fold.click();
     await button.click({ timeout: 90000 });
   };
@@ -75,12 +75,12 @@ async function whole(name, options) {
   await page.waitForTimeout(2500);
   await looks('일어난 뒤');
   await shot('7-leave');
-  await press('밖까지 안내');
+  await press('로비까지 안내');
   await page.waitForFunction(() => document.querySelector('#where').textContent === '여운 길', null, { timeout: 90000 });
   await page.getByText(/이어 읽을 글이 걸려/).waitFor({ timeout: 90000 });
   await shot('8-after');
-  await press('밖까지 안내');
-  await page.getByText('다 읽고 나왔어요.').waitFor({ timeout: 90000 });
+  await press('로비까지 안내');
+  await page.getByText('다 읽고 로비로 돌아왔어요.').waitFor({ timeout: 90000 });
   await shot('9-out');
   assert.deepEqual(errors, []);
   console.log(`✔ ${name}: 처음부터 끝까지`, JSON.stringify(layout));
@@ -92,10 +92,10 @@ async function details() {
   await page.waitForSelector('#reader.on', { timeout: 30000 });
   assert.equal(await page.evaluate(() => document.activeElement.id), 'article');
   await page.keyboard.press('Escape');
-  await press('밖까지 안내');
+  await press('로비까지 안내');
   await page.getByText(/이어 읽을 글이 걸려/).waitFor({ timeout: 10000 });
-  await press('밖까지 안내');
-  await page.getByText('다 읽고 나왔어요.').waitFor({ timeout: 10000 });
+  await press('로비까지 안내');
+  await page.getByText('다 읽고 로비로 돌아왔어요.').waitFor({ timeout: 10000 });
   assert.deepEqual(errors, []);
   console.log('✔ 글 주소로 바로 열기, 동작 줄이기, Esc');
 
@@ -178,7 +178,7 @@ async function details() {
   console.log('✔ 키보드로 정문을 지나 로비까지');
 }
 
-/** 서가에서 책을 눌러 1분짜리 글을 고르고, 2관에서 읽고, 여운 길 의자에 앉아 이어 읽을 글의 표를 뽑는다. */
+/** 서가에서 포스터를 눌러 1분짜리 글을 고르고, 2관에서 읽고, 여운 길 의자에 앉아 이어 읽을 글의 표를 뽑는다. */
 async function shelf() {
   const { page, shot, press, errors } = await visit('shelf', { viewport: { width: 900, height: 560 } });
   await press('바로 내리기'); await page.waitForTimeout(1200);
@@ -190,18 +190,18 @@ async function shelf() {
   await shot('2-book');
   for (let i = 0; !/2관에서/.test(await page.textContent('#cardText')); i++) {
     assert.ok(i < 30, '2관의 글이 나오지 않는다');
-    await press('다시 꽂기'); await press('아무 책이나 꺼내기');
+    await press('다시 꽂기'); await press('아무 작품이나 꺼내기');
   }
   await press('다시 꽂기'); await press('감독별로 꽂기'); await page.waitForTimeout(500); await shot('3-director');
   await press('연도별로 꽂기');
-  for (let i = 0; i < 40; i++) { await press('아무 책이나 꺼내기'); if (/2관에서/.test(await page.textContent('#cardText'))) break; await press('다시 꽂기'); }
+  for (let i = 0; i < 40; i++) { await press('아무 작품이나 꺼내기'); if (/2관에서/.test(await page.textContent('#cardText'))) break; await press('다시 꽂기'); }
   await press('이 글로 표 뽑기'); await shot('4-ticket');
   await press('자리까지 안내');
   await page.getByText('표에 적힌 자리예요').waitFor({ timeout: 90000 });
   assert.equal(await page.textContent('#where'), '2관'); await shot('5-hall2');
   await press('자리에 앉기'); await page.waitForTimeout(700); await shot('6-title');
   await page.waitForSelector('#reader.on', { timeout: 30000 }); await page.waitForTimeout(1500); await shot('7-read');
-  await press('다 읽었어요, 여운 길로'); await press('밖까지 안내');
+  await press('다 읽었어요, 여운 길로'); await press('로비까지 안내');
   await page.getByText(/이어 읽을 글이 걸려/).waitFor({ timeout: 90000 });
   await press('의자에 앉기'); await page.getByText(/이어 읽을 글은/).waitFor({ timeout: 10000 }); await page.waitForTimeout(1200); await shot('8-bench');
   await press('이 글 표 뽑기');
@@ -228,7 +228,7 @@ async function lift() {
   await page.getByText(/올라가고 있어요/).waitFor({ timeout: 90000 }); await page.waitForTimeout(400); await shot('1-up');
   await page.getByText('표에 적힌 자리예요').waitFor({ timeout: 90000 }); await shot('2-seat');
   await press('자리에 앉기'); await page.waitForSelector('#reader.on', { timeout: 30000 });
-  await press('다 읽었어요, 여운 길로'); await press('밖까지 안내');
+  await press('다 읽었어요, 여운 길로'); await press('로비까지 안내');
   await page.getByText(/내려가고 있어요/).waitFor({ timeout: 90000 });
   await page.waitForFunction(() => document.querySelector('#where').textContent === '여운 길', null, { timeout: 90000 });
   assert.deepEqual(errors, []);

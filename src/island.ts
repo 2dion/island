@@ -174,7 +174,7 @@ export class Island {
   }
 
   private buildGround() {
-    const t = plan.wall / 2, foot: Line = [[-19 - t, 14 + t], [38.4 + t, 14 + t], [38.4 + t, -18 - t], [24 + t, -18 - t], [24 + t, -36 - t], [19 + t, -36 - t], [19 + t, -42 - t], [-19 - t, -42 - t]];
+    const t = plan.wall / 2, foot: Line = [[-19 - t, 14 + t], [24 + t, 14 + t], [24 + t, 4.6 + t], [38.4 + t, 4.6 + t], [38.4 + t, -18 - t], [24 + t, -18 - t], [24 + t, -36 - t], [19 + t, -36 - t], [19 + t, -42 - t], [-19 - t, -42 - t]];
     this.mask(GROUND, foot);
     const turf = grassMaterial() as Material;
     const grass = new Mesh(flat(outline, [foot]), grassMaterial(true));
@@ -377,7 +377,7 @@ export class Island {
   private pools!: Object3D;
 
   private buildSigns(sign: Part[]) {
-    const all = [...buildings.map((b) => ({ name: b.name, sub: b.topic, note: b.id === 'cinema' ? '들어와서 글을 읽을 수 있어요' : b.id === 'library' ? '문 앞에서 글을 읽을 수 있어요' : '지금은 바깥만 볼 수 있어요', m: this.signSpot(b) })),
+    const all = [...buildings.filter((b) => b.id !== 'cinema').map((b) => ({ name: b.name, sub: b.topic, note: b.id === 'library' ? '문 앞에서 글을 읽을 수 있어요' : '지금은 바깥만 볼 수 있어요', m: this.signSpot(b) })),
       { name: '2dion Island', sub: '중앙광장 정류장', note: '동쪽 느티나무까지가 중앙광장이에요', m: at(platform.x + 1.2, PLAT.top, platform.z - 9.6, 0.2) },
       { name: '중앙광장', sub: '북쪽 시네마테크, 도서관, 미술관, 전망대', note: '동쪽 컨벤션 센터, 여객 터미널. 남쪽 메가 아레나, 웰니스 센터', m: at(square.x - 9.5, 0, square.z - 11, -1.15) }];
     scatter(this.group, sign, all.map((a) => a.m), (m) => outside(m) as Material, true);
@@ -396,7 +396,7 @@ export class Island {
   }
   /** 안내판은 건물 앞에 선 사람의 오른쪽 앞에서 그 사람을 본다. */
   private signSpot(b: (typeof buildings)[number]) {
-    const y = (b.yaw * Math.PI) / 180, fx = -Math.sin(y), fz = -Math.cos(y), rx = -fz, rz = fx, [d, r] = b.id === 'cinema' ? [4.5, 8.6] : [5, 4.6];
+    const y = (b.yaw * Math.PI) / 180, fx = -Math.sin(y), fz = -Math.cos(y), rx = -fz, rz = fx, d = 5, r = 4.6;
     return at(b.front[0] + fx * d + rx * r, 0, b.front[1] + fz * d + rz * r, y - 0.35);
   }
 
@@ -406,6 +406,7 @@ export class Island {
   }
   /** 트램 안의 자리를 세계 좌표로 */
   seatInTram(out: Vector3, x: number, y: number, z: number) { const g = this.cars[0]; g.updateMatrixWorld(); return out.set(x, y, z).applyMatrix4(g.matrixWorld); }
+  get tramAt() { const p = this.cars[2].position; return [p.x, p.z]; }
   get tramYaw() { return this.cars[0].rotation.y; }
 
   private s = berth;

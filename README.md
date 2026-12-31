@@ -30,7 +30,7 @@ npm run deploy      # 검사하고 빌드해서 gh-pages 브랜치에 올린다
 | `src/quality.ts` | 화질 셋과 기기에 맞춘 처음 값 |
 | `src/green.ts` | 나무(가까우면 잎 판, 멀면 열여섯 방향 그림)와 잔디 |
 | `src/cinema.ts` | 문, 키오스크, 게시판, 스크린, 화살표, 막과 영사기의 빛, 비상구 표지, 여운 길의 벽 |
-| `src/shelf.ts`, `sound.ts` | 로비 서가(글 한 편이 책 한 권), 그 자리에서 만드는 소리(처음에는 꺼짐) |
+| `src/shelf.ts`, `sound.ts` | 로비 서가(글 한 편이 포스터나 DVD 하나), 그 자리에서 만드는 소리(처음에는 꺼짐) |
 | `src/island.ts`, `sky.ts` | 섬의 바깥, 트램의 움직임, 한국 시간으로 구한 해 |
 | `src/scene.ts`, `walker.ts` | 눈(카메라)과 빛, 걷기와 안내 |
 | `src/main.ts`, `posts.ts` | 읽는 흐름. 글은 2dion.com의 `index.island.json`에서 읽고, 다른 주소에서는 `src/feed.json` 사본을 쓴다 |

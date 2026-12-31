@@ -8,6 +8,7 @@ import { color, mix, texture, uniform } from 'three/tsl';
 import { arrowMaterial, baked, beamMaterial, clearGlass, curtainMaterial, outside, probe, ROOMS, U, type Room } from './look';
 import { put, scatter, type Part } from './models';
 import { buildSeating, buildTactile, buildWindows, floorAt, hallOf, HALLS, isHall, lift, LIFT, liftGates, onLift, plan, roomAt, type HallId, type Point, type RoomId } from './plan';
+import { poster } from './poster';
 import { firstLines, meta, type nextOf, type Post } from './posts';
 import { Shelf } from './shelf';
 
@@ -71,13 +72,14 @@ export class Cinema {
   private openTo = 0;
   private playing: HallId | null = null;
   private liftParts: Object3D | null = null;
-  private gates: { q: Object3D; y: number; open: number }[] = [];
+  private gates: { q: Object3D; y: number; open: number; x: number; z: number }[] = [];
   readonly shelf = new Shelf();
   /** 문이 움직이기 시작할 때 알린다. */
   onDoor: () => void = () => {};
   private kiosk = new Panel(512, 788, false);
   private schedule = new Panel(1280, 440);
   private posters = plan.boards.posters.x.map(() => new Panel(420, 600));
+  private wall = plan.boards.wall.x.map(() => new Panel(384, 550));
   private echo = plan.boards.echo.z.map(() => new Panel(1056, 528));
   /** 키오스크가 올라오는 높이. 앉은 눈높이에서는 낮은 자리에 그대로 둔다. */
   rise = 0.35;
@@ -109,6 +111,7 @@ export class Cinema {
     scatter(this.shell, parts.tact_dot, dots.filter((d) => !inside(d[1])).map(([x, z]) => at(x, z).setPosition(x, 0.03, z)), (m) => outside(m));
     scatter(this.shell, parts.tact_line, lines.filter((l) => !inside(l.z)).map((l) => at(l.x, l.z, l.turn).setPosition(l.x, 0.03, l.z)), (m) => outside(m));
     this.rooms.lobby.add(this.shelf.mesh);
+    for (const to of [this.rooms.lobby, this.rooms.lobby.userData.mirror as Group]) put(to, parts.filmprops, (m) => probe('lobby', m)); // 서가와 그 옆의 영화 소품
     this.buildBoards();
   }
 
@@ -134,9 +137,12 @@ export class Cinema {
     }
     const l = plan.lift, g = this.liftParts = new Group(); g.position.set((l.x0 + l.x1) / 2, 0, (l.z0 + l.z1) / 2);
     put(g, parts.lift, (m) => probe('hall', m)); this.rooms.hall.add(g);
-    for (const b of liftGates) { // 서쪽 벽에 달린 여닫이문. 바닥이 그 층에 와 있고 사람이 다가올 때만 열린다.
-      const q = new Group(); q.position.set(b.x0, b.y0, (b.z0 + b.z1) / 2); put(q, parts.gate, (m) => probe('hall', m)); this.rooms.hall.add(q); this.gates.push({ q, y: b.y0, open: 0 });
-    }
+    // 아래층 문은 통로를 막지 않게 벽을 따라 미닫이로, 위층 문은 여닫이로 열린다. 바닥이 그 층에 와 있고 사람이 다가올 때만 열린다.
+    liftGates.forEach((b, i) => {
+      const q = new Group(); put(q, parts.gate, (m) => probe('hall', m)); this.rooms.hall.add(q);
+      if (i) q.position.set(b.x0, b.y0, (b.z0 + b.z1) / 2); else { q.position.set(b.x0 - 0.04, b.y0, b.z0); q.rotation.y = -Math.PI / 2; q.scale.x = (l.z1 - l.z0) / (l.x1 - l.x0); }
+      this.gates.push({ q, y: b.y0, open: 0, x: i ? LIFT[0] : l.x0, z: i ? l.z1 : LIFT[1] });
+    });
   }
 
   /** 비상구 표지와 방 이름. 표지는 불이 꺼져도 켜져 있다. */
@@ -160,21 +166,22 @@ export class Cinema {
       const from = ([d.from, d.to].find(isHall) ?? [d.from, d.to].find((r) => r !== 'outside')) as Room, r = plan.rooms.find((q) => q.id === from)!;
       put(from, lit, 0.62, 0.27, d, d.at > (d.axis === 'z' ? r.z0 + r.z1 : r.x0 + r.x1) / 2 ? -1 : 1, d.h + 0.26, 0.06);
     }
-    const name = (text: string, w: number, h: number, d: { axis: string; at: number; c: number }, dir: number, y: number, off: number) => {
+    const name = (text: string, w: number, h: number, d: { axis: string; at: number; c: number }, dir: number, y: number, off: number, room: Room = 'lobby') => {
       const p = new Panel(512, Math.round((512 * h) / w)), m = new MeshBasicNodeMaterial({ fog: false });
       p.draw((c, a, b) => { c.fillStyle = '#26221d'; c.fillRect(0, 0, a, b); c.fillStyle = '#f6efe2'; c.textAlign = 'center'; const s = Math.min(b * 0.6, (a * 0.84) / text.length); write(c, text, a / 2, (b - s) / 2, a, s, 1); });
-      m.colorNode = texture(p.tex).rgb; put('lobby', m, w, h, d, dir, y, off);
+      m.colorNode = texture(p.tex).rgb; put(room, m, w, h, d, dir, y, off);
     };
     const [one, two] = HALLS.map((h) => plan.doors.find((d) => d.id === h)!);
     name('1관', 1.5, 0.6, one, 1, 3.05, 0.09); name('2관', 1.5, 0.6, two, -1, 3.2, 0.03);
-    for (const w of plan.wcDoors) name(w.name === '누구나' ? '누구나 화장실' : `${w.name} 화장실`, 1, 0.26, { axis: 'x', at: 24, c: w.z }, -1, 2.52, 0.03);
+    name('여운 길', 1.3, 0.42, plan.doors.find((d) => d.id === 'exit')!, 1, 2.92, 0.09);
+    name('휠체어석 승강기', 1.3, 0.24, { axis: 'x', at: plan.lift.x0, c: LIFT[1] }, -1, 2.42, -0.17, 'hall');
   }
 
   private windowsInMirror(mirror: Object3D, r: Room) {
     const m = new MeshBasicNodeMaterial({ fog: false, side: 2 });
     m.colorNode = U.sky.mul(0.9);
     for (const w of buildWindows()) {
-      if ((w.x0 === 24) !== (r === 'after')) continue;
+      if ((w.x0 === 24 && w.z1 < 0) !== (r === 'after')) continue;
       const wide = Math.max(w.x1 - w.x0, w.z1 - w.z0), q = new Mesh(new PlaneGeometry(wide, w.y1 - w.y0), m);
       q.position.set((w.x0 + w.x1) / 2, (w.y0 + w.y1) / 2, (w.z0 + w.z1) / 2);
       if (w.x0 === w.x1) q.rotation.y = Math.PI / 2;
@@ -187,7 +194,7 @@ export class Cinema {
     for (const d of plan.doors) for (const r of [d.from, d.to]) {
       const mirror = (this.rooms[r as Room]?.userData.mirror) as Group | undefined;
       if (!mirror) continue;
-      const glass = d.id === 'main' || d.id === 'exit', m = new MeshBasicNodeMaterial({ fog: false, side: 2 });
+      const glass = d.id === 'main', m = new MeshBasicNodeMaterial({ fog: false, side: 2 });
       m.colorNode = glass ? U.sky.mul(0.8) : color('#7d5a38');
       const q = new Mesh(new PlaneGeometry(d.w + 0.2, d.h), m);
       if (d.axis === 'z') q.position.set(d.c, d.h / 2, d.at); else { q.position.set(d.at, d.h / 2, d.c); q.rotation.y = Math.PI / 2; }
@@ -195,7 +202,7 @@ export class Cinema {
     }
     const glass = clearGlass();
     for (const d of plan.doors) {
-      const solid = d.id !== 'main' && d.id !== 'exit', way = d.emergency, skin = (d.to === 'after' ? 'after' : 'lobby') as Room, leaves: Mesh[] = [];
+      const solid = d.id !== 'main', way = d.emergency, skin = (d.to === 'after' ? 'after' : 'lobby') as Room, leaves: Mesh[] = [];
       const lw = d.w / 2, h = d.h + 0.03; // 위는 벽 속으로 조금 들어가 틈이 보이지 않는다
       for (const s of [-1, 1]) {
         const box = (x0: number, x1: number, y0: number, y1: number, t = 0.05) => new BoxGeometry(x1 - x0, y1 - y0, t).translate((x0 + x1) / 2, (y0 + y1) / 2, 0);
@@ -259,11 +266,12 @@ export class Cinema {
     name.draw((c, w, h) => { c.clearRect(0, 0, w, h); c.fillStyle = '#fff'; c.textAlign = 'center'; write(c, '시네마테크', w / 2, 14, w, 124, 1); c.textAlign = 'left'; });
     const nm = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false }), letters = texture(name.tex);
     nm.opacityNode = letters.a;
-    for (const [x, y] of [[-12, 5.3], [31.2, 3.4]]) { const sign = new Mesh(new PlaneGeometry(9, 9 * 160 / 1024), nm); sign.position.set(x, y, 14.22); sign.renderOrder = 3; this.group.add(sign); }
+    const sign = new Mesh(new PlaneGeometry(9, 9 * 160 / 1024), nm); sign.position.set(-12, 5.3, 14.22); sign.renderOrder = 3; this.group.add(sign); // 바깥의 이름은 이것 하나만 둔다
     nm.colorNode = mix(color('#3a332c'), color('#ffe4bd').mul(1.7), U.night);
     const { schedule: s, posters: p, echo: e } = plan.boards, t = plan.wall / 2;
     this.board('lobby', this.schedule, s.x1 - s.x0, s.y1 - s.y0, (s.x0 + s.x1) / 2, (s.y0 + s.y1) / 2, t + 0.085, 0, 0.95);
     p.x.forEach((x, i) => this.board('lobby', this.posters[i], p.w, p.y1 - p.y0, x, (p.y0 + p.y1) / 2, t + 0.095, 0, 0.8));
+    this.wall.forEach((panel, i) => { const W = plan.boards.wall; this.board('lobby', panel, W.w, W.y1 - W.y0, W.x[i], (W.y0 + W.y1) / 2, t + 0.115, 0, 0.85); });
     e.z.forEach((z, i) => this.board('after', this.echo[i], e.w, e.y1 - e.y0, 19 + t + 0.065, (e.y0 + e.y1) / 2, z, Math.PI / 2, 0.85));
     // 스크린: 쉴 때는 흰 천, 글이 걸리면 제목이 비치고, 앉아 읽을 때는 어두운 바탕이 된다.
     for (const h of HALLS) {
@@ -302,15 +310,11 @@ export class Cinema {
       }
       if (!posts.length) { c.fillStyle = '#b9b0a0'; write(c, '아직 걸린 글이 없어요', 44, y, w, 34, 1, 400); }
     });
-    const inks = ['#b8482a', '#1f5b57', '#2f3a57'];
-    this.posters.forEach((panel, i) => panel.draw((c, w, h) => {
+    // 포스터는 글 제목으로 새로 그린 것이다. 실제 영화의 포스터를 쓰지 않는다.
+    [...this.posters, ...this.wall].forEach((panel, i) => panel.draw((c, w, h) => {
       const p = posts[i];
-      c.fillStyle = p ? inks[i] : '#26231f'; c.fillRect(0, 0, w, h);
-      if (!p) { c.fillStyle = '#8f8676'; write(c, '다음 글을 기다리는 자리', 32, h - 118, w - 64, 27, 2, 400); return; }
-      c.fillStyle = 'rgb(255 255 255 / .13)';
-      for (let k = 0; k < 7; k++) { c.beginPath(); c.arc(w * 0.72, h * 0.3, 40 + k * 34, 0, 7); c.lineWidth = 10; c.strokeStyle = 'rgb(255 255 255 / .14)'; c.stroke(); }
-      c.fillStyle = '#fff'; write(c, p.title, 32, h * 0.52, w - 64, 46, 3);
-      c.fillStyle = 'rgb(255 255 255 / .8)'; write(c, meta(p), 32, h - 64, w - 64, 23, 1, 400);
+      if (p) return poster(c, p, 0, 0, w, h);
+      c.fillStyle = '#26231f'; c.fillRect(0, 0, w, h); c.fillStyle = '#8f8676'; write(c, '다음 글을 기다리는 자리', 32, h - 118, w - 64, 27, 2, 400);
     }));
     this.setEcho(null);
   }
@@ -348,9 +352,12 @@ export class Cinema {
   /** 막을 걷거나 친다. 걷히면 영사기가 켜진다. */
   curtain(open: boolean, now = false) { this.openTo = open ? 1 : 0; if (now) this.open = this.openTo; }
 
+  /** 지금 바닥에 그려진 길. 작은 지도에도 그린다. */
+  route: number[][] | null = null;
   private arrowFrom = 0;
   /** from은 길이 시작하는 바닥의 높이 */
   showArrows(route: number[][] | null, from = 0) {
+    this.route = route;
     this.arrowFrom = from;
     if (this.arrows) { this.arrows.geometry.dispose(); this.arrows.removeFromParent(); this.arrows = null; }
     if (!route) return;
@@ -402,8 +409,8 @@ export class Cinema {
     if (this.shelf.update(dt, calm)) moved = true;
     if (this.liftParts && this.liftParts.position.y !== lift.y) { this.liftParts.position.y = lift.y; moved = true; }
     for (const g of this.gates) {
-      const near = Math.abs(lift.y - g.y) < 0.02 && Math.abs((p.y ?? 0) - g.y) < 0.4 && Math.hypot(p.x - LIFT[0], p.z - plan.lift.z1) < 1.9, next = step(g.open, near ? 1 : 0, 1.6);
-      if (next !== g.open) { g.open = next; g.q.rotation.y = (-Math.PI / 2) * ease(next); moved = true; }
+      const near = Math.abs(lift.y - g.y) < 0.02 && Math.abs((p.y ?? 0) - g.y) < 0.4 && Math.hypot(p.x - g.x, p.z - g.z) < 1.9, next = step(g.open, near ? 1 : 0, 1.6);
+      if (next !== g.open) { g.open = next; if (g.y) g.q.rotation.y = (-Math.PI / 2) * ease(next); else g.q.position.z = plan.lift.z0 - 1.55 * ease(next); moved = true; }
     }
     // 막: 양쪽으로 접히며 걷힌다. 다 걷힐 즈음 스크린의 빛이 객석에 닿는다.
     this.open = step(this.open, this.openTo, 0.36);
