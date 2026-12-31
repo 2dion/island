@@ -44,11 +44,11 @@ export class Stage {
     this.pmrem = new PMREMGenerator(this.renderer);
     const dome = new Mesh(new SphereGeometry(50, 32, 24), surroundMaterial()); dome.frustumCulled = false; this.env.add(dome);
     await phase('models');
-    const files = await download(['cinema', 'town', 'props', 'tram'].map((n) => `./model/${n}.glb`));
+    const files = await download(['cinema', 'town', 'props', 'tram', 'bridge'].map((n) => `./model/${n}.glb`));
     await phase('build');
-    const [cinema, town, props, tram] = await Promise.all(files.map(readParts));
+    const [cinema, town, props, tram, bridge] = await Promise.all(files.map(readParts));
     this.cinema.build(cinema);
-    this.island.build(town, props, tram);
+    this.island.build(town, props, tram, bridge);
     this.scene.add(this.cinema.group, this.island.group, this.sun, this.sun.target);
     const d = positionView.length();
     (this.scene as any).fogNode = fog(haze() as any, float(1).sub(exp(d.div(4300).pow(1.25).negate())).mul(0.92));
@@ -77,7 +77,6 @@ export class Stage {
     U.sun.value.copy(l.dir); U.sunColor.value.copy(l.sun); U.sky.value.copy(l.amb);
     U.az.value = l.az; U.lift.value.set(...l.lift); U.gain.value = l.gain;
     U.night.value = l.night; this.expose = l.expose;
-    this.island.atNight(l.night > 0.5);
     this.envMap = this.pmrem.fromScene(this.env, 0, 0.1, 100, { size: 256, renderTarget: this.envMap } as any) as CubeRenderTarget;
     this.scene.environment = this.envMap.texture;
     this.captureRooms();

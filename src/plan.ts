@@ -133,7 +133,7 @@ const hallAt = (x: number, z: number): HallId | null => HALLS.find((h) => { cons
 /** 발밑 바닥의 높이. 통로와 그 위의 객석이 겹치는 곳에서는 지금 높이에 가까운 쪽이다. */
 export function floorAt(x: number, z: number, y = 0): number {
   const h = hallAt(x, z);
-  if (!h) return z > 14 || x < -20 ? groundAt(x, z) : 0;
+  if (!h) return z > 14 || x < -20 ? groundAt(x, z, y) : 0;
   const S = hallOf(h), u = Math.abs(x - S.cx);
   if (h === 'hall' && onLift({ x, z })) return lift.y;
   if (z < S.z0 || z >= S.rear || u >= S.wide) return 0;
@@ -308,7 +308,7 @@ export function moveWithWalls(p: Point, dx: number, dz: number, colliders: Box[]
       const best = outs.reduce((m, o) => (Math.abs(o[0] + o[1]) < Math.abs(m[0] + m[1]) ? o : m));
       x += best[0]; z += best[1];
     }
-    if (inside) ({ x, z } = inside({ x, z }));
+    if (inside) ({ x, z } = inside({ x, z, y }));
     if (Math.abs(floorAt(x, z, y) - y) > 0.3) { x = ox0; z = oz0; }
     y = floorAt(x, z, y);
   }

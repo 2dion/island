@@ -23,7 +23,8 @@ npm run deploy      # 검사하고 빌드해서 gh-pages 브랜치에 올린다
 | 파일 | 내용 |
 | --- | --- |
 | `src/plan.json`, `plan.ts` | 시네마테크 도면. 벽, 문, 창, 좌석, 처마, 안내 길의 치수가 여기에만 있고 보이는 벽과 막히는 벽이 같은 상자다 |
-| `src/places.json`, `ground.ts` | 여덟 건물의 자리, 섬의 길과 광장, 도로의 단면과 교차로와 건널목, 땅의 높이, 트램 선로 |
+| `src/places.json`, `ground.ts` | 여덟 건물의 자리, 섬의 길과 광장, 도로의 단면과 교차로와 건널목, 땅의 높이, 복선 트램 선로와 마주 보는 승강장 |
+| `src/bridge.ts` | 보도교. 상판의 선과 높이, 난간, 다리 위에서 걷는 자리. 모형(`models/bridge.py`)도 이 자료를 읽는다 |
 | `src/progress.ts` | 처음 불러올 때의 진행 막대 |
 | `src/site.json` | 실제 섬 윤곽, 도로, 해안선, 육지 건물, 산 (`tools/site/`가 만든다) |
 | `src/materials.json`, `look.ts` | 재질과 하늘, 바다, 유리, 구운 방에 비치는 빛 |
@@ -45,7 +46,7 @@ Python 3.11에 `bpy`가 필요하다.
 node tools/plan-out.ts                 # 도면을 Blender가 읽을 모양으로
 python3.11 models/cinema.py --draft    # 30초. 모양과 밝기를 볼 때
 python3.11 models/cinema.py            # 약 20분. 올릴 품질. --rooms hall2 --layer lamp 처럼 하나만 구울 수도 있다. 메모리가 모자라면 끊기니 다른 무거운 일과 함께 돌리지 않는다
-python3.11 models/town.py && python3.11 models/props.py && python3.11 models/tram.py
+python3.11 models/town.py && python3.11 models/props.py && python3.11 models/tram.py && python3.11 models/bridge.py
 node tools/pack.mjs                    # build/*.glb를 줄여 public/model/로
 NODE_PATH=$(npm root -g) node tools/look.mjs plaza:day:-20,44,-15,0.06,1.6   # 정한 자리에서 사진 찍기
 ```

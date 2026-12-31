@@ -68,6 +68,10 @@
   "leaf": {"color": "#66794a"},
   "pine": {"color": "#4a6148"},
   "darkstone": {"color": "#77736b", "tex": "terrazzo", "size": 0.8, "rough": 0.8},
+  "bridgedeck": {"color": "#a8a196", "tex": "paving", "size": 2.4},
+  "bridgeblue": {"color": "#5b88ad", "rough": 0.42, "metal": 0.2},
+  "bridgewhite": {"color": "#e4e6e6", "rough": 0.36},
+  "bridgelamp": {"color": "#ffe3bd", "emit": true},
   "granite": {"color": "#b5b1a8", "tex": "terrazzo", "size": 0.8, "rough": 0.75},
   "pole": {"color": "#6b6f70", "rough": 0.45, "metal": 0.5},
   "asphalt": {"color": "#5b5b59", "tex": "asphalt", "size": 2.2}

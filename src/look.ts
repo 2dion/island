@@ -174,13 +174,11 @@ export function seaMaterial() {
 }
 
 // ---- 땅의 지도 ----
-/** R 풀이 돋는 자리, G 풀밭이 있는 자리, B 가로등 빛. island.ts가 그린다. */
+/** R 풀이 돋는 자리, G 풀밭이 있는 자리. island.ts가 그린다. */
 export const groundMap = new Texture(blank as unknown as HTMLImageElement);
 groundMap.generateMipmaps = false; groundMap.minFilter = LinearFilter; groundMap.flipY = false; groundMap.needsUpdate = true;
 export const GROUND = [-335, -565, 790, 1330];
 const ground = () => texture(groundMap, positionWorld.xz.sub(vec2(GROUND[0], GROUND[1])).div(vec2(GROUND[2], GROUND[3])));
-/** 가로등이 비춘 바닥. 바닥 색에 곱해 무늬와 차선이 그대로 보인다. */
-const streetLight = (a: any) => a.mul(color('#ffe2b8')).mul((ground() as any).b).mul(U.night).mul(0.95);
 
 // ---- 재질의 바탕 ----
 /** 사진의 결은 평균이 1이 되게 만들어 두었다(tools/textures.py). */
@@ -286,7 +284,7 @@ export function roadMaterial(o: Street | null) {
     col = mix(mix(col, color('#827e77'), rim.mul(0.8)), mix(color('#45413d'), color('#6b655e'), bump).mul(smoothstep(0.29, 0.31, mr).mul(0.5).add(0.8)), lid);
     paint = max(white, yellow); iron = max(lid, inlet);
   }
-  m.colorNode = col; m.emissiveNode = streetLight(col);
+  m.colorNode = col;
   m.metalnessNode = iron.mul(0.6);
   const n = fine ? relief('asphalt', at) : null, rough = float(0.9).sub(wheel.mul(0.12)).sub(paint.mul(0.25)).sub(iron.mul(0.4));
   if (n) {
@@ -308,7 +306,6 @@ export function railMaterial() {
   const shine = smoothstep(0.034, 0.02, abs(x));   // 바퀴가 닿는 윗면만 반들거린다
   const steel = mix(color('#5c4a3e'), color('#c9c7c2'), shine);
   m.colorNode = mix(mix(mix(bed, color('#1c1b1a'), rubber), steel, max(head, lip.mul(0.8))), color('#060606'), groove);
-  m.emissiveNode = streetLight(m.colorNode);
   m.metalnessNode = head.mul(shine).mul(0.95); m.roughnessNode = mix(0.88, 0.24, head.mul(shine));
   return m;
 }
@@ -357,6 +354,8 @@ export function shadeMaterial() {
   return m;
 }
 
+/** 등이 비추지 않는 것: 연석과 분리대, 다리와 물가의 구조물, 기둥과 난간. 건물의 벽만 아래에서 비춘다. */
+const UNLIT = new Set(['granite', 'concrete', 'paving', 'tactile', 'white', 'darkstone', 'pole', 'steel', 'timber', 'black', 'lampost', 'bridgedeck', 'bridgeblue', 'bridgewhite', 'machang']);
 const outdoor = new Map<string, NodeMaterial>();
 /** 바깥에 쓰는 재질. 햇빛과 하늘빛은 실시간이고, 밤에는 벽 아래쪽을 비추는 등을 흉내 낸다. */
 export function outside(name: string, layer = 0) {
@@ -382,8 +381,7 @@ export function outside(name: string, layer = 0) {
     if (name === 'zinc' && fine) { const seam = floor(along.div(0.93)); s.roughnessNode = float(0.42).add(hash(seam.add(3000)).mul(0.14)).add(blot.mul(0.2)); s.colorNode = a.mul(hash(seam.add(1000)).mul(0.14).add(0.93)); }
     // 벽 아래에 3.3 m마다 놓인 등이 위로 퍼지며 비춘다.
     const y = max(q.y, 0), off = abs(fract(along.div(3.3)).sub(0.5)).mul(3.3), cone = smoothstep(y.mul(0.42).add(0.5), 0, off).mul(exp(y.mul(-0.27))).mul(1.5).add(exp(y.mul(-0.2)).mul(0.16));
-    s.emissiveNode = a.mul(color('#ffc890')).mul(U.night).mul(wall).mul(name === 'concrete' ? 0.12 : 1).mul(cone).mul(0.62);
-    if (['paving', 'granite', 'tactile', 'white'].includes(name)) s.emissiveNode = (s.emissiveNode as any).add(streetLight(a).mul(flat.mul(0.7).add(0.3)));
+    if (!UNLIT.has(name)) s.emissiveNode = a.mul(color('#ffc890')).mul(U.night).mul(wall).mul(cone).mul(0.62);
     if (name === 'tactile') { const d = tactile(); s.colorNode = a.mul(d.shade); if (fine) s.normalNode = d.normal; }
     if (layer) { m.polygonOffset = true; m.polygonOffsetFactor = -layer; m.polygonOffsetUnits = -layer * 4; }
   }
@@ -405,7 +403,6 @@ export function grassMaterial(hole = false) {
   // 같은 무늬가 되풀이되어 보이지 않게 크기와 방향이 다른 두 겹을 얼룩으로 섞는다.
   const pick = smoothstep(0.4, 0.6, texture(noise, p.mul(0.05)).a);
   m.colorNode = mix(grain('grass', p.mul(0.5)), grain('grass', turn.mul(0.21)), pick).mul(lawnTint(p));
-  m.emissiveNode = streetLight(m.colorNode);
   if (fine) m.normalNode = transformNormalToView(normalize(vec3(relief('grass', p.mul(0.5)).x.sub(0.5).mul(1.1), 1, relief('grass', p.mul(0.5)).y.sub(0.5).mul(1.1))));
   return m;
 }
@@ -554,15 +551,6 @@ export function arrowMaterial() {
   const wave = pow(fract(along.div(9).sub(time.mul(0.45)).negate()), 3);
   m.colorNode = color('#ff5a10').mul(mix(wave.mul(1.4).add(0.9), 1.4, U.calm));
   m.opacityNode = float(0.95);
-  return m;
-}
-
-/** 가로등 아래 바닥에 번지는 빛 */
-export function poolMaterial() {
-  const m = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: 2, fog: false });
-  const d = uv().sub(0.5).length().mul(2);
-  m.polygonOffset = true; m.polygonOffsetFactor = -5; m.polygonOffsetUnits = -20;
-  m.colorNode = color('#ffb871').mul(pow(clamp(float(1).sub(d), 0, 1), 2)).mul(U.night).mul(0.3).mul(texture(noise, positionWorld.xz.mul(0.4)).a.mul(0.5).add(0.7));
   return m;
 }
 export type { MatName };

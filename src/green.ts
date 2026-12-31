@@ -2,6 +2,7 @@
 import { BufferAttribute, CircleGeometry, Group, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, MeshBasicNodeMaterial, MeshStandardNodeMaterial, MeshPhysicalNodeMaterial, PlaneGeometry, RepeatWrapping, Texture, Vector3, type BufferGeometry } from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { image, lawnTint, noise, U } from './look';
+import { SHORE } from './bridge';
 import { readParts } from './models';
 import { level } from './quality';
 import sizes from './trees.json';
@@ -17,6 +18,8 @@ const root = attribute('root', 'vec4') as any, tint = attribute('tint', 'float')
 const spin = (p: any, a: any) => vec3(p.x.mul(cos(a)).add(p.z.mul(sin(a))), p.y, p.z.mul(cos(a)).sub(p.x.mul(sin(a))));
 /** 접어 담은 방향을 편다. */
 const unfold = (e: any) => { const o = e.xy.mul(2).sub(1), y = float(1).sub(abs(o.x)).sub(abs(o.y)), t = clamp(y.negate(), 0, 1); return normalize(vec3(o.x.add(select(o.x.greaterThanEqual(0), t.negate(), t)), y, o.y.add(select(o.y.greaterThanEqual(0), t.negate(), t)))); };
+/** 뿌리의 높이. 보도교 건너 육지는 섬보다 낮다. */
+const soil = select(root.x.lessThan(-330), SHORE, 0) as any;
 const sway = (h: any) => sin(time.mul(1.1).add(root.x.mul(0.13)).add(root.y.mul(0.09))).mul(h).mul(h).mul(0.0011).mul(float(1).sub(U.calm));
 
 function leafMaterial(map: string, at: any, position: any) {
@@ -62,7 +65,7 @@ export class Green {
       if (!all.length) continue;
       const { r, h } = sizes[kind], far = instanced(new PlaneGeometry(2, 1).translate(0, 0.5, 0), all.length);
       const to = cameraPosition.xz.sub(root.xy), face = atan(to.x, to.y), size = root.w;
-      const px = positionLocal.x.mul(r).mul(size), place = vec3(root.x.add(cos(face).mul(px)), positionLocal.y.mul(h).mul(size), root.y.sub(sin(face).mul(px)));
+      const px = positionLocal.x.mul(r).mul(size), place = vec3(root.x.add(cos(face).mul(px)), positionLocal.y.mul(h).mul(size).add(soil), root.y.sub(sin(face).mul(px)));
       const shot = vertexStage(floor(fract(face.sub(root.z).div(Math.PI * 2).add(2)).mul(16).add(0.5)).mod(16) as any) as any, row = floor(shot.add(0.5).div(8));
       const at = vec2(floor(shot.add(0.5)).sub(row.mul(8)).add(clamp(uv().x, 0.01, 0.99)).div(8), row.add(clamp(float(1).sub(uv().y), 0.01, 0.99)).div(2));
       const mesh = new Mesh(far.g, leafMaterial(`${kind}-far`, at, place)); mesh.frustumCulled = false; mesh.receiveShadow = false;
@@ -76,7 +79,7 @@ export class Green {
   private shade(b: Batch, r: number, h: number) {
     const m = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -7, polygonOffsetUnits: -30 });
     const long = U.sun.xz.div(max(U.sun.y, 0.25)).negate(), l = long.length(), dir = long.div(max(l, 0.01)), p = positionLocal.xz.mul(r).mul(root.w).mul(0.85), along = p.x.mul(l.mul(h * 0.3 / r).add(1)), mid = long.mul(h * 0.55).mul(root.w);
-    m.positionNode = vec3(root.x.add(mid.x).add(dir.x.mul(along)).sub(dir.y.mul(p.y)), 0.03, root.y.add(mid.y).add(dir.y.mul(along)).add(dir.x.mul(p.y)));
+    m.positionNode = vec3(root.x.add(mid.x).add(dir.x.mul(along)).sub(dir.y.mul(p.y)), soil.add(0.03), root.y.add(mid.y).add(dir.y.mul(along)).add(dir.x.mul(p.y)));
     const d = uv().sub(0.5).length().mul(2), away = positionWorld.sub(cameraPosition).length();
     m.colorNode = color('#0c1009');
     m.opacityNode = smoothstep(1, 0.35, d.add(texture(noise, positionWorld.xz.mul(0.16)).a.sub(0.5).mul(0.7))).mul(0.6).mul(float(1).sub(U.night.mul(0.8))).mul(NEAR ? smoothstep(NEAR - 4, NEAR + 14, away) : 1);
@@ -96,7 +99,7 @@ export class Green {
       p.geo.setAttribute('position', new BufferAttribute(flat, 3));
       const seen = p.geo.attributes._seen as BufferAttribute | undefined;   // WebGPU는 16비트 하나짜리 값을 받지 않는다
       if (seen) p.geo.setAttribute('_seen', new BufferAttribute(Float32Array.from({ length: seen.count }, (_, i) => seen.getX(i)), 1));
-      const b = instanced(p.geo, Math.min(s.all.length, 160)), q = positionLocal.mul(root.w), place = spin(q, root.z).add(vec3(root.x.add(sway(q.y)), 0, root.y));
+      const b = instanced(p.geo, Math.min(s.all.length, 160)), q = positionLocal.mul(root.w), place = spin(q, root.z).add(vec3(root.x.add(sway(q.y)), soil, root.y));
       let m;
       if (p.mat === 'leaf') m = leafMaterial(s.kind === 'zelkova' ? 'ash' : s.kind, uv(), place);
       else {

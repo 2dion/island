@@ -1,10 +1,11 @@
 // 늘 떠 있는 작은 지도. 북쪽이 위이고 걷는 사람이 가운데다. 시네마테크에 들어가면 평면도로 바뀐다. 누르면 섬 지도가 열린다.
-import { buildings, loop, outline, paths, plaza, road, square, track } from './ground';
+import { quay, strips } from './bridge';
+import { buildings, loop, outline, paths, plaza, road, square, tracks } from './ground';
 import { plan } from './plan';
 
 const RANGE = { out: 150, in: 25 }; // 가운데에서 가장자리까지의 거리(m)
 const INK = '#1b1b1a', MARK = '#d9480f', FONT = '-apple-system, "Apple SD Gothic Neo", Pretendard, "Noto Sans KR", sans-serif';
-export interface Seen { x: number; z: number; yaw: number; inside: boolean; route: number[][] | null; tram: number[] | null }
+export interface Seen { x: number; z: number; yaw: number; inside: boolean; route: number[][] | null; trams: number[][] }
 
 export class Minimap {
   private c: CanvasRenderingContext2D;
@@ -16,7 +17,7 @@ export class Minimap {
   /** 지난번과 같은 모습이면 그리지 않는다. */
   draw(s: Seen) {
     const css = this.el.clientWidth, size = Math.round(css * Math.min(2, devicePixelRatio));
-    const key = [size, s.inside, s.x.toFixed(1), s.z.toFixed(1), s.yaw.toFixed(2), s.route?.length ?? 0, s.route?.at(-1)?.join(), s.inside ? '' : s.tram?.map((v) => v.toFixed(0)).join()].join();
+    const key = [size, s.inside, s.x.toFixed(1), s.z.toFixed(1), s.yaw.toFixed(2), s.route?.length ?? 0, s.route?.at(-1)?.join(), s.inside ? '' : s.trams.flat().map((v) => v.toFixed(0)).join()].join();
     if (!css || key === this.was) return;
     this.was = key; this.range = s.inside ? RANGE.in : RANGE.out;
     if (this.el.width !== size) this.el.width = this.el.height = size;
@@ -29,7 +30,8 @@ export class Minimap {
     for (const p of [plaza]) { line(p, true); c.fillStyle = '#e6dfce'; c.fill(); }
     if (!s.inside) {
       for (const [p, w] of paths) stroke(p, '#e6dfce', w);
-      stroke(loop, '#a3a19c', 9); stroke(road, '#8b8a86', 17); stroke(track, '#5b7f86', 2.4);
+      stroke(loop, '#a3a19c', 9); stroke(road, '#8b8a86', 17); for (const t of tracks) stroke(t.line, '#5b7f86', 1.6);
+      line(quay, true); c.fillStyle = '#e6dfce'; c.fill(); for (const b of strips) stroke(b.pts.map((p) => [p[0], p[2]]), '#f4f3ef', 5);
       c.fillStyle = '#e6dfce'; c.beginPath(); c.arc(square.x, square.z, square.r, 0, 7); c.fill();
       for (const b of buildings) if (b.id !== 'cinema') { c.fillStyle = '#5e5d59'; c.fillRect(b.at[0] - b.half[0], b.at[1] - b.half[1], b.half[0] * 2, b.half[1] * 2); }
     }
@@ -42,7 +44,7 @@ export class Minimap {
       stroke(d.axis === 'z' ? [[d.c - d.w / 2, d.at], [d.c + d.w / 2, d.at]] : [[d.at, d.c - d.w / 2], [d.at, d.c + d.w / 2]], d.emergency ? '#0a7a45' : '#f4f3ef', 0.9); c.lineCap = 'round';
     }
     if (s.route) { c.setLineDash([5 * dot / k, 5 * dot / k]); stroke(s.route, MARK, 2.2 * dot / k); c.setLineDash([]); }
-    if (s.tram && !s.inside) { c.fillStyle = '#2a86e8'; c.beginPath(); c.arc(s.tram[0], s.tram[1], 4 * dot / k, 0, 7); c.fill(); }
+    if (!s.inside) for (const [x, z] of s.trams) { c.fillStyle = '#2a86e8'; c.beginPath(); c.arc(x, z, 4 * dot / k, 0, 7); c.fill(); }
 
     c.setTransform(dot, 0, 0, dot, 0, 0);
     const at = (x: number, z: number) => [css / 2 + ((x - s.x) * k) / dot, css / 2 + ((z - s.z) * k) / dot];
