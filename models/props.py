@@ -67,6 +67,17 @@ for z in (-.9, .9): m.box(-1.6, -1.58, 3.06, 3.24, z - .02, z + .02, 'bronze', '
 m.rbox(.75, 1.1, T, T + .85, 7.0, 7.4, 'steel', .04, 2); m.box(.735, .752, T + .58, T + .7, 7.08, 7.32, 'black')          # 휴지통
 out.append(m)
 
+m = Mesh('ring')     # 중앙광장의 느티나무를 두르는 둥근 의자. 돌 화분 턱에 나무 살을 얹었다.
+def hoop(r0, r1, y0, y1, mat, n=48, gap=0.):
+    p = lambda r, i, y: (r * math.cos(i * math.tau / n), y, r * math.sin(i * math.tau / n))
+    for i in range(n):
+        a, b = i + gap, i + 1 - gap
+        m.quad([p(r0, a, y1), p(r0, b, y1), p(r1, b, y1), p(r1, a, y1)], mat); m.quad([p(r1, a, y0), p(r1, a, y1), p(r1, b, y1), p(r1, b, y0)], mat); m.quad([p(r0, b, y0), p(r0, b, y1), p(r0, a, y1), p(r0, a, y0)], mat)
+        if gap: m.quad([p(r0, a, y0), p(r0, a, y1), p(r1, a, y1), p(r1, a, y0)], mat); m.quad([p(r1, b, y0), p(r1, b, y1), p(r0, b, y1), p(r0, b, y0)], mat)
+hoop(1.62, 2.3, 0, .38, 'granite'); hoop(1.9, 2.5, .38, .44, 'timber', 144, .07)
+m.quad([(1.63 * math.cos(-i * math.tau / 24), .3, 1.63 * math.sin(-i * math.tau / 24)) for i in range(24)], 'bark')
+out.append(m)
+
 m = Mesh('street')   # 가로등 8 m. 팔은 -x(차도) 쪽으로 뻗는다.
 m.rbox(-.22, .22, 0, .1, -.22, .22, 'concrete', .02); m.tube(0, 0, .1, .75, .115, .105, 'pole', 14, False); m.tube(0, 0, .75, .8, .105, .075, 'pole', 14, False); m.tube(0, 0, .8, 7.7, .075, .05, 'pole', 12, False)
 P = [(0, 7.7), (-.06, 7.95), (-.25, 8.12), (-.6, 8.2), (-1.5, 8.26)]

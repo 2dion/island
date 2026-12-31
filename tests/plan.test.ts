@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildColliders, buildHallWalls, buildTactile, buildWalls, buildWindows, drawSeat, floorAt, hallOf, HALLS, isHall, lift, liftTop, moveWithWalls, onLift, plan, restBenches, roomAt, routeOut, routeToSeat, rowZ, seatName, seats, seatsOf, seatStand, shelfSlots, shutGates, type Point } from '../src/plan.ts';
 
-import { berth, buildings, crossing, crossings, groundAt, inPolygon, junctions, keepOnIsland, loop, medianAt, nearest, onTrack, outdoorWalls, outline, paths, platform, ROAD, road, roadY, spot, stopAt, track } from '../src/ground.ts';
+import { berth, buildings, CARS, crossing, crossings, groundAt, inPolygon, junctions, keepOnIsland, loop, medianAt, nearest, onTrack, outdoorWalls, outline, paths, platform, ROAD, road, roadY, spot, square, stopAt, track } from '../src/ground.ts';
 import { sunAt } from '../src/sky.ts';
 
 const solids = [...buildColliders(), ...outdoorWalls];
@@ -235,5 +235,13 @@ test('정류장에서 건널목을 지나 서쪽 보도까지 걸어간다', () 
   let p: Point = { x: platform.x + 2.3, z: platform.z + 0.4 };
   const w = onTrack(crossing.track - 1), q = { x: w.x + w.uz * 5.5, z: w.z - w.ux * 5.5 };
   for (const t of [q, { x: mid.x, z: mid.z }, { x: far.x, z: far.z }]) { p = walk(p, t); assert.ok(near(p, t), `(${t.x}, ${t.z}) 앞에서 막힌다`); }
-  assert.ok(Math.abs(berth - stopAt - 15) < 0.01 && Math.abs(groundAt(platform.x, platform.z) - 0.28) < 0.001);
+  assert.ok(Math.abs(berth - stopAt - 13.85) < 0.01 && Math.abs(groundAt(platform.x, platform.z) - 0.28) < 0.001);
+});
+
+test('정류장은 하나이고 중앙광장에 있다. 광장은 시네마테크 정문과 한 줄에 놓인다', () => {
+  assert.ok(Math.hypot(platform.x - square.x, platform.z - square.z) < square.r * 2 && Math.abs(platform.z - square.z) < 5);
+  assert.equal(square.x, buildings.find((b) => b.id === 'cinema')!.front[0]);
+  for (const b of buildings) assert.ok(Math.abs(b.at[0] - square.x) > b.half[0] + square.r || Math.abs(b.at[1] - square.z) > b.half[1] + square.r, `${b.name}과 겹친다`);
+  const doors = CARS.flatMap((c, i) => (c.part === 'tram_cab' ? [c.back + (i ? -0.75 : 0.75) * -1] : c.part === 'tram_mid' ? [c.back] : []));
+  for (const d of doors) assert.ok(Math.abs(berth - d - stopAt) < 19, '문이 승강장 밖에 선다');
 });

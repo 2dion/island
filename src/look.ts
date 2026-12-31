@@ -317,7 +317,7 @@ export function railMaterial() {
 function tramMaterial(name: string): NodeMaterial {
   const e = entry(name), c = color(e.color);
   if (e.emit) {
-    const m = new MeshBasicNodeMaterial(), k = name === 'headlamp' ? mix(1.5, 7, U.night) : name === 'taillamp' ? mix(0.7, 3, U.night) : name === 'tramscreen' ? float(0.5) : mix(1.05, 1.5, U.night);
+    const m = new MeshBasicNodeMaterial(), k = name === 'headlamp' ? mix(1.5, 7, U.night) : name === 'taillamp' ? mix(0.7, 3, U.night) : name === 'tramcyan' ? mix(1.1, 1.4, U.night) : name === 'tramsig' ? mix(1.5, 4, U.night) : name === 'tramauto' ? mix(1.3, 2.6, U.night) : mix(1.05, 1.5, U.night);
     m.colorNode = c.mul(k); return m;
   }
   const v = attribute('color', 'vec4') as any, open = v.r.pow(1.25);
@@ -328,7 +328,7 @@ function tramMaterial(name: string): NodeMaterial {
     m.outputNode = vec4(min(output.rgb, vec3(1.1)), output.a) as any; return m;   // 해가 비친 점이 눈부시게 번지지 않게 한다
   }
   const lamp = color('#fff0d6').mul(mix(0.16, 0.85, U.night)), up = normalWorldGeometry.y;
-  if (['cabin', 'tramseat', 'tramfloor', 'tramyellow'].includes(name)) {
+  if (['cabin', 'tramseat', 'tramfloor', 'tramyellow', 'tramorange', 'trambutton'].includes(name)) {
     const m = new MeshBasicNodeMaterial(), side = float(1).sub(abs(up)).mul(0.16), a = e.tex ? c.mul(grain(e.tex)) : c;
     const sky = U.sky as any, day = mix(sky, vec3(dot(sky, vec3(0.3, 0.55, 0.15))), 0.65).mul(up.mul(0.16).add(0.62).add(side));
     m.colorNode = a.mul(day.add(lamp.mul(up.mul(0.2).add(0.8)))).mul(open.mul(0.9).add(0.1)); return m;
@@ -336,6 +336,14 @@ function tramMaterial(name: string): NodeMaterial {
   const m = new MeshStandardNodeMaterial();
   m.metalnessNode = float(e.metal ?? 0); m.colorNode = c.mul(open.mul(0.7).add(0.3)); m.aoNode = open;
   // 도장은 아주 살짝 우글거려 비친 하늘이 흔들린다.
+  if (name.startsWith('trambody')) { // 은색 차체를 두르는 검은 유리 띠와 그 안쪽의 가는 파란 선. 무늬 좌표는 [띠 끝에서 잰 거리, 높이]다.
+    const r = name === 'trambodyf' ? 0.27 : 0.07, at = uv(), p = vec2(float(r + 1).sub(at.x.mul(8)), abs(float(1).sub(at.y).mul(4).sub(1.815)).sub(1.175 - r));
+    const d = max(p, vec2(0)).length().add(min(max(p.x, p.y), 0)).sub(r), w = fwidth(d).max(0.0005), band = smoothstep(w, w.negate(), d), line = smoothstep(w, w.negate(), abs(d.add(0.052)).sub(0.012));
+    const blue = (color as any)(entry('tramblue').color), paint = mix(mix(c, color(entry('tramblack').color), band), blue, line), dim = open.mul(0.7).add(0.3);
+    m.colorNode = paint.mul(dim); m.roughnessNode = mix(e.rough ?? 0.4, 0.12, band); m.metalnessNode = float(1).sub(band).mul(0.35); m.aoNode = open;
+    m.emissiveNode = paint.mul(color('#ffd9a8')).mul(U.night).mul(0.05).add(blue.mul(line).mul(U.night).mul(0.5));
+    m.outputNode = vec4(min(output.rgb, vec3(1.6)), output.a) as any; return m;
+  }
   const inside = name === 'tramskirt' || name === 'tramrail'; m.roughnessNode = float(e.rough ?? 0.5);
   m.emissiveNode = inside ? c.mul(lamp).mul(open).mul(0.3) : c.mul(color('#ffd9a8')).mul(U.night).mul(0.05);
   m.outputNode = vec4(min(output.rgb, vec3(1.6)), output.a) as any;

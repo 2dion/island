@@ -7,8 +7,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { color, mix, texture } from 'three/tsl';
 import { write } from './cinema';
 import {
-  berth, buildings, corners, crossing, crossings, dipAt, inPolygon, inset, junctions, kerbs, loop, loopLength, loopY, medianAt, medians, nearest, offset, onTrack, outline, paths, pick, PLAT, platform, plaza, pockets, RAIL, ROAD, road, roadY,
-  slabs, spot, stopAt, track, trackLength, walkY,
+  berth, buildings, CARS, corners, crossing, crossings, dipAt, inPolygon, inset, junctions, kerbs, loop, loopLength, loopY, medianAt, medians, nearest, offset, onTrack, outline, paths, pick, PLAT, platform, plaza, pockets, RAIL, ROAD, road, roadY,
+  slabs, spot, square, stopAt, track, trackLength, walkY,
 } from './ground';
 import { Green, lawn, type Kind, type Plant } from './green';
 import { GROUND, grassMaterial, groundMap, hillMaterial, outside, poolMaterial, railMaterial, roadMaterial, shadeMaterial, seaMaterial, skyMaterial, townMaterial, U } from './look';
@@ -87,13 +87,13 @@ export class Island {
       put(g, town[b.id], look, true); this.group.add(g);
     }
     this.buildProps(props);
-    const sign = this.tramSign(), dark = new Mesh(new PlaneGeometry(3.7, 8.6).rotateX(-Math.PI / 2).translate(0, 0.02, 0), shadeMaterial());
-    ['tram_cab', 'tram_tank', 'tram_mid', 'tram_tank', 'tram_cab'].forEach((n, i) => {
+    const sign = this.board([['2dion Island', 240, 46]], '#ffb347', 480, 64), info = this.board([['다음', 60, 30], ['중앙광장', 210, 46], ['Central Plaza', 480, 36]], '#8fdcff', 640, 72), dark = new Mesh(new PlaneGeometry(3.7, 8.1).rotateX(-Math.PI / 2).translate(0, 0.02, 0), shadeMaterial());
+    CARS.forEach(({ part, long }, i) => {
       const g = new Group(), body = new Group();
-      if (i === 4) body.rotation.y = Math.PI;
-      // 앞에는 흰 등, 뒤에는 붉은 등만 켠다.
-      put(body, tram[n], (m) => (m === 'tramsign' ? sign : m === (i ? 'headlamp' : 'taillamp') ? outside('tramblack') : outside(m)) as Material);
-      const under = dark.clone(); under.renderOrder = 0.04;
+      if (i > 2) body.rotation.y = Math.PI;
+      // 앞에는 흰 등, 뒤에는 붉은 등만 켠다. 얼굴 양쪽의 빛 줄도 뒤에서는 붉다.
+      put(body, tram[part], (m) => (m === 'tramsign' ? sign : m === 'traminfo' ? info : m === (i ? 'headlamp' : 'taillamp') ? outside('tramblack') : outside(i && m === 'tramsig' ? 'taillamp' : m)) as Material);
+      const under = dark.clone(); under.scale.z = long / 7.3; under.renderOrder = 0.04;
       g.add(body, under); this.tram.add(g); this.cars.push(g);
     });
     this.group.add(this.tram);
@@ -105,12 +105,12 @@ export class Island {
     this.group.add(m);
   }
 
-  /** 앞머리의 행선지 화면 */
-  private tramSign() {
-    const el = document.createElement('canvas'); el.width = 480; el.height = 64;
-    const c = el.getContext('2d')!; c.fillStyle = '#0a0806'; c.fillRect(0, 0, 480, 64);
-    c.fillStyle = '#ffb347'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '700 46px system-ui, sans-serif'; c.fillText('시네마테크', 240, 35);
-    c.fillStyle = '#0a0806'; for (let x = 0; x < 480; x += 4) c.fillRect(x, 0, 1, 64); for (let y = 0; y < 64; y += 4) c.fillRect(0, y, 480, 1); // 발광 다이오드의 격자
+  /** 트램의 글자 화면: 앞머리의 행선지와 안의 안내 화면. words는 [글, 가운데 자리, 크기] */
+  private board(words: [string, number, number][], ink: string, w: number, h: number) {
+    const el = document.createElement('canvas'); el.width = w; el.height = h;
+    const c = el.getContext('2d')!; c.fillStyle = '#07080a'; c.fillRect(0, 0, w, h);
+    c.fillStyle = ink; c.textAlign = 'center'; c.textBaseline = 'middle'; for (const [t, x, size] of words) { c.font = `700 ${size}px system-ui, sans-serif`; c.fillText(t, x, h * 0.54); }
+    c.fillStyle = '#07080a'; for (let x = 0; x < w; x += 4) c.fillRect(x, 0, 1, h); for (let y = 0; y < h; y += 4) c.fillRect(0, y, w, 1); // 발광 다이오드의 격자
     const t = new CanvasTexture(el); t.colorSpace = SRGBColorSpace; t.anisotropy = 8;
     t.flipY = false; const m = new MeshBasicNodeMaterial(); m.colorNode = texture(t).rgb.mul(mix(1.6, 1.3, U.night));
     return m;
@@ -240,6 +240,9 @@ export class Island {
     const walk = inset(9), dry = (x: number, z: number) => nearest(x, z, road).d > H + W - 0.4 && nearest(x, z, loop).d > I + W - 0.4;
     this.lay([...slabs.map((s) => flat(s)), ...paths.flatMap(([p, w]) => runs(p, dry).map((l) => ribbon(l, w / 2, -w / 2))), ...aprons, ...runs(walk, dry, true).map((l) => ribbon(l, 3, -3))], 'paving', 3);
 
+    const hoop = (r: number) => Array.from({ length: 72 }, (_, i) => [square.x + r * Math.cos((i / 36) * Math.PI), square.z + r * Math.sin((i / 36) * Math.PI)]);
+    this.lay([[4.2, 0.5], [13, 0.35], [21.9, 0.35], [29.7, 0.6]].map(([r, w]) => ribbon(hoop(r), w / 2, -w / 2, 0, 0, true)).concat(Array.from({ length: 16 }, (_, i) => { const a = (i / 8) * Math.PI, c = Math.cos(a), s = Math.sin(a); return ribbon([[square.x + c * 4.4, square.z + s * 4.4], [square.x + c * 29.4, square.z + s * 29.4]], 0.12, -0.12); })), 'darkstone', 4); // 광장 바닥의 둥근 돌 띠와 살
+
     // 물가: 낮은 방수벽과 비탈
     const side = nearest(inset(3)[0][0], inset(3)[0][1], offset(outline, 3, true), true).d < 0.1 ? 1 : -1; // 안쪽이 왼쪽이면 1
     const edge = cut(outline, 6, true), pieces: Line[] = [];
@@ -299,7 +302,7 @@ export class Island {
   private buildProps(props: Record<string, Part[]>) {
     const look = (m: string) => outside(m) as Material, all = paths.map(([p]) => p);
     const busy = (x: number, z: number, pad: number) => !inPolygon(x, z, outline) || nearest(x, z, outline, true).d < 13 || nearest(x, z, road).d < 14.6 || nearest(x, z, loop).d < 9.2 || nearest(x, z, track).d < 5.5
-      || inPolygon(x, z, plaza) || paths.some(([p, w]) => nearest(x, z, p).d < w / 2 + pad) || buildings.some((b) => Math.abs(x - b.at[0]) < b.half[0] + 8 + pad && Math.abs(z - b.at[1]) < b.half[1] + 8 + pad);
+      || inPolygon(x, z, plaza) || Math.hypot(x - square.x, z - square.z) < square.r + 2 + pad || (x < square.x && x > platform.x && Math.abs(z - square.z) < 17 + pad) || paths.some(([p, w]) => nearest(x, z, p).d < w / 2 + pad) || buildings.some((b) => Math.abs(x - b.at[0]) < b.half[0] + 8 + pad && Math.abs(z - b.at[1]) < b.half[1] + 8 + pad);
     const plants: Plant[] = [], spots: number[][] = [];
     const add = (x: number, z: number, kind: Kind, size: number) => plants.push({ kind, x, z, turn: rnd() * 6.28, size });
     const plant = (x: number, z: number, kinds: Kind[], pad = 1.6, gap = 5) => {
@@ -310,20 +313,25 @@ export class Island {
       if (rnd() < 0.3) for (let i = 0; i < 2; i++) { const sx = x + (rnd() - 0.5) * 5, sz = z + (rnd() - 0.5) * 5; if (!busy(sx, sz, 1)) add(sx, sz, 'shrub', 0.7 + rnd() * 0.6); }
     };
     const BROAD: Kind[] = ['zelkova', 'zelkova', 'ash'], PINE: Kind[] = ['pine', 'pine2'];
-    for (const l of all) for (const s of [6.4, -6.4]) for (const [x, z] of cut(offset(l, s), 11)) plant(x, z, ['zelkova'], 1.2);
+    for (const [l, w] of paths) for (const s of [w / 2 + 2.9, -w / 2 - 2.9]) for (const [x, z] of cut(offset(l, s), 11)) plant(x, z, ['zelkova'], 1.2);
     for (const [x, z] of cut(inset(17), 11, true)) plant(x + rnd() * 5, z + rnd() * 5, PINE, 1.6, 4);
     for (let k = 0; k < 120; k++) { // 풀밭의 숲 덩어리
       const cx = -300 + rnd() * 720, cz = -520 + rnd() * 1240, pine = rnd() < 0.5;
       for (let i = 0; i < 12; i++) plant(cx + (rnd() - 0.5) * 34, cz + (rnd() - 0.5) * 34, pine ? PINE : BROAD, 3, pine ? 3.4 : 5.5);
     }
     for (const x of [30, 40, 50]) for (const z of [24, 34, 44]) add(x, z, 'ash', 0.85); // 광장 안의 나무
+    add(square.x, square.z, 'zelkova', 1.45); // 중앙광장의 정자나무. 둘레의 나무는 네 길목을 비운다.
+    const around = (r: number, n: number, each: (x: number, z: number, a: number, i: number) => void) => { for (let i = 0; i < n; i++) { const a = ((i + 0.5) / n) * Math.PI * 2; each(square.x + r * Math.cos(a), square.z + r * Math.sin(a), a, i); } };
+    for (const s of [-19, 19]) for (const x of [-49, -41, -33]) add(x, square.z + s, 'zelkova', 0.62);
+    around(24, 16, (x, z, _a, i) => { if (![0, 3, 4, 7, 8, 11, 12, 15].includes(i)) add(x, z, 'ash', 0.8); });
     this.kerbside(9, (x, z, _u, _v, i) => { if (i % 3) add(x, z, 'ash', 0.72 + rnd() * 0.14); });
     for (const [a, b] of medians) for (let s = a + 3; s < b - 3; s += 3.2) { const e = medianAt(s); if (e && e[1] - e[0] > 2.6) { const p = spot(road, s, (rnd() - 0.5) * 0.5); if (inPolygon(p.x, p.z, inset(6))) add(p.x, p.z, 'shrub', 0.42 + rnd() * 0.12); } }
     this.green = new Green(plants); this.group.add(this.green.group);
 
     const lamps: Matrix4[] = [];
-    for (const l of all) for (const [x, z] of cut(offset(l, 3.1), 22)) if (nearest(x, z, road).d > 13.4 && nearest(x, z, loop).d > 8 && nearest(x, z, plaza, true).d > 4 && !buildings.some((b) => Math.abs(x - b.at[0]) < b.half[0] + 1 && Math.abs(z - b.at[1]) < b.half[1] + 1)) lamps.push(at(x, 0, z));
+    for (const l of all) for (const [x, z] of cut(offset(l, 3.1), 22)) if (nearest(x, z, road).d > 13.4 && nearest(x, z, loop).d > 8 && nearest(x, z, plaza, true).d > 4 && Math.hypot(x - square.x, z - square.z) > square.r + 1 && !buildings.some((b) => Math.abs(x - b.at[0]) < b.half[0] + 1 && Math.abs(z - b.at[1]) < b.half[1] + 1)) lamps.push(at(x, 0, z));
     for (const x of [-26, -13, 13, 26, 45, 58]) for (const z of [30, 48]) lamps.push(at(x, 0, z));
+    around(17, 8, (x, z) => lamps.push(at(x, 0, z))); for (const s of [-9, 9]) for (const x of [-49, -36]) lamps.push(at(x, 0, square.z + s));
     for (const [x, z] of cut(inset(12.6), 34, true)) if (nearest(x, z, road).d > 13.6) lamps.push(at(x, 0, z));
     scatter(this.group, props.lamp, lamps, look);
     const pool = new InstancedMesh(new CircleGeometry(7, 20).rotateX(-Math.PI / 2).translate(0, 0.05, 0), poolMaterial(), lamps.length);
@@ -337,7 +345,9 @@ export class Island {
 
     const seats = [[-20, 40, 0], [-8, 40, 0], [8, 40, 0], [35, 29, 0], [45, 39, 0], [27.4, -8, -Math.PI / 2]].map(([x, z, r]) => at(x, 0, z, r));
     for (const [x, z] of cut(inset(13.4), 60, true)) if (nearest(x, z, road).d > 14.5) { const e = nearest(x, z, outline, true); seats.push(at(x, 0, z, Math.atan2(x - e.x, z - e.z))); }
+    around(20.5, 8, (x, z, a) => seats.push(at(x, 0, z, -a - Math.PI / 2)));
     scatter(this.group, props.bench, seats, look, true);
+    put(this.group, props.ring.map((p) => ({ ...p, at: at(square.x, 0, square.z).multiply(p.at) })), look, true);
     put(this.group, props.stop.map((p) => ({ ...p, at: at(platform.x, 0, platform.z, platform.yaw).multiply(p.at) })), look, true);
     this.buildSigns(props.sign);
   }
@@ -368,7 +378,8 @@ export class Island {
 
   private buildSigns(sign: Part[]) {
     const all = [...buildings.map((b) => ({ name: b.name, sub: b.topic, note: b.id === 'cinema' ? '들어와서 글을 읽을 수 있어요' : b.id === 'library' ? '문 앞에서 글을 읽을 수 있어요' : '지금은 바깥만 볼 수 있어요', m: this.signSpot(b) })),
-      { name: '2dion Island', sub: '시네마테크 앞 정류장', note: '동쪽으로 건너면 광장이에요', m: at(platform.x + 1.2, PLAT.top, platform.z - 9.6, 0.2) }];
+      { name: '2dion Island', sub: '중앙광장 정류장', note: '동쪽 느티나무까지가 중앙광장이에요', m: at(platform.x + 1.2, PLAT.top, platform.z - 9.6, 0.2) },
+      { name: '중앙광장', sub: '북쪽 시네마테크, 도서관, 미술관, 전망대', note: '동쪽 컨벤션 센터, 여객 터미널. 남쪽 메가 아레나, 웰니스 센터', m: at(square.x - 9.5, 0, square.z - 11, -1.15) }];
     scatter(this.group, sign, all.map((a) => a.m), (m) => outside(m) as Material, true);
     for (const a of all) {
       const el = document.createElement('canvas'); el.width = 512; el.height = 560;
@@ -391,7 +402,7 @@ export class Island {
 
   /** 앞 칸의 가운데가 선로의 s에 오도록 놓는다. 트램은 s가 커지는 쪽(남쪽)으로 간다. */
   placeTram(s: number) {
-    this.cars.forEach((g, i) => { const p = onTrack(s - i * 7.52); g.position.set(p.x, 0, p.z); g.rotation.y = Math.atan2(-p.ux, -p.uz); });
+    this.cars.forEach((g, i) => { const { back, reach } = CARS[i], a = onTrack(s - back + reach), b = onTrack(s - back - reach); g.position.set((a.x + b.x) / 2, 0, (a.z + b.z) / 2); g.rotation.y = Math.atan2(b.x - a.x, b.z - a.z); });
   }
   /** 트램 안의 자리를 세계 좌표로 */
   seatInTram(out: Vector3, x: number, y: number, z: number) { const g = this.cars[0]; g.updateMatrixWorld(); return out.set(x, y, z).applyMatrix4(g.matrixWorld); }

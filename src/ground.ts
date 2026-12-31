@@ -65,14 +65,19 @@ export const paths: [number[][], number][] = [
   [[[56, -104], [118, -104]], 9],
   [[[54, -288], [66, -288]], 9],
   [[[56, 50], [139, 50]], 8],
-  [[[20, 56], [24, 150], [24, 250], [20, 365]], 7],
+  [[[0, 58], [0, 86]], 11],
+  [[[0, 138], [4, 160], [24, 184], [24, 250], [20, 365]], 7],
+  [[[26, 112], [128, 112]], 7],
   [[[24, 250], [90, 290], [172, 290]], 8],
   [[[128, 50], [128, 112], [200, 134], [300, 184], [353, 200]], 7],
 ];
 export const plaza = [[-38, 14.2], [62, 14.2], [62, 62], [-20, 62], [-38, 40]];
 
+/** 중앙광장: 시네마테크 정문에서 곧게 남쪽, 섬의 한가운데. 여덟 건물로 가는 길이 여기서 갈라지고 서쪽에 트램이 선다. */
+export const square = { x: 0, z: 112, r: 30, tree: 2.6 };
+const circle = Array.from({ length: 64 }, (_, i) => { const a = (i / 64) * Math.PI * 2; return [square.x + square.r * Math.cos(a), square.z + square.r * Math.sin(a)]; });
 /** 광장과 시네마테크 둘레의 돌 포장. 까는 쪽과 풀을 비우는 쪽이 같은 자료를 쓴다. */
-export const slabs = [plaza, [[38.6, 14.3], [44, 14.3], [44, -36.3], [38.6, -36.3]], [[19.3, -36.2], [56, -36.2], [56, -44], [19.3, -44]], [[-19.2, 14.1], [-19.2, -38], [-22.5, -38], [-22.5, 14.1]]];
+export const slabs: number[][][] = [plaza, circle, [[38.6, 14.3], [44, 14.3], [44, -36.3], [38.6, -36.3]], [[19.3, -36.2], [56, -36.2], [56, -44], [19.3, -44]], [[-19.2, 14.1], [-19.2, -38], [-22.5, -38], [-22.5, 14.1]]];
 /** 선로의 단면: 레일 가운데의 거리(표준 궤간 1.435 m)와 레일을 받치는 콘크리트 띠의 반너비 */
 export const RAIL = { at: 0.7525, band: 0.34, wide: 1.7 };
 
@@ -89,12 +94,14 @@ export function onTrack(s: number) {
   const [ax, az] = track[i - 1], [bx, bz] = track[i], l = run[i] - run[i - 1], t = (q - run[i - 1]) / l, ux = (bx - ax) / l, uz = (bz - az) / l;
   return { x: ax + (bx - ax) * t + ux * (s - q), z: az + (bz - az) * t + uz * (s - q), ux, uz };
 }
-export const stopAt = (() => { const e = nearest(-42, 22, track); return run[e.i] + Math.hypot(e.x - track[e.i][0], e.z - track[e.i][1]); })();
+export const stopAt = (() => { const e = nearest(-64, 112, track); return run[e.i] + Math.hypot(e.x - track[e.i][0], e.z - track[e.i][1]); })();
 /** 승강장 가운데와 방향. 승강장은 선로의 동쪽에 붙는다. */
 export const platform = (() => { const p = onTrack(stopAt); return { x: p.x + p.uz * 3.2, z: p.z - p.ux * 3.2, yaw: Math.atan2(p.ux, p.uz) }; })();
 
+/** 트램 다섯 칸. back은 앞 칸의 가운데에서 뒤로 잰 거리, reach는 칸의 앞뒤를 선로에 맞추는 두 점까지의 거리 */
+export const CARS = [['tram_cab', 0, 1.8, 7.3], ['tram_mid', 7.7, 2.6, 7.2], ['tram_cen', 13.85, 0.8, 4.2], ['tram_mid', 20, 2.6, 7.2], ['tram_cab', 27.7, 1.8, 7.3]].map(([part, back, reach, long]) => ({ part, back, reach, long }) as { part: string; back: number; reach: number; long: number });
 /** 트램의 앞 칸이 서는 자리. 다섯 칸의 가운데가 승강장 가운데에 온다. */
-export const berth = stopAt + 15;
+export const berth = stopAt + 13.85;
 
 // ---- 높이: 차도는 연석보다 15 cm 낮고, 승강장은 트램 바닥 가까이 28 cm 높다 ----
 /** 선을 따라 잰 거리(s)와 옆으로 벗어난 거리(가는 쪽의 왼쪽, 곧 동쪽이 +). */
@@ -248,18 +255,20 @@ export function groundAt(x: number, z: number): number {
 
 slabs.push(
   [beside(stopAt - 24, 1.6), beside(crossing.track + 2.4, 1.6), beside(crossing.track + 2.4, 8.4), beside(stopAt - 24, 8.4)],
-  [beside(stopAt + 14, 8.2), beside(crossing.track + 2.4, 8.2), [-24, 57], [-37.8, 39]],
+  [beside(stopAt - 12, 8.2), beside(stopAt + 12, 8.2), [square.x - 26, square.z + 14], [square.x - 26, square.z - 14]],
   [beside(crossing.track - 2.4, -6.9), beside(crossing.track + 2.4, -6.9), beside(crossing.track + 2.4, -1.6), beside(crossing.track - 2.4, -1.6)],
 );
 
 /** 서 있는 트램. 비스듬해서 짧은 상자를 이어 막는다. */
-export const tramWalls: Box[] = Array.from({ length: 41 }, (_, i) => { const p = onTrack(berth + 4.6 - i * 0.98); return { x0: p.x - 1.24, x1: p.x + 1.24, y0: 0, y1: 3.4, z0: p.z - 0.5, z1: p.z + 0.5 }; });
+export const tramWalls: Box[] = Array.from({ length: 36 }, (_, i) => { const p = onTrack(berth + 3.3 - i * 0.985); return { x0: p.x - 1.24, x1: p.x + 1.24, y0: 0, y1: 3.4, z0: p.z - 0.5, z1: p.z + 0.5 }; });
 
 /** 정류장 뒤쪽 벽. 선로를 따라 비스듬해서 짧은 상자를 이어 막는다. */
 const shelter: Box[] = [-5.4, -4.5, -3.6, -2.7, -1.9, 1.9, 2.7, 3.6, 4.5, 5.4].map((l) => {
   const c = Math.cos(platform.yaw), s = Math.sin(platform.yaw), x = platform.x + 1.2 * c + l * s, z = platform.z - 1.2 * s + l * c;
   return { x0: x - 0.12, x1: x + 0.12, y0: 0, y1: 2.8, z0: z - 0.45, z1: z + 0.45 };
 });
-export const outdoorWalls: Box[] = shelter.concat(buildings.filter((b) => b.id !== 'cinema').map((b) => ({
+/** 중앙광장의 느티나무와 둘레 의자. 둥근 것을 상자 셋으로 막는다. */
+const ring: Box[] = [[1, 0.42], [0.76, 0.76], [0.42, 1]].map(([a, b]) => ({ x0: square.x - square.tree * a, x1: square.x + square.tree * a, y0: 0, y1: 2, z0: square.z - square.tree * b, z1: square.z + square.tree * b }));
+export const outdoorWalls: Box[] = shelter.concat(ring, buildings.filter((b) => b.id !== 'cinema').map((b) => ({
   x0: b.at[0] - b.half[0], x1: b.at[0] + b.half[0], y0: 0, y1: 3, z0: b.at[1] - b.half[1], z1: b.at[1] + b.half[1],
 })));

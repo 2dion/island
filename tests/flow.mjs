@@ -48,7 +48,7 @@ async function whole(name, options) {
   const { page, shot, press, errors, looks } = await visit(name, options);
   await shot('1-start');
   await press('바로 내리기');
-  await page.waitForFunction(() => document.querySelector('#where').textContent === '시네마테크 앞', null, { timeout: 30000 });
+  await page.waitForFunction(() => document.querySelector('#where').textContent === '중앙광장', null, { timeout: 30000 });
   await page.waitForTimeout(1200);
   await shot('1-stop');
   await press('키오스크까지 안내');
