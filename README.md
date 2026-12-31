@@ -24,7 +24,8 @@ npm run deploy      # 검사하고 빌드해서 gh-pages 브랜치에 올린다
 | --- | --- |
 | `src/plan.json`, `plan.ts` | 시네마테크 도면. 벽, 문, 창, 좌석, 처마, 안내 길의 치수가 여기에만 있고 보이는 벽과 막히는 벽이 같은 상자다 |
 | `src/places.json`, `ground.ts` | 여덟 건물의 자리, 섬의 길과 광장, 도로의 단면과 교차로와 건널목, 땅의 높이, 복선 트램 선로와 마주 보는 승강장 |
-| `src/bridge.ts` | 보도교. 상판의 선과 높이, 난간, 다리 위에서 걷는 자리. 모형(`models/bridge.py`)도 이 자료를 읽는다 |
+| `src/shape.ts` | 섬의 윤곽선과, 그 선에서 안팎으로 물린 선을 구하는 셈 |
+| `src/bridge.ts` | 보도교와 둘레길 육교 둘. 상판의 선과 높이, 난간, 다리 위에서 걷는 자리. 모형(`models/bridge.py`)도 이 자료를 읽는다 |
 | `src/progress.ts` | 처음 불러올 때의 진행 막대 |
 | `src/site.json` | 실제 섬 윤곽, 도로, 해안선, 육지 건물, 산 (`tools/site/`가 만든다) |
 | `src/materials.json`, `look.ts` | 재질과 하늘, 바다, 유리, 구운 방에 비치는 빛 |

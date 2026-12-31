@@ -355,7 +355,7 @@ export function shadeMaterial() {
 }
 
 /** 등이 비추지 않는 것: 연석과 분리대, 다리와 물가의 구조물, 기둥과 난간. 건물의 벽만 아래에서 비춘다. */
-const UNLIT = new Set(['granite', 'concrete', 'paving', 'tactile', 'white', 'darkstone', 'pole', 'steel', 'timber', 'black', 'lampost', 'bridgedeck', 'bridgeblue', 'bridgewhite', 'machang']);
+const UNLIT = new Set(['granite', 'concrete', 'paving', 'tactile', 'white', 'darkstone', 'pole', 'steel', 'timber', 'black', 'lampost', 'bridgedeck', 'runtrack', 'bridgeblue', 'bridgewhite', 'machang']);
 const outdoor = new Map<string, NodeMaterial>();
 /** 바깥에 쓰는 재질. 햇빛과 하늘빛은 실시간이고, 밤에는 벽 아래쪽을 비추는 등을 흉내 낸다. */
 export function outside(name: string, layer = 0) {

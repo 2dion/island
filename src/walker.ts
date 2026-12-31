@@ -121,7 +121,8 @@ export class Walker {
 
   private go(dx: number, dz: number) {
     const inside = roomAt(this.pos) === 'outside' ? keepOutside : undefined;
-    this.pos = moveWithWalls(this.pos, dx, dz, [...this.solids, ...shutGates(), ...this.trams], inside);
+    const { x, z } = this.pos, close = this.solids.filter((b) => b.x0 < x + 4 && b.x1 > x - 4 && b.z0 < z + 4 && b.z1 > z - 4);
+    this.pos = moveWithWalls(this.pos, dx, dz, [...close, ...shutGates(), ...this.trams], inside);
   }
 
   /** 직접 걷는 빠르기(m/s). 바깥은 넓어서 더 빨리 걷는다. */

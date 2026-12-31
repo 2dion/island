@@ -10,7 +10,8 @@ import {
   buildings, CARS, corners, crossing, crossings, dipAt, down, inPolygon, inset, junctions, kerbs, LANES, loop, loopLength, loopY, medianAt, medians, nearest, offset, outline, parkedWalls, paths, pick, PLAT, platform, platformWest, plaza, pockets, RAIL, ROAD, road, roadY,
   slabs, spot, square, toTrack, tracks, up, walkY, type Track,
 } from './ground';
-import { atGate, green as park, SHORE } from './bridge';
+import { atGate, atPass, green as park, passes, SHORE } from './bridge';
+import { inward } from './shape';
 import { Green, lawn, type Kind, type Plant } from './green';
 import { GROUND, grassMaterial, groundMap, hillMaterial, outside, railMaterial, roadMaterial, shadeMaterial, seaMaterial, skyMaterial, townMaterial, U } from './look';
 import table from './materials.json';
@@ -238,6 +239,16 @@ export class Island {
     const walk = inset(9), dry = (x: number, z: number) => nearest(x, z, road).d > H + W - 0.4 && nearest(x, z, loop).d > I + W - 0.4;
     this.lay([...slabs.map((s) => flat(s)), ...paths.flatMap(([p, w]) => runs(p, dry).map((l) => ribbon(l, w / 2, -w / 2))), ...aprons, ...runs(walk, dry, true).map((l) => ribbon(l, 3, -3))], 'paving', 3);
 
+    { // 둘레길의 물가 쪽 반은 달리는 길이다. 간선도로 앞에서는 육교가 이어받는다.
+      const laps = cut(walk, 1, true), step = laps.length, dash = (l: Line, a: number, b: number, y = 0) => ribbon(l, -inward * (inward > 0 ? a : b), -inward * (inward > 0 ? b : a), y, y), parts: Line[] = [];
+      let run = 0, now: Line = []; const total = laps.reduce((s, p, i) => s + Math.hypot(laps[(i + 1) % step][0] - p[0], laps[(i + 1) % step][1] - p[1]), 0);
+      const first = passes[0][2]; let start = 0; for (let q = 0; start < step && q < first; start++) q += Math.hypot(laps[(start + 1) % step][0] - laps[start][0], laps[(start + 1) % step][1] - laps[start][1]);
+      run = first;
+      for (let i = 0; i <= step; i++) { const p = laps[(start + i) % step], q = laps[(start + i + 1) % step], s = run % total; if (passes.some(([a, , b]) => s > a + 0.2 && s < b - 0.2)) { if (now.length > 1) parts.push(now); now = []; } else now.push(p); run += Math.hypot(q[0] - p[0], q[1] - p[1]); }
+      if (now.length > 1) parts.push(now);
+      const thin = parts.map((l) => l.filter((p, i) => i % 6 === 0 || i === l.length - 1 || walk.some(([x, z]) => Math.hypot(p[0] - x, p[1] - z) < 0.01)));
+      this.lay(thin.map((l) => dash(l, 0, 2.08)), 'runtrack', 4); this.lay(thin.flatMap((l) => [dash(l, 0.04, 0.11), dash(l, 1.97, 2.04), dash(l, 1.015, 1.065)]), 'white', 5);
+    }
     const hoop = (r: number) => Array.from({ length: 72 }, (_, i) => [square.x + r * Math.cos((i / 36) * Math.PI), square.z + r * Math.sin((i / 36) * Math.PI)]);
     this.lay([[4.2, 0.5], [13, 0.35], [21.9, 0.35], [29.7, 0.6]].map(([r, w]) => ribbon(hoop(r), w / 2, -w / 2, 0, 0, true)).concat(Array.from({ length: 16 }, (_, i) => { const a = (i / 8) * Math.PI, c = Math.cos(a), s = Math.sin(a); return ribbon([[square.x + c * 4.4, square.z + s * 4.4], [square.x + c * 29.4, square.z + s * 29.4]], 0.12, -0.12); })), 'darkstone', 4); // 광장 바닥의 둥근 돌 띠와 살
 
@@ -314,7 +325,7 @@ export class Island {
 
   private buildProps(props: Record<string, Part[]>) {
     const look = (m: string) => outside(m) as Material;
-    const busy = (x: number, z: number, pad: number) => !inPolygon(x, z, outline) || nearest(x, z, outline, true).d < 13 || nearest(x, z, road).d < 14.6 || nearest(x, z, loop).d < 9.2 || toTrack(x, z) < 5.5 || atGate(x, z, 2 + pad) || inPolygon(x, z, slabs.at(-1)!)
+    const busy = (x: number, z: number, pad: number) => !inPolygon(x, z, outline) || nearest(x, z, outline, true).d < 13 || nearest(x, z, road).d < 14.6 || nearest(x, z, loop).d < 9.2 || toTrack(x, z) < 5.5 || atGate(x, z, 2 + pad) || atPass(x, z, 2.4 + pad) || inPolygon(x, z, slabs.at(-1)!)
       || inPolygon(x, z, plaza) || Math.hypot(x - square.x, z - square.z) < square.r + 2 + pad || (x < square.x && x > platformWest.x && Math.abs(z - square.z) < 17 + pad) || paths.some(([p, w]) => nearest(x, z, p).d < w / 2 + pad) || buildings.some((b) => Math.abs(x - b.at[0]) < b.half[0] + 8 + pad && Math.abs(z - b.at[1]) < b.half[1] + 8 + pad);
     const plants: Plant[] = [], spots: number[][] = [];
     const paved = [...slabs, ...buildings.map((b) => { const [w, d] = [b.half[0] + 9, b.half[1] + 9]; return [[-w, -d], [w, -d], [w, d], [-w, d]].map(([x, z]) => [b.at[0] + x, b.at[1] + z]); })];
@@ -356,7 +367,7 @@ export class Island {
       const l = offset(line, -0.85, closed), n = Math.floor(l.reduce((s, p, i) => (i ? s + Math.hypot(p[0] - l[i - 1][0], p[1] - l[i - 1][1]) : 0), 0) / step);
       for (let i = 1; i < n; i++) {
         const p = spot(l, i * step);
-        if (inPolygon(p.x, p.z, land) && toTrack(p.x, p.z) > 4 && !crossings.some((c) => c.ends.some(([a, b]) => Math.hypot(p.x - a, p.z - b) < c.half + 5)) && !corners.some(([t]) => Math.hypot(p.x - t[0], p.z - t[1]) < 13)) each(p.x, p.z, p.ux, p.uz, i);
+        if (inPolygon(p.x, p.z, land) && toTrack(p.x, p.z) > 4 && !atPass(p.x, p.z, 3.5) && !crossings.some((c) => c.ends.some(([a, b]) => Math.hypot(p.x - a, p.z - b) < c.half + 5)) && !corners.some(([t]) => Math.hypot(p.x - t[0], p.z - t[1]) < 13)) each(p.x, p.z, p.ux, p.uz, i);
       }
     }
   }
@@ -373,6 +384,7 @@ export class Island {
     const all = [...buildings.filter((b) => b.id !== 'cinema').map((b) => ({ name: b.name, sub: b.topic, note: b.id === 'library' ? '문 앞에서 글을 읽을 수 있어요' : '지금은 바깥만 볼 수 있어요', m: this.signSpot(b) })),
       { name: '2dion Island', sub: '중앙광장 정류장 · 북쪽으로', note: '동쪽의 둥근 돌바닥이 중앙광장이에요', m: at(platform.x + 1.2, PLAT.top, platform.z - 9.6, 0.2) },
       { name: '2dion Island', sub: '중앙광장 정류장 · 남쪽으로', note: '광장과 보도교는 남쪽 끝 건널목으로', m: at(platformWest.x + 1.7, PLAT.top, platformWest.z - 9.2, 0.2) },
+      ...passes.map(([a, , b], i) => ({ name: '둘레길', sub: '한 바퀴 3.3 km', note: '찻길은 육교로 건너요. 붉은 길은 달리는 길이에요', m: this.passSign(i ? b : a) })),
       { name: '보도교', sub: '건너편 육지의 물가 광장까지 걸어서', note: '계단 없이 휠체어로도 건널 수 있어요', m: at(-201.2, 0, 136.4, 0.9) },
       { name: '중앙광장', sub: '북쪽 시네마테크, 도서관, 미술관, 전망대', note: '동쪽 컨벤션 센터, 여객 터미널. 남쪽 메가 아레나, 웰니스 센터', m: at(square.x - 9.5, 0, square.z - 11, -1.15) }];
     scatter(this.group, sign, all.map((a) => a.m), (m) => outside(m) as Material, true);
@@ -389,6 +401,8 @@ export class Island {
       face.applyMatrix4(a.m); this.group.add(face);
     }
   }
+  /** 육교가 시작하는 자리의 안쪽 가장자리. 달려오는 사람을 본다. */
+  private passSign(s: number) { const l = inset(9), p = spot([...l, l[0]], s, 0), q = spot([...l, l[0]], s, inward * 4.3); return at(q.x, 0, q.z, Math.atan2(p.x - q.x, p.z - q.z)); }
   /** 안내판은 건물 앞에 선 사람의 오른쪽 앞에서 그 사람을 본다. */
   private signSpot(b: (typeof buildings)[number]) {
     const y = (b.yaw * Math.PI) / 180, fx = -Math.sin(y), fz = -Math.cos(y), rx = -fz, rz = fx, d = 5, r = 4.6;

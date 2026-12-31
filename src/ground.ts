@@ -1,49 +1,14 @@
 // 섬의 땅: 윤곽, 길, 건물 자리. 그리는 쪽과 걷는 쪽이 같은 자료를 쓴다. three.js를 쓰지 않아 검사에서 바로 불러온다.
 import site from './site.json' with { type: 'json' };
 import places from './places.json' with { type: 'json' };
-import { deckAt, keepOnBridge } from './bridge.ts';
+import { deckAt, keepOnBridge, lowRails } from './bridge.ts';
+import { inPolygon, inset, nearest, offset, outline } from './shape.ts';
 import type { Box, Point } from './plan';
 
-export const outline = site.outline as number[][];
 export const road = site.road as number[][];
+export { inPolygon, inset, nearest, offset, outline };
 export interface Place { id: string; name: string; topic: string; at: number[]; half: number[]; front: number[]; yaw: number }
 export const buildings: Place[] = places;
-
-export const inPolygon = (x: number, z: number, poly: number[][]) => {
-  let hit = false;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const [ax, az] = poly[i], [bx, bz] = poly[j];
-    if ((az > z) !== (bz > z) && x < ((bx - ax) * (z - az)) / (bz - az) + ax) hit = !hit;
-  }
-  return hit;
-};
-export const nearest = (x: number, z: number, line: number[][], closed = false) => {
-  let best = { d: Infinity, x: 0, z: 0, i: 0 };
-  for (let i = 0; i < line.length - (closed ? 0 : 1); i++) {
-    const [ax, az] = line[i], [bx, bz] = line[(i + 1) % line.length], vx = bx - ax, vz = bz - az;
-    const t = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / (vx * vx + vz * vz || 1)));
-    const px = ax + vx * t, pz = az + vz * t, d = Math.hypot(x - px, z - pz);
-    if (d < best.d) best = { d, x: px, z: pz, i };
-  }
-  return best;
-};
-
-/** 꺾인 선을 옆으로 d만큼 옮긴다(가는 쪽의 왼쪽이 +). */
-export function offset(line: number[][], d: number, closed = false): number[][] {
-  const n = line.length;
-  return line.map((p, i) => {
-    const a = line[closed ? (i + n - 1) % n : Math.max(0, i - 1)], b = line[closed ? (i + 1) % n : Math.min(n - 1, i + 1)];
-    const u1 = Math.hypot(p[0] - a[0], p[1] - a[1]) || 1, u2 = Math.hypot(b[0] - p[0], b[1] - p[1]) || 1;
-    let nx = (p[1] - a[1]) / u1 + (b[1] - p[1]) / u2, nz = -(p[0] - a[0]) / u1 - (b[0] - p[0]) / u2;
-    const m = Math.hypot(nx, nz) || 1; nx /= m; nz /= m;
-    const cos = Math.max(0.5, a === p || b === p ? 1 : (nx * (p[1] - a[1])) / u1 - (nz * (p[0] - a[0])) / u1);
-    return [p[0] + (nx * d) / cos, p[1] + (nz * d) / cos];
-  });
-}
-
-const area = outline.reduce((s, p, i) => { const q = outline[(i + 1) % outline.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0);
-const inward = area > 0 ? -1 : 1;
-export const inset = (d: number) => offset(outline, inward * d, true);
 
 export const EDGE = 2.2;   // 물가의 낮은 벽에서 떨어져 걷는 거리
 const safe = inset(EDGE);
@@ -254,7 +219,12 @@ export const PLAT = { half: 1.75, long: 20, top: 0.28, slope: 3.4 };
 export const platformY = (a: number, l: number, back = true) => (a < -PLAT.half || (!back && a > PLAT.half) ? 0 : PLAT.top * Math.max(0, Math.min(1, 1 - (a - PLAT.half) / PLAT.slope, 1 - (Math.abs(l) - PLAT.long) / PLAT.slope)));
 /** 바깥 땅의 높이. 다리는 위아래로 겹치므로 지금 높이 y에 가까운 바닥을 고른다. */
 export function groundAt(x: number, z: number, y = 0): number {
-  const deck = deckAt(x, z, y); if (deck !== null) return deck;
+  const deck = deckAt(x, z, y); if (deck === null) return landAt(x, z);
+  if (!inPolygon(x, z, outline)) return deck;
+  const land = landAt(x, z); // 육교 밑은 땅이고, 비탈의 시작에서는 상판이 땅 위에 얹혀 있다
+  return deck <= y + 0.3 ? Math.max(deck, land) : Math.min(deck, land);
+}
+function landAt(x: number, z: number): number {
   for (const p of [platform, platformWest]) { // 도로 쪽 승강장은 뒤가 보도라 비탈 없이 난간으로 막았다
     const dx = x - p.x, dz = z - p.z;
     if (Math.hypot(dx, dz) < 27) { const c = Math.cos(p.yaw), s = Math.sin(p.yaw), h = platformY(dx * c - dz * s, dx * s + dz * c, p === platform); if (h > 0) return h; }
@@ -287,6 +257,8 @@ const post = (p: typeof platform, a: number, l: number, y1: number): Box => { co
 /** 정류장 뒤쪽 벽과, 도로 쪽 승강장 뒤의 난간 */
 const shelter: Box[] = [platform, platformWest].flatMap((p) => [-5.4, -4.5, -3.6, -2.7, -1.9, 1.9, 2.7, 3.6, 4.5, 5.4].map((l) => post(p, 1.2, l, 2.8)))
   .concat(Array.from({ length: 47 }, (_, i) => post(platformWest, 1.66, -20.7 + i * 0.9, 1.4)));
-export const outdoorWalls: Box[] = shelter.concat(buildings.filter((b) => b.id !== 'cinema').map((b) => ({
+/** 육교 비탈의 낮은 쪽 난간과 옹벽. 옆에서 올라서거나 밑으로 지나가지 못한다. */
+const ramps: Box[] = lowRails.map(([x, y, z]) => ({ x0: x - 0.2, x1: x + 0.2, y0: -1, y1: y + 1.1, z0: z - 0.2, z1: z + 0.2 }));
+export const outdoorWalls: Box[] = shelter.concat(ramps, buildings.filter((b) => b.id !== 'cinema').map((b) => ({
   x0: b.at[0] - b.half[0], x1: b.at[0] + b.half[0], y0: 0, y1: 3, z0: b.at[1] - b.half[1], z1: b.at[1] + b.half[1],
 })));

@@ -53,7 +53,8 @@ def shared(own, p):
             v = b - a; v.y = 0; q = p - a; q.y = 0; t = q.dot(v) / v.length_squared
             if 0 <= t <= 1 and (q - v * t).length < w / 2 - .06: return True
     return False
-order = {'near': 0, 'far': 0, 'over': 1, 'under': 1, 'gateA': 2, 'gateB': 2, 'stairs': 2, 'ramp': 2}
+PASS, SOLID, OUT = B['PASS'], B['SOLID'], -B['inward']      # OUT: 둘레길에서 물가 쪽. 달리는 길을 그쪽에 깐다.
+order = {'pass1': 0, 'pass2': 0, 'near': 0, 'far': 0, 'over': 1, 'under': 1, 'gateA': 2, 'gateB': 2, 'stairs': 2, 'ramp': 2}
 for s in B['strips']:
     F, ring = frames(s); W = s['w']; drop = Vector((0, -.004 * order[s['id']], 0)); steps = s.get('steps')
     # 옆으로 [거리, 높이]의 단면. 가장자리에 화강석 띠와 강철 보를 두르고 밑은 배 모양 상자 보다.
@@ -63,7 +64,17 @@ for s in B['strips']:
     run = 0
     for i in range(len(F) - 1):
         a, b = i, i + 1; h0, h1 = W[a] / 2, W[b] / 2; d = F[a][2]; l = (F[b][0] - F[a][0]).length
-        if not steps:
+        track = s['id'].startswith('pass'); wall = track and min(F[a][0].y, F[b][0].y) < SOLID
+        if track:     # 반은 달리는 길, 반은 걷는 길
+            # 흰 줄은 겹쳐 그리지 않고 한 면을 나누어 칠한다. 휘어 오르는 자리에서 겹친 면이 서로 파고들기 때문이다.
+            K = [-h0 + .42, 0, .04, .11, h0 / 2 - .235, h0 / 2 - .185, h0 - .53, h0 - .46, h0 - .42]; y = 0
+            for o0, o1, mat in zip(K, K[1:], ['bridgedeck'] + ['runtrack', 'white'] * 3 + ['runtrack']):
+                p0, p1 = o0 * OUT, o1 * OUT; quad([at(a, p0, y), at(b, p0, y), at(b, p1, y), at(a, p1, y)], mat, UP, [(p0 / size, run / size), (p0 / size, (run + l) / size), (p1 / size, (run + l) / size), (p1 / size, run / size)])
+            for e in (1, -1):
+                q = [at(a, e * (h0 - .1), 0), at(b, e * (h1 - .1), 0), at(b, e * (h1 - .42), 0), at(a, e * (h0 - .42), 0)]; quad(q, 'granite', UP)
+                if wall:     # 낮은 비탈은 옹벽으로 채운다
+                    n = F[a][1] * e; low = lambda i: F[i][0] + F[i][1] * (e * (h0 - .14)) - UP * (F[i][0].y + .15); quad([at(a, e * (h0 - .14), -LIP + .05), at(b, e * (h0 - .14), -LIP + .05), low(b), low(a)], 'concrete', n)
+        elif not steps:
             q = [at(a, h0 - .42, 0), at(b, h1 - .42, 0), at(b, -h1 + .42, 0), at(a, -h0 + .42, 0)]; o = (h0 - .42, h1 - .42); quad(q, 'bridgedeck', UP, [(o[0] / size, run / size), (o[1] / size, (run + l) / size), (-o[1] / size, (run + l) / size), (-o[0] / size, run / size)])
             for e in (1, -1):
                 q = [at(a, e * (h0 - .1), 0), at(b, e * (h1 - .1), 0), at(b, e * (h1 - .42), 0), at(a, e * (h0 - .42), 0)]; quad(q, 'granite', UP)
@@ -72,13 +83,14 @@ for s in B['strips']:
             quad([at(a, e * h0, Y), at(b, e * h1, Y), at(b, e * (h1 - .1), Y), at(a, e * (h0 - .1), Y)], 'bridgeblue', UP)
             quad([at(a, e * (h0 - .1), Y), at(b, e * (h1 - .1), Y), at(b, e * (h1 - .1), -.02), at(a, e * (h0 - .1), -.02)], 'bridgeblue', -n)
             quad([at(a, e * h0, Y), at(b, e * h1, Y), at(b, e * h1, -LIP), at(a, e * h0, -LIP)], 'bridgeblue', n)
+            if wall: continue
             quad([at(a, e * h0, -LIP), at(b, e * h1, -LIP), at(b, e * h1 * .52, -DEEP + .12), at(a, e * h0 * .52, -DEEP + .12)], 'bridgeblue', n - UP * 2)
             quad([at(a, e * h0 * .52, -DEEP + .12), at(b, e * h1 * .52, -DEEP + .12), at(b, e * h1 * .44, -DEEP), at(a, e * h0 * .44, -DEEP)], 'bridgeblue', n - UP)
             if i % 2 == 0:     # 상판을 받치는 갈비
                 g = lambda o, y, k: F[a][0] + F[a][1] * (e * o) + UP * y + drop + d * k
                 for k, z in ((.03, 1), (-.03, -1)): quad([g(h0 - .01, -LIP, k), g(h0 * .5, -LIP, k), g(h0 * .5, -DEEP + .1, k), g(h0 - .01, -LIP - .1, k)], 'bridgeblue', d * z)
                 quad([g(h0 - .01, -LIP - .1, -.03), g(h0 - .01, -LIP - .1, .03), g(h0 * .5, -DEEP + .1, .03), g(h0 * .5, -DEEP + .1, -.03)], 'bridgeblue', -UP)
-        quad([at(a, h0 * .44, -DEEP), at(b, h1 * .44, -DEEP), at(b, -h1 * .44, -DEEP), at(a, -h0 * .44, -DEEP)], 'bridgeblue', -UP)
+        if not wall: quad([at(a, h0 * .44, -DEEP), at(b, h1 * .44, -DEEP), at(b, -h1 * .44, -DEEP), at(a, -h0 * .44, -DEEP)], 'bridgeblue', -UP)
         run += l
     if not ring:     # 양 끝을 막는다
         for i, z in ((0, -1), (len(F) - 1, 1)):
@@ -117,6 +129,14 @@ for r in B['rails']:
     pipe(up(1.2), .034, 'bridgewhite', 8, True); pipe(up(.85), .02, 'steel', 6, True)
     for a, b in zip(K, K[1:]):
         for h in (.12, .3, .48, .66, 1.02): m.beam(a + UP * h, b + UP * h, .012, .012, 'steel')
+
+# 옹벽의 끝을 막는다
+for s in B['strips']:
+    if not s['id'].startswith('pass'): continue
+    F, _ = frames(s); low = [i for i in range(len(F) - 1) if min(F[i][0].y, F[i + 1][0].y) < SOLID]; k = next(i for i in low if i + 1 not in low); j = next(i for i in low if i > k)
+    for i, z in ((k + 1, 1), (j, -1)): p, n, d = F[i]; h = PASS['w'] / 2 - .14; quad([p + n * h - UP * LIP, p - n * h - UP * LIP, p - n * h - UP * (p.y + .15), p + n * h - UP * (p.y + .15)], 'concrete', d * z)
+for x, y, z, r in B['piers']:
+    m.tube(x, z, -.4, .12, r * 1.7, r * 1.6, 'concrete', 20); pipe([(x, .1, z), (x, y - 1.7, z), (x, y - 1.15, z), (x, y - DEEP + .04, z)], [r, r, r * 1.5, r * 2.6], 'bridgeblue', 20)
 
 def block(x, z, a, w, d, y0, y1, mat='concrete', r=.25):
     """물에 잠기는 받침. a만큼 돌린 모서리를 다듬은 상자."""

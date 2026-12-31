@@ -56,7 +56,7 @@ const whereNow = () => {
   if (ride >= 0) return '수소트램';
   if (r !== 'outside') return names[r];
   if (walker.pos.x < -300 && inPolygon(walker.pos.x, walker.pos.z, quay) && (walker.pos.y ?? 0) < -2) return '건너편 물가 광장';
-  if (deckAt(walker.pos.x, walker.pos.z, walker.pos.y) !== null) return '보도교';
+  { const y = walker.pos.y ?? 0, h = deckAt(walker.pos.x, walker.pos.z, y); if (h !== null && Math.abs(h - y) < 0.3) return walker.pos.z > 280 || walker.pos.z < -300 ? '둘레길 육교' : '보도교'; }
   if (walker.pos.x > platform.x - 4 && walker.pos.x < square.x + 34 && Math.abs(walker.pos.z - square.z) < 34) return '중앙광장';
   const b = buildings.find((q) => Math.abs(walker.pos.x - q.at[0]) < q.half[0] + 34 && Math.abs(walker.pos.z - q.at[1]) < q.half[1] + 34);
   return b ? `${b.name} 앞` : names.outside;
