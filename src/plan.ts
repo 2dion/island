@@ -4,14 +4,16 @@ import { groundAt } from './ground.ts';
 export const plan = data;
 
 export interface Box { x0: number; x1: number; y0: number; y1: number; z0: number; z1: number }
-export type RoomId = 'lobby' | 'hall' | 'hall2' | 'after' | 'outside';
+export type RoomId = 'lobby' | 'hall' | 'hall2' | 'after' | 'refuge' | 'outside';
 export interface Point { x: number; z: number; y?: number }
 type Axis = 'x' | 'z';
 
-/** 벽에 뚫린 곳 하나. 문은 y0가 0이다. */
+/** 문이 놓인 층의 높이. 대피 공간의 방화문만 위층에 있다. */
+export const doorY = (d: { y?: number }) => d.y ?? 0;
+/** 벽에 뚫린 곳 하나. 문은 y0가 바닥이다. */
 interface Hole { a: number; b: number; y0: number; y1: number }
 function holesOn(axis: Axis, at: number): Hole[] {
-  const doors = plan.doors.filter((d) => d.axis === axis && d.at === at).map((d) => ({ a: d.c - d.w / 2, b: d.c + d.w / 2, y0: 0, y1: d.h }));
+  const doors = plan.doors.filter((d) => d.axis === axis && d.at === at).map((d) => ({ a: d.c - d.w / 2, b: d.c + d.w / 2, y0: doorY(d), y1: doorY(d) + d.h }));
   const wins = plan.windows.filter((w) => w.axis === axis && w.at === at)
     .flatMap((w) => w.c.map((c) => ({ a: c - w.w / 2, b: c + w.w / 2, y0: w.y0, y1: w.y1 })));
   return [...doors, ...wins];
@@ -132,9 +134,25 @@ export function drawSeat(hall: HallId, wheelchair: boolean, random = Math.random
   return list[Math.floor(random() * list.length)];
 }
 
+// ---- 대피 공간 ----
+const R = data.refuge, fireDoor = data.doors.find((d) => d.id === 'refuge')!, refugeRoom = data.rooms.find((r) => r.id === 'refuge')!;
+/** 뒤쪽 휠체어석과 같은 높이의 대피 공간에서 땅으로 내려가는 피난 계단. 3 m를 넘으므로 중간에 참을 둔다. z가 작아질수록 낮아진다. */
+export const refugeSteps: Box[] = (() => {
+  const out: Box[] = [], x = { x0: refugeRoom.x0 + data.wall / 2, x1: refugeRoom.x1 - data.wall / 2 };
+  let y = R.top, z1 = R.z; out.push({ ...x, y0: 0, y1: y, z0: z1, z1: refugeRoom.z1 - data.wall / 2 });
+  for (let k = 1; k < R.flight * 2; k++) { const long = k === R.flight ? R.rest : R.run; y -= R.rise; out.push({ ...x, y0: 0, y1: +y.toFixed(4), z0: +(z1 - long).toFixed(4), z1: +z1.toFixed(4) }); z1 -= long; }
+  return out;
+})();
+const inRefuge = (x: number, z: number) => x > refugeRoom.x0 && x < refugeRoom.x1 && z > refugeRoom.z0 && z < refugeRoom.z1;
+const refugeY = (z: number) => refugeSteps.find((s) => z >= s.z0)?.y1 ?? 0;
+/** 대피 공간에서 계단으로 내려가 밖으로 나가는 길 */
+export const refugeOut = [[-20.4, -15.6], [-20.4, -23.2], [-20.9, -23.7], [-24.2, -23.7]];
+
 const hallAt = (x: number, z: number): HallId | null => HALLS.find((h) => { const r = data.rooms.find((q) => q.id === h)!; return x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1; }) ?? null;
 /** 발밑 바닥의 높이. 통로와 그 위의 객석이 겹치는 곳에서는 지금 높이에 가까운 쪽이다. */
 export function floorAt(x: number, z: number, y = 0): number {
+  const way = y > 1.5 && Math.abs(x - fireDoor.at) < 0.3 && Math.abs(z - fireDoor.c) < fireDoor.w / 2; // 방화문의 문턱
+  if (way || inRefuge(x, z)) return way ? R.top : refugeY(z);
   const h = hallAt(x, z);
   if (!h) return z > 14 || x < -20 ? groundAt(x, z) : 0;
   const S = hallOf(h), u = Math.abs(x - S.cx);
@@ -196,15 +214,15 @@ export function buildSeating(h: HallId) {
 
 /** 옆벽의 흡음 패널(가운데 z)과 그 사이의 세로 조명. 문이 있는 칸에서는 문과 비상구 표지 위로 올린다. */
 export function buildHallWalls(h: HallId) {
-  const panels: { side: number; z: number; y0: number }[] = [], lights: { side: number; z: number; y0: number; y1: number }[] = [];
+  const panels: { side: number; z: number; y0: number; y1?: number }[] = [], lights: { side: number; z: number; y0: number; y1: number }[] = [];
   const S = hallOf(h), P = S.panel, r = data.rooms.find((q) => q.id === h)!, long = h === 'hall' ? 3.4 : 2;
   for (const side of [-1, 1]) {
     const doors = plan.doors.filter((d) => d.axis === 'x' && d.at === (side < 0 ? r.x0 : r.x1) && (d.from === h || d.to === h));
     for (let z = P.z0; z < P.z1; z += P.step) {
       const by = (at: number, w: number) => doors.find((d) => Math.abs(at - d.c) < d.w / 2 + w), pd = by(z, P.w / 2 + 0.05), l = z + P.step / 2, ld = by(l, 0.6);
-      panels.push({ side, z, y0: pd ? pd.h + 0.6 : 0.5 });
+      panels.push({ side, z, y0: pd ? doorY(pd) + pd.h + 0.6 : 0.5 }); if (pd && doorY(pd)) panels.push({ side, z, y0: 0.5, y1: S.headroom - 0.1 }); // 위층 문 아래의 통로
       if (l > r.z1 - 0.5) continue;
-      const y0 = Math.max(1.6, floorAt(S.cx + side * (S.wide - 0.1), l, 9) + 1.4, ld ? ld.h + 0.6 : 0);
+      const y0 = Math.max(1.6, floorAt(S.cx + side * (S.wide - 0.1), l, 9) + 1.4, ld ? doorY(ld) + ld.h + 0.6 : 0);
       lights.push({ side, z: l, y0, y1: y0 + long });
     }
   }
@@ -306,10 +324,10 @@ export function buildKiosks(): Box[] {
 /** 건물 안에서 사람이 지나갈 수 없는 것 전부. 보이는 벽과 같은 상자를 쓴다. */
 export function buildColliders(): Box[] {
   return [
-    ...buildWalls().filter((b) => b.y0 < 2), ...HALLS.flatMap((h) => buildSeating(h).solids), ...buildKiosks(),
+    ...buildWalls().filter((b) => b.y0 < 6), ...HALLS.flatMap((h) => buildSeating(h).solids), ...buildKiosks(),
     { x0: plan.shelf.x0, x1: plan.shelf.x1, y0: 0, y1: 2.2, z0: 0, z1: plan.shelf.z1 }, ...porchPosts(), ...lobbyBoxes(),
     { x0: plan.projector.x - plan.projector.half, x1: plan.projector.x + plan.projector.half, y0: 0, y1: 1.8, z0: plan.projector.z - plan.projector.half, z1: plan.projector.z + plan.projector.half },
-    ...plan.benches.map((b) => ({ ...b, y0: 0, y1: 0.45 })),
+    ...plan.benches.map((b) => ({ ...b, y0: 0, y1: 0.45 })), { ...R.bench, y0: R.top, y1: R.top + 0.45 },
   ];
 }
 

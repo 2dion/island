@@ -463,11 +463,11 @@ export function hillMaterial() {
 }
 
 // ---- 실내 ----
-export type Room = 'lobby' | 'hall' | 'hall2' | 'after';
-export const ROOMS: Room[] = ['lobby', 'hall', 'after', 'hall2'];
+export type Room = 'lobby' | 'hall' | 'hall2' | 'after' | 'refuge';
+export const ROOMS: Room[] = ['lobby', 'hall', 'after', 'hall2', 'refuge'];
 /** 방마다 한 점에서 둘러본 그림. 반짝이는 재질에 방이 비친다. scene.ts가 채운다. */
-export const mirrorOf: Record<Room, any> = { lobby: null, hall: null, hall2: null, after: null };
-export const probeAt = (r: Room) => { const b = plan.rooms.find((q) => q.id === r)!; return new Vector3((b.x0 + b.x1) / 2, r === 'hall' ? 9 : r === 'hall2' ? 4 : 2.2, (b.z0 + b.z1) / 2); };
+export const mirrorOf: Record<Room, any> = { lobby: null, hall: null, hall2: null, after: null, refuge: null };
+export const probeAt = (r: Room) => { const b = plan.rooms.find((q) => q.id === r)!; return new Vector3((b.x0 + b.x1) / 2, ({ hall: 9, hall2: 4, refuge: 5 } as Record<string, number>)[r] ?? 2.2, (b.z0 + b.z1) / 2); };
 const roomBox = (r: Room) => { const b = plan.rooms.find((q) => q.id === r)!; return [vec3(b.x0, 0, b.z0), vec3(b.x1, b.h, b.z1)] as const; };
 const empty = new Texture(); empty.image = { width: 0, height: 0 } as any;
 /** 방을 상자로 보고, 보는 자리에서 실제로 비칠 곳을 찾아 읽는다. */
@@ -490,7 +490,7 @@ function bumped(name: string, k: number): any {
 }
 const roughOf = (name: string): any => { const e = entry(name), r = e.rough ?? (e.tex ? MEAN[e.tex] : 0.7); return e.tex && fine ? clamp(relief(e.tex).z.sub(MEAN[e.tex]).add(r), 0.05, 1) : float(r); };
 const f0Of = (name: string, a: any) => mix(vec3(0.04), a, entry(name).metal ?? 0);
-const lampAt: Record<Room, number> = { lobby: 6, hall: 24, hall2: 8.6, after: 4.4 };
+const lampAt: Record<Room, number> = { lobby: 6, hall: 24, hall2: 8.6, after: 4.4, refuge: 6.3 };
 /** 구운 빛에는 방향이 없으므로, 천장 쪽에서 온다고 보고 요철만큼 밝기를 고친다. */
 const lean = (room: Room, n: any) => {
   const c = probeAt(room), l = normalize(vec3(room === 'after' ? c.x : mix(positionWorld.x, c.x, 0.35), lampAt[room], room === 'after' ? positionWorld.z : mix(positionWorld.z, c.z, 0.5)).sub(positionWorld));

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildColliders, buildHallWalls, buildTactile, buildWalls, buildWindows, drawSeat, floorAt, hallOf, HALLS, isHall, lift, liftTop, lobbyBoxes, moveWithWalls, onLift, plan, restBenches, roomAt, routeOut, routeToSeat, rowZ, seatName, seats, seatsOf, seatStand, shelfSlots, shutGates, swing, type Point } from '../src/plan.ts';
+import { buildColliders, doorY, buildHallWalls, buildTactile, buildWalls, buildWindows, drawSeat, floorAt, hallOf, HALLS, isHall, lift, liftTop, lobbyBoxes, moveWithWalls, refugeOut, onLift, plan, restBenches, roomAt, routeOut, routeToSeat, rowZ, seatName, seats, seatsOf, seatStand, shelfSlots, shutGates, swing, type Point } from '../src/plan.ts';
 
 import { berth, buildings, CARS, crossing, crossings, groundAt, inPolygon, junctions, keepOnIsland, loop, medianAt, nearest, onTrack, outdoorWalls, outline, paths, platform, ROAD, road, roadY, spot, square, stopAt, track } from '../src/ground.ts';
 import { sunAt } from '../src/sky.ts';
@@ -21,7 +21,7 @@ const near = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z) < 0.05;
 
 for (const d of plan.doors) {
   test(`${d.name}: 양쪽에서 지나간다`, () => {
-    const at = (s: number): Point => (d.axis === 'z' ? { x: d.c, z: d.at + s } : { x: d.at + s, z: d.c });
+    const at = (s: number): Point => (d.axis === 'z' ? { x: d.c, z: d.at + s, y: doorY(d) } : { x: d.at + s, z: d.c, y: doorY(d) });
     const a = at(-1.5), b = at(1.5);
     assert.deepEqual(new Set([roomAt(a), roomAt(b)]), new Set([d.from, d.to]), '도면에 적힌 두 방을 잇지 않는다');
     assert.ok(near(walk(a, b), b), '한쪽에서 막힌다');
@@ -60,8 +60,8 @@ test('문과 창 앞에 조명, 패널, 처마, 서가, 벤치가 겹치지 않�
     const { panels, lights } = buildHallWalls(h), r = plan.rooms.find((q) => q.id === h)!, w = hallOf(h).panel.w / 2;
     for (const d of plan.doors) if (d.axis === 'x' && (d.from === h || d.to === h)) {
       const side = d.at === r.x0 ? -1 : 1;
-      const clear = (z0: number, z1: number, y0: number, what: string) => assert.ok(z1 < d.c - d.w / 2 - 0.02 || z0 > d.c + d.w / 2 + 0.02 || y0 > d.h + 0.4, `${what}이 ${d.name}에 걸린다`);
-      for (const p of panels) if (p.side === side) clear(p.z - w, p.z + w, p.y0, '패널');
+      const clear = (z0: number, z1: number, y0: number, what: string, y1 = 99) => assert.ok(y1 < doorY(d) || z1 < d.c - d.w / 2 - 0.02 || z0 > d.c + d.w / 2 + 0.02 || y0 > doorY(d) + d.h + 0.4, `${what}이 ${d.name}에 걸린다`);
+      for (const p of panels) if (p.side === side) clear(p.z - w, p.z + w, p.y0, '패널', p.y1);
       for (const l of lights) if (l.side === side) clear(l.z - 0.03, l.z + 0.03, l.y0, '조명');
     }
   }
@@ -94,7 +94,7 @@ test('좌석: 겹치지 않고, 앞사람 머리 위로 스크린이 보이고, 
 
 test('출구: 관람실마다 둘 이상이고, 너비의 합이 바닥 100 m²에 0.6 m를 넘는다', () => { // 건축물의 피난·방화구조 등의 기준에 관한 규칙 제10조
   for (const h of HALLS) {
-    const r = plan.rooms.find((q) => q.id === h)!, area = (r.x1 - r.x0 - 0.4) * (r.z1 - r.z0 - 0.4), outs = plan.doors.filter((d) => d.from === h || d.to === h);
+    const r = plan.rooms.find((q) => q.id === h)!, area = (r.x1 - r.x0 - 0.4) * (r.z1 - r.z0 - 0.4), outs = plan.doors.filter((d) => (d.from === h || d.to === h) && d.id !== 'refuge'); // 대피 공간의 문은 출구에 넣지 않는다
     assert.ok(outs.length >= 2 && outs.every((d) => d.w >= 1.5));
     assert.ok(outs.reduce((s, d) => s + d.w, 0) >= (area / 100) * 0.6, `${h}의 출구가 좁다`);
   }
@@ -267,7 +267,7 @@ test('정류장은 하나이고 중앙광장에 있다. 광장은 시네마테�
 });
 
 test('비상구가 흩어져 있고, 승강기가 입장하는 길을 막지 않는다', () => {
-  const outs = plan.doors.filter((d) => d.from === 'hall' || d.to === 'hall'), r = plan.rooms.find((q) => q.id === 'hall')!;
+  const outs = plan.doors.filter((d) => (d.from === 'hall' || d.to === 'hall') && d.id !== 'refuge'), r = plan.rooms.find((q) => q.id === 'hall')!;
   const corner = (d: (typeof outs)[number]) => { const [x, z] = d.axis === 'x' ? [d.at, d.c] : [d.c, d.at]; return `${x < 0 ? '왼' : '오른'}쪽 ${z < (r.z0 + r.z1) / 2 ? '앞' : '뒤'}`; };
   assert.equal(new Set(outs.map(corner)).size, 4, '네 귀퉁이에 하나씩이어야 한다');
   const S = hallOf('hall'), inner = plan.lift.x0 - 0.05, solid = buildColliders();
@@ -290,4 +290,20 @@ test('상영관 문은 모두 나가는 쪽으로 열리고, 열린 문짝이 �
     for (const e of [-1, 1]) { const a = d.c + e * d.w / 2, [x0, x1, z0, z1] = d.axis === 'z' ? [a - 0.1, a + 0.1, v - w, v + w] : [v - w, v + w, a - 0.1, a + 0.1];
       assert.ok(!boxes.some((b) => b.x0 < x1 && b.x1 > x0 && b.z0 < z1 && b.z1 > z0), `${d.name}의 문짝이 가구에 부딪힌다`); }
   }
+});
+
+test('대피 공간: 뒤쪽 휠체어석에서 턱 없이 들어가고, 계단으로 밖에 나가고, 휠체어 두 대가 돌 수 있다', () => {
+  const R = plan.refuge, room = plan.rooms.find((r) => r.id === 'refuge')!, r = seats.find((q) => q.rear && q.bay)!;
+  lift.y = 0;
+  assert.equal(R.top, liftTop);
+  let p = seatStand(r); const start = p.y;
+  for (const q of [{ x: -17.6, z: -15 }, { x: -20.3, z: -15 }]) { p = walk(p, q); assert.ok(near(p, q), `(${q.x}, ${q.z})에 가지 못한다 (${p.x}, ${p.z})`); assert.equal(p.y, start); }
+  assert.equal(roomAt(p), 'refuge');
+  for (const [x, z] of R.spots) { const q = walk(p, { x, z }); assert.ok(near(q, { x, z })); assert.equal(q.y, start); }
+  for (const [x, z] of refugeOut) { p = walk(p, { x, z }); assert.ok(near(p, { x, z }), `(${x}, ${z})에서 막힌다 (${p.x}, ${p.z})`); }
+  assert.equal(roomAt(p), 'outside'); assert.ok(Math.abs(p.y!) < 0.05);
+  assert.equal(floorAt(-18, -15, 0), 0, '아래 통로에서 위로 튀어 오른다');
+  const low = walk({ x: -18.4, z: -15, y: 0 }, { x: -20.5, z: -15 }); assert.equal(roomAt(low), 'hall', '아래 통로에서 벽을 지나간다');
+  assert.ok(R.rise <= 0.18 && R.run >= 0.26 && R.rise * R.flight <= 3, '계단의 단이나 참이 기준을 벗어난다'); // 피난·방화구조 규칙 제15조
+  assert.ok(Math.abs(R.rise * R.flight * 2 - R.top) < 1e-6); assert.ok(room.x1 - room.x0 - plan.wall >= 1.5);
 });

@@ -1,6 +1,6 @@
 // tools/look.mjs가 정한 자리에서 사진을 찍을 때만 불러온다(주소에 ?photo).
 import { U } from './look';
-import { isHall, lift, roomAt } from './plan';
+import { floorAt, isHall, lift, roomAt } from './plan';
 import { nextOf } from './posts';
 import type { Post } from './posts';
 import type { Stage } from './scene';
@@ -18,7 +18,7 @@ export async function setup(stage: Stage, posts: Post[]) {
     stage.cinema.setScreen(hall, screen ? posts[0] : null, screen > 1, ''); stage.cinema.setEcho(posts[0], nextOf(posts[0], posts)); stage.cinema.curtain(open > 0);
     let out = '';
     for (let i = 0; i < 3; i++) {
-      stage.cinema.update(9, { x, z }, room, true);
+      stage.cinema.update(9, { x, z, y: floorAt(x, z, eye - 1.2) }, room, true);
       stage.aim({ x, z }, eye, (yaw * Math.PI) / 180, pitch, aim, hall);
       info.reset(); stage.render(room, 9);
       out = `삼각형 ${info.render.triangles}, 그리기 ${info.render.drawCalls}`;

@@ -3,7 +3,7 @@ import { berth, buildings, outline, loop, platform, road, square } from './groun
 import { Minimap } from './minimap';
 import { phase, ready } from './progress';
 import { U } from './look';
-import { drawSeat, hallOf, isHall, LIFT, lift, liftTop, onLift, plan, restBenches, roomAt, routeOut, routeToSeat, seatName, seatStand, type HallId, type Seat } from './plan';
+import { drawSeat, hallOf, isHall, LIFT, lift, liftTop, onLift, plan, refugeOut, restBenches, roomAt, routeOut, routeToSeat, seatName, seatStand, type HallId, type Seat } from './plan';
 import { directorOf, hallFor, loadPosts, meta, nextOf, postsAt, renderPost, search, type Post } from './posts';
 import { choose as chooseQuality, chosen, level } from './quality';
 import { Stage } from './scene';
@@ -108,6 +108,7 @@ function updateCard() {
   if (bench >= 0) return next
     ? card(`이어 읽을 글은 「${next.post.title}」예요(${next.why}).`, ['이 글 표 뽑기', () => again(next!.post)], ['일어서기', getUp])
     : card('여운 길의 의자에 앉아 있어요.', ['일어서기', getUp]);
+  if (roomAt(walker.pos) === 'refuge') return card(['불이 나면 여기서 기다려요. 방화문이 불과 연기를 막고, 벽의 인터폰으로 직원을 불러 함께 내려갑니다.', '불이 났을 때 기다리는 대피 공간이에요.'], ['계단으로 나가기', () => guide(refugeOut, Math.PI / 2)]);
   if (roomAt(walker.pos) === 'hall' && onLift(walker.pos)) return card('휠체어 승강기예요.', lift.y ? ['내려가기', () => ride2(0)] : ['올라가기', () => ride2(liftTop)]);
   if (step === 'ticket') return atSeat()
     ? card([`여기가 ${seatName(seat)}, 표에 적힌 자리예요. 앉으면 불이 꺼지고 글이 시작됩니다.`, `${seatName(seat)}, 표에 적힌 자리예요.`], ['자리에 앉기', sit])
