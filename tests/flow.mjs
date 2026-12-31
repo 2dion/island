@@ -144,7 +144,10 @@ async function details() {
 
   // 휴대폰: 왼쪽을 밀면 걷고, 미는 동안 안내가 사라졌다가 손을 떼면 돌아온다
   const t = await visit('touch', { ...phone, deviceScaleFactor: 1 });
-  await t.press('바로 내리기'); await t.page.waitForTimeout(1500);
+  await t.press('바로 내리기');
+  const hint = (p) => p.evaluate(() => getComputedStyle(document.querySelector('#hint')).display);
+  await t.page.waitForFunction(() => getComputedStyle(document.querySelector('#hint')).display === 'flex', null, { timeout: 20000 });
+  await t.page.waitForTimeout(7000); assert.equal(await hint(t.page), 'none', '밀지 않아도 5초 뒤에는 조작 안내가 사라져야 한다');
   const { height: high } = t.page.viewportSize(), covered = await t.page.evaluate(() => document.querySelector('#card').offsetHeight);
   assert.ok(covered < high * 0.18, `안내 카드가 화면을 너무 가린다(${covered}/${high})`);
   await t.shot('1-idle');
@@ -156,6 +159,7 @@ async function details() {
   await t.shot('3-steer');
   assert.ok(await t.page.evaluate(() => document.querySelector('#stick').className === 'on rush'), '끝까지 밀어도 빨라지지 않는다');
   await touch('touchEnd');
+  assert.ok(await t.page.evaluate(() => localStorage.getItem('island-hint')), '밀어 본 것을 기억하지 않는다');
   await t.page.waitForFunction(() => getComputedStyle(document.querySelector('#card')).opacity === '1', null, { timeout: 20000 });
   assert.equal(await opacity(), 1); await t.shot('4-after');
   await t.press('메뉴'); await t.shot('5-menu');

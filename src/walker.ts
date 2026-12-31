@@ -31,6 +31,8 @@ export class Walker {
   private stick = { id: -1, x: 0, y: 0, dx: 0, dy: 0, moved: 0, at: 0 };
   /** 화면을 밀어 걷거나 둘러보는 중 */
   get steering() { return (this.stick.id >= 0 && this.stick.moved > 10) || (this.look.id >= 0 && this.look.moved > 10); }
+  /** 손가락으로 밀기 시작했을 때 */
+  onPush = () => {};
   private look = { id: -1, x: 0, y: 0, moved: 0, at: 0 };
   private route: number[][] | null = null;
   private face = 0;
@@ -66,7 +68,7 @@ export class Walker {
           this.glance.pitch = Math.max(-1.2, Math.min(1.2, this.glance.pitch + dy)); this.glance.rest = 1.2;
         } else { this.yaw += dx; this.pitch = Math.max(-1.2, Math.min(1.2, this.pitch + dy)); }
         this.look.moved += Math.abs(e.clientX - this.look.x) + Math.abs(e.clientY - this.look.y);
-        this.look.x = e.clientX; this.look.y = e.clientY;
+        this.look.x = e.clientX; this.look.y = e.clientY; if (e.pointerType === 'touch' && this.look.moved > 10) this.onPush();
       }
     });
     const up = (e: PointerEvent) => {
@@ -84,7 +86,7 @@ export class Walker {
 
   private push(e: PointerEvent) {
     const dx = (e.clientX - this.stick.x) / 44, dy = (e.clientY - this.stick.y) / 44, far = Math.hypot(dx, dy), m = Math.max(1, far);
-    this.stick.moved = Math.max(this.stick.moved, far * 44); if (this.stick.moved < 6) return;
+    this.stick.moved = Math.max(this.stick.moved, far * 44); if (this.stick.moved < 6) return; this.onPush();
     this.rush = far > 1.7; // 끝까지 밀면 빨리 걷는다
     this.stick.dx = dx / m; this.stick.dy = dy / m; this.drawStick();
   }

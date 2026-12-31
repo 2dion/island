@@ -469,6 +469,12 @@ $('credits').textContent = `${site.source} 하늘과 재질 사진, 나무: Poly
 // ---- 매 장면 ----
 const foot = { x: 0, z: 0, run: 0 };
 let steered = -1e4;
+// 밀어 걷는 법은 처음 온 사람에게 잠깐만 알린다. 한 번 밀거나 5초가 지나면 사라지고, 밀어 본 기기에서는 다시 나오지 않는다.
+const HINT = 'island-hint';
+let hintTimer = 0;
+const endHint = () => document.body.classList.add('steered');
+try { if (localStorage.getItem(HINT)) endHint(); } catch { /* 저장할 수 없으면 올 때마다 5초 보인다 */ }
+walker.onPush = () => { if (ride >= 0 || document.body.classList.contains('riding')) return; endHint(); try { localStorage.setItem(HINT, '1'); } catch { /* 위와 같다 */ } };
 let drawn = '', last = 0, cap = 2, frames = 0, since = 0, slow = 0;
 const ease = (k: number) => k * k * (3 - 2 * k);
 function frame(now: number) {
@@ -479,7 +485,8 @@ function frame(now: number) {
   const go = (v: number, to: number, s: number) => (v < to ? Math.min(to, v + dt * s) : Math.max(to, v - dt * s));
   moveLift(dt);
   // 휴대폰에서 화면을 미는 동안에는 안내와 단추를 치운다.
-  if (walker.steering) { steered = now; document.body.classList.add('steered'); if (more) { more = ''; updateCard(); } if (!$('menu').hidden) closeMenu(); }
+  if (!hintTimer && ride < 0 && document.body.dataset.ready) hintTimer = window.setTimeout(endHint, 5000);
+  if (walker.steering) { steered = now; if (more) { more = ''; updateCard(); } if (!$('menu').hidden) closeMenu(); }
   document.body.classList.toggle('steering', now - steered < 450);
   { // 걸은 만큼 발소리를 낸다
     const d = Math.hypot(walker.pos.x - foot.x, walker.pos.z - foot.z); foot.x = walker.pos.x; foot.z = walker.pos.z;
