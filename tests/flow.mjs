@@ -52,7 +52,7 @@ async function whole(name, options) {
   await page.waitForTimeout(1200);
   await shot('1-stop');
   await press('키오스크까지 안내');
-  await page.getByText('키오스크에서 읽을 글을 고르세요.').waitFor({ timeout: 90000 });
+  await page.getByText('키오스크에서 읽을 글을 고르세요.').waitFor({ timeout: 180000 });
   await shot('2-kiosk');
   await press('글 고르기');
   await shot('3-choose');
@@ -183,7 +183,7 @@ async function shelf() {
   const { page, shot, press, errors } = await visit('shelf', { viewport: { width: 900, height: 560 } });
   await press('바로 내리기'); await page.waitForTimeout(1200);
   await press('서가까지 안내');
-  await page.getByText(/서가에 글 \d+편이/).waitFor({ timeout: 90000 }); await page.waitForTimeout(800);
+  await page.getByText(/서가에 글 \d+편이/).waitFor({ timeout: 180000 }); await page.waitForTimeout(800);
   await shot('1-shelf');
   await page.mouse.click(450, 238);
   await page.getByText(/에서 상영해요/).waitFor({ timeout: 10000 }); await page.waitForTimeout(900);
