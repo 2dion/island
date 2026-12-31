@@ -20,7 +20,7 @@ const spin = (p: any, a: any) => vec3(p.x.mul(cos(a)).add(p.z.mul(sin(a))), p.y,
 /** 접어 담은 방향을 편다. */
 const unfold = (e: any) => { const o = e.xy.mul(2).sub(1), y = float(1).sub(abs(o.x)).sub(abs(o.y)), t = clamp(y.negate(), 0, 1); return normalize(vec3(o.x.add(select(o.x.greaterThanEqual(0), t.negate(), t)), y, o.y.add(select(o.y.greaterThanEqual(0), t.negate(), t)))); };
 /** 뿌리의 높이. 보도교 건너 육지는 섬보다 낮다. */
-const soil = select(root.x.lessThan(-330), SHORE, 0) as any;
+const soil = select(root.x.lessThan(-370), SHORE, 0) as any;
 const sway = (h: any) => sin(time.mul(1.1).add(root.x.mul(0.13)).add(root.y.mul(0.09))).mul(h).mul(h).mul(0.0011).mul(float(1).sub(U.calm));
 
 function leafMaterial(map: string, at: any, position: any) {

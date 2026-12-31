@@ -10,7 +10,7 @@ from lib import *
 from mathutils.bvhtree import BVHTree
 reset()
 
-FLOOR, ZS = .35, -2.4      # 바닥 높이, 앞머리가 굽기 시작하는 자리
+FLOOR, ZS, TOPN = .35, -2.4, 3.245      # 바닥 높이, 앞머리가 굽기 시작하는 자리, 위를 보는 지붕이 시작하는 높이
 def shoulder(y): return .995 + math.sqrt(max(0, .33 ** 2 - (y - 2.92) ** 2))
 # 높이마다의 (반너비, 앞머리 길이). 앞머리는 허리에서 가장 앞으로 나오고 위로 갈수록 눕는다.
 PROF = [(.2, 1.295, 1.0), (.3, 1.312, 1.045), (.48, 1.325, 1.1), (.64, 1.325, 1.145), (.85, 1.325, 1.2), (1.0, 1.325, 1.222), (1.27, 1.325, 1.188), (1.6, 1.325, 1.085), (1.95, 1.325, .97), (2.2, 1.325, .888), (2.45, 1.325, .806),
@@ -36,7 +36,7 @@ def normal(s, u, y):
     y0, y1 = max(YS[0], y - e), min(YS[-1] - .001, y + e); dy = skin(s, u, y1) - skin(s, u, y0)
     if u[0] == 'z': du = Vector((0, 0, -1))
     else: a0, a1 = max(0, u[1] - .02), min(math.pi / 2, u[1] + .02); du = skin(s, ('a', a1), y) - skin(s, ('a', a0), y)
-    if y > 3.245: return Vector((0, 1, 0))
+    if y > TOPN: return Vector((0, 1, 0))
     n = du.cross(dy)
     if n.length < 1e-9: return Vector((0, 1, 0))
     n.normalize()
@@ -405,7 +405,8 @@ def shade(m, rays=150, reach=1.8):
             row.append(max(0, memo[key]))
         m.shade.append(row)
 
-out = [car('cab'), car('mid'), car('cen')]
-for m in out: shade(m)
-export(os.path.join(ROOT, 'build/tram.glb'), [m.make() for m in out])
-for m in out: print(m.name, sum(len(f) - 2 for f in m.f))
+if __name__ == '__main__':      # models/shuttle.py가 위의 도구를 빌려 쓴다
+    out = [car('cab'), car('mid'), car('cen')]
+    for m in out: shade(m)
+    export(os.path.join(ROOT, 'build/tram.glb'), [m.make() for m in out])
+    for m in out: print(m.name, sum(len(f) - 2 for f in m.f))

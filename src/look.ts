@@ -178,7 +178,7 @@ export function seaMaterial() {
 /** R 풀이 돋는 자리, G 풀밭이 있는 자리. island.ts가 그린다. */
 export const groundMap = new Texture(blank as unknown as HTMLImageElement);
 groundMap.generateMipmaps = false; groundMap.minFilter = LinearFilter; groundMap.flipY = false; groundMap.needsUpdate = true;
-export const GROUND = [-335, -565, 790, 1330];
+export const GROUND = [-375, -565, 790, 1330];
 const ground = () => texture(groundMap, positionWorld.xz.sub(vec2(GROUND[0], GROUND[1])).div(vec2(GROUND[2], GROUND[3])));
 
 // ---- 재질의 바탕 ----

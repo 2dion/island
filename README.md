@@ -2,7 +2,7 @@
 
 이디온섬(理知蘊島). 글 목록 대신, 걸어 들어가 자리에 앉아 글을 읽는 블로그입니다. https://2dion.github.io/island/
 
-무인 수소트램으로 중앙광장에 도착해 시네마테크 로비의 키오스크나 서가에서 글을 고르고, 표를 받아 바닥의 화살표를 따라 상영관에 앉으면 불이 꺼지고 스크린이 글을 읽는 화면이 됩니다. 1분이면 읽는 글은 작은 2관에서, 나머지는 1관에서 상영합니다. 다 읽으면 여운 길로 나와 의자에 앉거나 이어 읽을 글을 고릅니다. 도서관, 미술관, 컨벤션 센터, 메가 아레나, 웰니스 센터, 전망대, 여객 터미널은 지금 바깥 모습만 있습니다.
+무인 수소트램으로 북쪽 정류장에 도착해 시네마테크 로비의 키오스크나 서가에서 글을 고르고, 표를 받아 바닥의 화살표를 따라 상영관에 앉으면 불이 꺼지고 스크린이 글을 읽는 화면이 됩니다. 1분이면 읽는 글은 작은 2관에서, 나머지는 1관에서 상영합니다. 다 읽으면 여운 길로 나와 의자에 앉거나 이어 읽을 글을 고릅니다. 도서관, 미술관, 컨벤션 센터, 메가 아레나, 웰니스 센터, 전망대, 여객 터미널은 지금 바깥 모습만 있습니다.
 
 ## 쓰는 법
 
@@ -23,7 +23,7 @@ npm run deploy      # 검사하고 빌드해서 gh-pages 브랜치에 올린다
 | 파일 | 내용 |
 | --- | --- |
 | `src/plan.json`, `plan.ts` | 시네마테크 도면. 벽, 문, 창, 좌석, 처마, 안내 길의 치수가 여기에만 있고 보이는 벽과 막히는 벽이 같은 상자다 |
-| `src/places.json`, `ground.ts` | 여덟 건물의 자리, 섬의 길과 광장, 도로의 단면과 교차로와 건널목, 땅의 높이, 복선 트램 선로와 마주 보는 승강장 |
+| `src/places.json`, `ground.ts` | 여덟 건물의 자리, 섬의 길과 광장, 도로의 단면과 교차로와 건널목, 땅의 높이, 복선 트램 선로와 두 정류장, 여객 터미널까지 걷는 두 길, 셔틀이 서는 자리, 광장에서 마창대교까지 비워 두는 시야(`sight`) |
 | `src/shape.ts` | 섬의 윤곽선과, 그 선에서 안팎으로 물린 선을 구하는 셈 |
 | `src/bridge.ts` | 보도교와 둘레길 육교 둘. 상판의 선과 높이, 난간, 다리 위에서 걷는 자리. 모형(`models/bridge.py`)도 이 자료를 읽는다 |
 | `src/progress.ts` | 처음 불러올 때의 진행 막대 |
@@ -33,12 +33,14 @@ npm run deploy      # 검사하고 빌드해서 gh-pages 브랜치에 올린다
 | `src/green.ts` | 나무(가까우면 잎 판, 멀면 열여섯 방향 그림)와 잔디 |
 | `src/cinema.ts` | 문, 키오스크, 게시판, 스크린, 화살표, 막과 영사기의 빛, 비상구 표지, 여운 길의 벽 |
 | `src/shelf.ts`, `sound.ts` | 로비 서가(글 한 편이 포스터나 DVD 하나), 그 자리에서 만드는 소리(처음에는 꺼짐) |
-| `src/island.ts`, `sky.ts` | 섬의 바깥, 트램의 움직임, 한국 시간으로 구한 해 |
+| `src/island.ts`, `sky.ts` | 섬의 바깥, 트램과 셔틀의 움직임, 한국 시간으로 구한 해 |
 | `src/scene.ts`, `walker.ts` | 눈(카메라)과 빛, 걷기와 안내 |
 | `src/main.ts`, `posts.ts` | 읽는 흐름. 글은 2dion.com의 `index.island.json`에서 읽고, 다른 주소에서는 `src/feed.json` 사본을 쓴다 |
 | `src/archive.json` | 예전 블로그(티스토리, 워드프레스)에서 옮겨 온 영화와 영상 글. `place` 칸이 글을 둘 건물이다. 이미지는 넣지 않았다 |
 | `src/type.ts`, `font.css` | 섬의 글자. `font.css`는 `tools/fonts.py`가 만든다 |
 | `models/*.py` | Blender로 만드는 모형과 방마다 굽는 빛 |
+
+좌표는 시네마테크 정문 안쪽이 원점이고 x가 동쪽, z가 남쪽(m)이다. 시네마테크를 섬에서 옮길 때는 시네마테크 대신 섬의 나머지 자료를 민다. 그래야 구운 빛과 도면을 그대로 쓴다.
 
 ## 모형을 다시 만들기
 
@@ -48,7 +50,7 @@ Python 3.11에 `bpy`가 필요하다.
 node tools/plan-out.ts                 # 도면을 Blender가 읽을 모양으로
 python3.11 models/cinema.py --draft    # 30초. 모양과 밝기를 볼 때
 python3.11 models/cinema.py            # 약 20분. 올릴 품질. --rooms hall2 --layer lamp 처럼 하나만 구울 수도 있다. 메모리가 모자라면 끊기니 다른 무거운 일과 함께 돌리지 않는다
-python3.11 models/town.py && python3.11 models/props.py && python3.11 models/tram.py && python3.11 models/bridge.py
+python3.11 models/town.py && python3.11 models/props.py && python3.11 models/tram.py && python3.11 models/bridge.py && python3.11 models/shuttle.py
 node tools/pack.mjs                    # build/*.glb를 줄여 public/model/로
 NODE_PATH=$(npm root -g) node tools/look.mjs plaza:day:-20,44,-15,0.06,1.6   # 정한 자리에서 사진 찍기
 ```

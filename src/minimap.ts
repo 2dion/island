@@ -1,6 +1,6 @@
 // 늘 떠 있는 작은 지도. 북쪽이 위이고 걷는 사람이 가운데다. 시네마테크에 들어가면 평면도로 바뀐다. 누르면 섬 지도가 열린다.
 import { quay, strips } from './bridge';
-import { buildings, loop, outline, paths, plaza, road, square, tracks } from './ground';
+import { buildings, halts, loop, outline, paths, plaza, road, square, tracks } from './ground';
 import { plan } from './plan';
 import { FONT } from './type';
 
@@ -54,7 +54,7 @@ export class Minimap {
     const label = (t: string, x: number, z: number) => { const [u, v] = at(x, z); if (Math.hypot(u - css / 2, v - css / 2) > css / 2 - 12) return; c.strokeText(t, u, v); c.fillStyle = INK; c.fillText(t, u, v); };
     if (s.inside) for (const r of plan.rooms) label(r.name, (r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2);
     else {
-      if (!small) { for (const b of buildings) label(b.name, b.at[0], b.at[1]); label('중앙광장', square.x, square.z); }
+      if (!small) { for (const b of buildings) label(b.name, b.at[0], b.at[1]); label('중앙광장', square.x, square.z); for (const h of halts) label(h.name, h.east.x, h.east.z); }
       // 멀리 있는 시네마테크는 가장자리의 점으로 방향을 알린다.
       const [u, v] = at(buildings[0].at[0], buildings[0].at[1]), d = Math.hypot(u - css / 2, v - css / 2), edge = css / 2 - 7;
       if (d > edge) { c.fillStyle = MARK; c.beginPath(); c.arc(css / 2 + ((u - css / 2) * edge) / d, css / 2 + ((v - css / 2) * edge) / d, 4, 0, 7); c.fill(); }

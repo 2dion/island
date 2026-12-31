@@ -1,22 +1,23 @@
 // 섬의 바깥: 땅과 길, 바다, 하늘, 산, 육지의 집, 나무와 등, 일곱 건물의 외형, 트램.
 import { tactileMesh } from './tactile.ts';
 import {
-  BufferAttribute, BufferGeometry, CanvasTexture, Group, Matrix4, Mesh, MeshBasicNodeMaterial,
+  BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Group, Matrix4, Mesh, MeshBasicNodeMaterial,
   Path, PlaneGeometry, Quaternion, Shape, ShapeGeometry, ShapeUtils, SphereGeometry, SRGBColorSpace, Vector2, Vector3, type Material, type Object3D,
 } from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { color, mix, texture } from 'three/tsl';
 import { write } from './cinema';
 import {
-  buildings, CARS, corners, crossing, crossings, dipAt, down, inPolygon, inset, junctions, kerbs, LANES, loop, loopLength, loopY, medianAt, medians, nearest, offset, outline, parkedWalls, paths, pick, PLAT, platform, platformWest, plaza, pockets, RAIL, ROAD, road, roadY,
-  slabs, spot, square, toTrack, tracks, up, walkY, type Track,
+  buildings, CARS, corners, crossing, crossings, dipAt, down, haltCrossings, halts, haltZones, inPolygon, inset, inSight, lengthOf, junctions, kerbs, LANES, loop, loopLength, loopY, medianAt, medians, nearest, offset, outline, parkedWalls, paths, pick, northWalk, PLAT, plaza, pockets, RAIL, ROAD, road, roadY,
+  shuttleStops, slabs, southWalk, spot, square, toTrack, tracks, up, walkY, type Platform, type Track,
 } from './ground';
 import { atGate, atPass, green as park, passes, SHORE } from './bridge';
 import { inward } from './shape';
 import { Green, lawn, type Kind, type Plant } from './green';
 import { GROUND, grassMaterial, groundMap, hillMaterial, outside, railMaterial, roadMaterial, shadeMaterial, seaMaterial, skyMaterial, townMaterial, U } from './look';
 import table from './materials.json';
-import { put, scatter, type Part } from './models';
+import { asset } from './asset';
+import { put, readParts, scatter, type Part } from './models';
 import { plan } from './plan';
 import { level } from './quality';
 import site from './site.json';
@@ -76,6 +77,7 @@ export class Island {
   readonly group = new Group();
   readonly sky = new Mesh(new SphereGeometry(5000, 32, 20), skyMaterial());
   private trams: Tram[] = [];
+  private shuttle: Shuttle | null = null;
   private green!: Green;
   private grass: Object3D | null = null;
 
@@ -87,14 +89,14 @@ export class Island {
     const look = (m: string) => outside(m) as Material;
     for (const b of buildings) {
       if (b.id === 'cinema') continue;
-      const g = new Group(); g.position.set(b.at[0], 0, b.at[1]); g.updateMatrix(); g.updateMatrixWorld(true);
+      const g = new Group(); g.position.set(b.at[0], 0, b.at[1]); g.rotation.y = ((b.turn ?? 0) * Math.PI) / 180; g.updateMatrix(); g.updateMatrixWorld(true);
       put(g, town[b.id], look, true); this.group.add(g);
     }
     this.buildProps(props);
     put(this.group, bridge.bridge, look, true);
-    const sign = this.board([['2dion Island', 240, 46]], '#ffb347', 480, 64), info = this.board([['다음', 60, 30], ['중앙광장', 210, 46], ['Central Plaza', 480, 36]], '#8fdcff', 640, 72), dark = new Mesh(new PlaneGeometry(3.7, 8.1).rotateX(-Math.PI / 2).translate(0, 0.02, 0), shadeMaterial());
+    const sign = this.board([['2dion Island', 240, 46]], '#ffb347', 480, 64), infos = halts.map((h) => this.board([['다음', 60, 30], [h.name, 230, 46], [h.en, 490, 36]], '#8fdcff', 640, 72)), dark = new Mesh(new PlaneGeometry(3.7, 8.1).rotateX(-Math.PI / 2).translate(0, 0.02, 0), shadeMaterial());
     for (const t of tracks) {
-      const set = new Tram(t);
+      const set = new Tram(t), info = infos[t === up ? 0 : 1];
       CARS.forEach(({ part, long }, i) => {
         const g = new Group(), body = new Group();
         if (i > 2) body.rotation.y = Math.PI;
@@ -135,14 +137,15 @@ export class Island {
         for (const [r, k, q] of [[last, j, i - 1], [last, j + 1, i - 1], [now, j, i], [last, j + 1, i - 1], [now, j + 1, i], [now, j, i]] as [number[][], number, number][]) { const w = place(r[k][0], q); pos.push(w[0], r[k][1], w[1]); lane.push(r[k][0], q === i ? s : lastAt); let u = r[0][0]; for (let h = 1; h <= k; h++) u -= Math.hypot(r[h][0] - r[h - 1][0], r[h][1] - r[h - 1][1]); wrap.push(u / size, (q === i ? s : lastAt) / size); }
       last = now; lastAt = s;
     });
-    if (!pos.length) return;
+    if (!pos.length) return null;
     const g = new BufferGeometry();
     g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3)); g.setAttribute('lane', new BufferAttribute(new Float32Array(lane), 2));
     g.setAttribute('uv', new BufferAttribute(new Float32Array(wrap), 2)); g.computeVertexNormals();
-    const m = new Mesh(g, mat); m.receiveShadow = true; m.renderOrder = layer * 0.01; this.group.add(m);
+    const m = new Mesh(g, mat); m.receiveShadow = true; m.renderOrder = layer * 0.01; this.group.add(m); return m;
   }
 
-  private stopZone = pick(down.line, down.stop - 24, crossing.track + 2.4, 6);
+  /** 두 선로 사이를 돌로 덮는 구간: 정류장 둘과 보도교 건널목 */
+  private stopZones = [...haltZones, [crossing.track - 2.4, crossing.track + 2.4]].map(([a, b]) => pick(down.line, a, b, 6));
   /** 땅의 지도. R은 풀이 돋는 자리, G는 풀밭이 있는 자리(차도와 낮춘 보도는 뚫는다). */
   private mask(box: number[], foot: Line) {
     const k = 1.55, el = document.createElement('canvas'); el.width = box[2] * k; el.height = box[3] * k;
@@ -152,7 +155,7 @@ export class Island {
     const ink = (v: string) => { c.fillStyle = c.strokeStyle = v; };
     ink('#0f0'); c.fillRect(box[0], box[1], box[2], box[3]); ink('#ff0'); trace(outline, true); c.fill();
     ink('#0f0');
-    strip(outline, 3.5, true); for (const t of tracks) for (const e of [1, -1]) strip(offset(t.line, e * RAIL.at), RAIL.band * 2); strip(offset(this.stopZone, PAIR / 2), PAIR + RAIL.wide * 2 + 0.4); strip(inset(9), 6.5, true); for (const [p, w] of paths) strip(p, w + 0.5);
+    strip(outline, 3.5, true); for (const t of tracks) for (const e of [1, -1]) strip(offset(t.line, e * RAIL.at), RAIL.band * 2); for (const z of this.stopZones) strip(offset(z, PAIR / 2), PAIR + RAIL.wide * 2 + 0.4); strip(inset(9), 6.5, true); for (const [p, w] of paths) strip(p, w + 0.5);
     for (const s of [...slabs, foot]) { trace(s, true); c.fill(); strip(s, 0.5, true); }
     const rect = (a: number, b: number, d: number, e: number) => c.fillRect(a - 0.3, b - 0.3, d - a + 0.6, e - b + 0.6);
     for (const b of buildings) if (b.id !== 'cinema') rect(b.at[0] - b.half[0] - 9, b.at[1] - b.half[1] - 9, b.at[0] + b.half[0] + 9, b.at[1] + b.half[1] + 9);
@@ -228,7 +231,7 @@ export class Island {
       this.lay([ribbon(part, 13.25, 13.25, 1, -1.6), ribbon(part, -13.25, -13.25, -1.6, 1), ribbon(part, 12.95, 12.95, -1.6, 1), ribbon(part, -12.95, -12.95, 1, -1.6), ribbon(part, 13.25, 12.95, 1, 1), ribbon(part, -12.95, -13.25, 1, 1)], 'concrete', 0);
 
     // 잔디 선로: 홈이 있는 레일을 콘크리트 띠에 묻고 그 사이는 풀밭이다. 정류장과 건널목에서는 돌로 덮는다.
-    this.sweep(this.stopZone, () => [[PAIR + RAIL.wide, 0], [-RAIL.wide, 0]], slab, { size: 1.6 });
+    for (const z of this.stopZones) this.sweep(z, () => [[PAIR + RAIL.wide, 0], [-RAIL.wide, 0]], slab, { size: 1.6 });
     const rail = railMaterial() as Material;
     for (const t of tracks) for (const e of [1, -1]) this.sweep(cut(t.line, 6), () => [[e * RAIL.at + RAIL.band, 0], [e * RAIL.at - RAIL.band, 0]], rail, { layer: 2 });
     for (const [mat, layer] of [['tactx', 6], ['tactile', 7]] as const) {
@@ -273,10 +276,10 @@ export class Island {
   private buildFar(props: Record<string, Part[]>) {
     const far = 7000, sea = new Mesh(flat([[-far, -far], [far, -far], [far, far], [-far, far]], [outline], site.sea), seaMaterial());
     this.group.add(sea);
-    const { step, half, y } = site.hills, n = (2 * half) / step + 1, pos = new Float32Array(n * n * 3), idx: number[] = [];
+    const { step, half, x: x0, y } = site.hills, n = (2 * half) / step + 1, pos = new Float32Array(n * n * 3), idx: number[] = [];
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const k = j * n + i;
-      pos.set([-half + i * step, y[k], -half + j * step], k * 3);
+      pos.set([x0 - half + i * step, y[k], -half + j * step], k * 3);
       if (i + 1 < n && j + 1 < n && Math.max(y[k], y[k + 1], y[k + n], y[k + n + 1]) > -12) idx.push(k, k + n, k + 1, k + 1, k + n, k + n + 1);
     }
     const g = new BufferGeometry();
@@ -315,13 +318,13 @@ export class Island {
 
   /** 보도교가 닿는 육지: 물가의 비탈과 갓돌, 돌로 포장한 광장과 둥근 잔디밭 */
   private buildQuay() {
-    const shore = cut((site.land[0] as Line).filter(([x, z]) => Math.hypot(x + 385, z - 104) < 520), 8), Y = SHORE, out = nearest(-380, 104, offset(shore, 3)).d < nearest(-380, 104, shore).d ? 1 : -1;
+    const shore = cut((site.land[0] as Line).filter(([x, z]) => Math.hypot(x + 425, z - 104) < 520), 8), Y = SHORE, out = nearest(-420, 104, offset(shore, 3)).d < nearest(-420, 104, shore).d ? 1 : -1;
     const band = (a: number, b: number, ya: number, yb: number) => (out > 0 ? ribbon(shore, b, a, yb, ya) : ribbon(shore, -a, -b, ya, yb));
     this.lay([band(0, 5, Y, -5.4)], 'concrete', 0);
     this.lay([band(-0.7, 0.05, Y + 0.02, Y + 0.02)], 'limestone', 2);
     const ring = (r: number) => Array.from({ length: 48 }, (_, i) => { const a = (i / 24) * Math.PI; return [park.x + r * Math.cos(a), park.z + r * Math.sin(a)]; });
     // 광장은 걷는 곳보다 조금 넓게 깔고, 물가의 갓돌까지 잇는다.
-    const wide = [[-385.6, 104], [-453, 158.6], [-478, 142], [-484, 92], [-478, 26], [-456.5, 9.8]];
+    const wide = [[-425.6, 104], [-493, 158.6], [-518, 142], [-524, 92], [-518, 26], [-496.5, 9.8]];
     this.lay([flat(wide, [ring(park.r)], Y)], 'paving', 1);
     this.lay([ribbon(ring(park.r + 0.2), 0.25, -0.25, Y + 0.012, Y + 0.012, true)], 'granite', 2);
     const lawn = new Mesh(flat(ring(park.r), [], Y + 0.01), grassMaterial() as Material); lawn.receiveShadow = true; this.group.add(lawn);
@@ -330,11 +333,12 @@ export class Island {
   private buildProps(props: Record<string, Part[]>) {
     const look = (m: string) => outside(m) as Material;
     const busy = (x: number, z: number, pad: number) => !inPolygon(x, z, outline) || nearest(x, z, outline, true).d < 13 || nearest(x, z, road).d < 14.6 || nearest(x, z, loop).d < 9.2 || toTrack(x, z) < 5.5 || atGate(x, z, 2 + pad) || atPass(x, z, 2.4 + pad) || inPolygon(x, z, slabs.at(-1)!)
-      || inPolygon(x, z, plaza) || Math.hypot(x - square.x, z - square.z) < square.r + 2 + pad || (x < square.x && x > platformWest.x && Math.abs(z - square.z) < 17 + pad) || paths.some(([p, w]) => nearest(x, z, p).d < w / 2 + pad) || buildings.some((b) => Math.abs(x - b.at[0]) < b.half[0] + 8 + pad && Math.abs(z - b.at[1]) < b.half[1] + 8 + pad);
+      || inPolygon(x, z, plaza) || Math.hypot(x - square.x, z - square.z) < square.r + 2 + pad || halts.some((h) => Math.hypot(x - h.east.x, z - h.east.z) < 32 && toTrack(x, z) < 11 + pad) || paths.some(([p, w]) => nearest(x, z, p).d < w / 2 + pad) || buildings.some((b) => Math.abs(x - b.at[0]) < b.half[0] + 8 + pad && Math.abs(z - b.at[1]) < b.half[1] + 8 + pad);
     const plants: Plant[] = [], spots: number[][] = [];
     const paved = [...slabs, ...buildings.map((b) => { const [w, d] = [b.half[0] + 9, b.half[1] + 9]; return [[-w, -d], [w, -d], [w, d], [-w, d]].map(([x, z]) => [b.at[0] + x, b.at[1] + z]); })];
     // 나무는 흙에만 심는다. 돌바닥 위의 자리는 버린다.
-    const add = (x: number, z: number, kind: Kind, size: number) => !paved.some((p) => inPolygon(x, z, p)) && plants.push({ kind, x, z, turn: rnd() * 6.28, size });
+    // 광장에서 마창대교까지의 시야에는 나무를 심지 않는다.
+    const add = (x: number, z: number, kind: Kind, size: number) => !inSight(x, z, 5) && !paved.some((p) => inPolygon(x, z, p)) && plants.push({ kind, x, z, turn: rnd() * 6.28, size });
     const plant = (x: number, z: number, kinds: Kind[], pad = 1.6, gap = 5) => {
       if (busy(x, z, pad) || spots.some((s) => Math.hypot(s[0] - x, s[1] - z) < gap)) return;
       spots.push([x, z]); const kind = kinds[(rnd() * kinds.length) | 0];
@@ -346,13 +350,13 @@ export class Island {
     for (const [l, w] of paths) for (const s of [w / 2 + 2.9, -w / 2 - 2.9]) for (const [x, z] of cut(offset(l, s), 11)) plant(x, z, ['zelkova'], 1.2);
     for (const [x, z] of cut(inset(17), 11, true)) plant(x + rnd() * 5, z + rnd() * 5, PINE, 1.6, 4);
     for (let k = 0; k < 120; k++) { // 풀밭의 숲 덩어리
-      const cx = -300 + rnd() * 720, cz = -520 + rnd() * 1240, pine = rnd() < 0.5;
+      const cx = -340 + rnd() * 720, cz = -520 + rnd() * 1240, pine = rnd() < 0.5;
       for (let i = 0; i < 12; i++) plant(cx + (rnd() - 0.5) * 34, cz + (rnd() - 0.5) * 34, pine ? PINE : BROAD, 3, pine ? 3.4 : 5.5);
     }
     { // 보도교 건너 물가 광장: 잔디밭의 느티나무와, 걷는 곳의 끝을 두르는 나무
       for (const [a, r, k, q] of [[0.6, 9, 'zelkova', 1.0], [2.6, 10, 'zelkova', 1.15], [4.4, 9, 'ash', 0.95], [5.4, 13, 'shrub', 1]] as [number, number, Kind, number][]) add(park.x + r * Math.cos(a), park.z + r * Math.sin(a), k, q);
-      for (const [x, z] of cut([[-458, 164], [-483, 146], [-489, 92], [-483, 24]], 6)) { add(x - 1 + rnd(), z + rnd(), rnd() < 0.5 ? 'zelkova' : 'pine', 0.8 + rnd() * 0.35); add(x + 1.5, z + 3, 'shrub', 0.8 + rnd() * 0.4); }
-      for (let i = 0; i < 70; i++) { const x = -495 - rnd() * 90, z = -10 + rnd() * 190; if (inPolygon(x, z, site.land[0] as Line)) add(x, z, rnd() < 0.5 ? 'pine2' : 'zelkova', 0.8 + rnd() * 0.5); }
+      for (const [x, z] of cut([[-498, 164], [-523, 146], [-529, 92], [-523, 24]], 6)) { add(x - 1 + rnd(), z + rnd(), rnd() < 0.5 ? 'zelkova' : 'pine', 0.8 + rnd() * 0.35); add(x + 1.5, z + 3, 'shrub', 0.8 + rnd() * 0.4); }
+      for (let i = 0; i < 70; i++) { const x = -535 - rnd() * 90, z = -10 + rnd() * 190; if (inPolygon(x, z, site.land[0] as Line)) add(x, z, rnd() < 0.5 ? 'pine2' : 'zelkova', 0.8 + rnd() * 0.5); }
     }
     this.kerbside(9, (x, z, _u, _v, i) => { if (i % 3) add(x, z, 'ash', 0.72 + rnd() * 0.14); });
     for (const [a, b] of medians) for (let s = a + 3; s < b - 3; s += 3.2) { const e = medianAt(s); if (e && e[1] - e[0] > 2.6) { const p = spot(road, s, (rnd() - 0.5) * 0.5); if (inPolygon(p.x, p.z, inset(6))) add(p.x, p.z, 'shrub', 0.42 + rnd() * 0.12); } }
@@ -360,9 +364,25 @@ export class Island {
 
     this.signals(props, look);
 
-    put(this.group, props.stop.map((p) => ({ ...p, at: at(platform.x, 0, platform.z, platform.yaw).multiply(p.at) })), look, true);
-    put(this.group, props.side.map((p) => ({ ...p, at: at(platformWest.x, 0, platformWest.z, platformWest.yaw).multiply(p.at) })), look, true);
+    for (const h of halts) for (const [parts, q] of [[props.stop, h.east], [props.side, h.west]] as const) put(this.group, parts.map((p) => ({ ...p, at: at(q.x, 0, q.z, q.yaw).multiply(p.at) })), look, true);
+    this.buildRoof(props.frame);
     this.buildSigns(props.sign);
+  }
+  /** 북쪽 정류장에서 여객 터미널까지 가는 길의 지붕. 찻길을 건너는 자리와 양 끝은 비운다. */
+  private buildRoof(frame: Part[]) {
+    const total = lengthOf(northWalk), W = 3.05, Y = 3.12, top = 0.14, gap = crossings.filter((c) => c.on === 'loop').map((c) => c.ends).find(([a]) => nearest(a[0], a[1], northWalk).d < 2)!;
+    const open = (x: number, z: number) => gap.some(([a, b]) => Math.hypot(x - a, z - b) < 5) || nearest(x, z, loop).d < ROAD.inner + 1.5;
+    const all = pick(northWalk, 9, total - 6, 2), spans: Line[] = []; let cur: Line = [];
+    for (const p of all) if (open(p[0], p[1])) { if (cur.length > 1) spans.push(cur); cur = []; } else cur.push(p);
+    if (cur.length > 1) spans.push(cur);
+    const places: Matrix4[] = [], caps: BufferGeometry[] = [];
+    for (const l of spans) {
+      for (const m of [this.sweep(l, () => [[W, Y], [W, Y + top], [-W, Y + top], [-W, Y]], outside('bronze') as Material, { layer: 0 }), this.sweep(l, () => [[-W, Y], [W, Y]], outside('timber') as Material, { layer: 0, size: 2 })]) if (m) m.castShadow = true;
+      const n = Math.round(lengthOf(l) / 6);
+      for (let i = 0; i <= n; i++) { const p = spot(l, 0.12 + ((lengthOf(l) - 0.24) * i) / n); places.push(at(p.x, 0, p.z, Math.atan2(p.ux, p.uz))); }
+      for (const [s, d] of [[0, -1], [lengthOf(l), 1]]) { const p = spot(l, s); caps.push(new BoxGeometry(W * 2, top, 0.04).translate(0, Y + top / 2, 0).applyMatrix4(at(p.x + p.ux * d * 0.02, 0, p.z + p.uz * d * 0.02, Math.atan2(p.ux, p.uz)))); }
+    }
+    scatter(this.group, frame, places, (m) => outside(m) as Material, true); this.lay(caps, 'bronze', 0);
   }
   /** 가로수 띠를 따라 step마다 한 자리씩 */
   private kerbside(step: number, each: (x: number, z: number, ux: number, uz: number, i: number) => void) {
@@ -377,20 +397,25 @@ export class Island {
   }
   /** 신호등. 멈춘 차가 올려다보도록 교차로와 건널목을 지난 자리에 선다. */
   private signals(props: Record<string, Part[]>, look: (m: string) => Material) {
-    const E = ROAD.half + 0.85, main: Matrix4[] = [], small: Matrix4[] = [], [n, s] = junctions, c = crossing.road;
+    const E = ROAD.half + 0.85, main: Matrix4[] = [], small: Matrix4[] = [], [n, s] = junctions;
     // [자리, 쪽]: 서쪽은 남으로, 동쪽은 북으로 간다.
-    for (const [q, e] of [[c + 4.5, -1], [c - 4.5, 1], [n + 11, -1], [n - 12, 1], [s + 12, -1], [s - 11, 1]]) { const p = spot(road, q, e * E); main.push(at(p.x, 0, p.z, Math.atan2(-p.ux, -p.uz) + (e > 0 ? Math.PI : 0))); }
+    for (const [q, e] of [...[crossing, ...haltCrossings].flatMap((c) => [[c.road + 4.5, -1], [c.road - 4.5, 1]]), [n + 11, -1], [n - 12, 1], [s + 12, -1], [s - 11, 1]]) { const p = spot(road, q, e * E); main.push(at(p.x, 0, p.z, Math.atan2(-p.ux, -p.uz) + (e > 0 ? Math.PI : 0))); }
     for (const q of crossings.filter((k) => k.on === 'road')) for (const e of [1, -1]) { const p = spot(road, q.s + (q.half + 0.7) * e, e * (E + 0.2)); small.push(at(p.x, 0, p.z, Math.atan2(p.uz * e, -p.ux * e))); }
     scatter(this.group, props.signal, main, look, true); scatter(this.group, props.pedestrian, small, look, true);
   }
 
   private buildSigns(sign: Part[]) {
     const all = [...buildings.filter((b) => b.id !== 'cinema').map((b) => ({ name: b.name, sub: b.topic, note: b.id === 'library' ? '문 앞에서 글을 읽을 수 있어요' : '지금은 바깥만 볼 수 있어요', m: this.signSpot(b) })),
-      { name: '2dion Island', sub: '중앙광장 정류장 · 북쪽으로', note: '동쪽의 둥근 돌바닥이 중앙광장이에요', m: at(platform.x + 1.2, PLAT.top, platform.z - 9.6, 0.2) },
-      { name: '2dion Island', sub: '중앙광장 정류장 · 남쪽으로', note: '광장과 보도교는 남쪽 끝 건널목으로', m: at(platformWest.x + 1.7, PLAT.top, platformWest.z - 9.2, 0.2) },
+      ...halts.flatMap((h, i) => [
+        { name: h.name, sub: '북쪽으로 가는 트램', note: i ? '웰니스 센터와 메가 아레나가 가까워요' : '시네마테크, 도서관, 미술관, 전망대가 가까워요', m: this.haltSign(h.east, 1.2, -9.6 * h.end) },
+        { name: h.name, sub: '남쪽으로 가는 트램', note: `건물은 ${h.end > 0 ? '남쪽' : '북쪽'} 끝 건널목을 건너서`, m: this.haltSign(h.west, 1.2, 9.6 * h.end) }]),
+      ...([[northWalk, 14, 4.2, '비를 맞지 않는 지붕 길'], [southWalk, 16, 4.6, '마창대교가 보이는 풀밭 길']] as [Line, number, number, string][]).map(([l, s, d, sub]) => {
+        const p = spot(l, s, d), m = lengthOf(l); return { name: '여객 터미널 가는 길', sub, note: `${Math.round(m / 10) * 10} m, 걸어서 ${Math.round(m / 67)}분쯤`, m: at(p.x, 0, p.z, Math.atan2(-p.ux, -p.uz)) };
+      }),
+      ...shuttleStops.map((s, i) => { const e = i ? -1 : 1, p = spot(loop, s + (i === 2 ? -5 : 5), e * (ROAD.inner + ROAD.walk + 0.4)); return { name: '무인 셔틀', sub: '두 정류장과 여객 터미널을 오가요', note: '짐이 있거나 걷기 힘든 분을 위한 셔틀이에요. 지금은 볼 수만 있어요', m: at(p.x, 0, p.z, Math.atan2(-e * p.uz, e * p.ux)) }; }),
       ...passes.map(([a, , b], i) => ({ name: '둘레길', sub: '한 바퀴 3.3 km', note: '찻길은 육교로 건너요. 붉은 길은 달리는 길이에요', m: this.passSign(i ? b : a) })),
-      { name: '보도교', sub: '건너편 육지의 물가 광장까지 걸어서', note: '계단 없이 휠체어로도 건널 수 있어요', m: at(-201.2, 0, 136.4, 0.9) },
-      { name: '중앙광장', sub: '북쪽 시네마테크, 도서관, 미술관, 전망대', note: '동쪽 컨벤션 센터, 여객 터미널. 남쪽 메가 아레나, 웰니스 센터', m: at(square.x - 9.5, 0, square.z - 11, -1.15) }];
+      { name: '보도교', sub: '건너편 육지의 물가 광장까지 걸어서', note: '계단 없이 휠체어로도 건널 수 있어요', m: at(-241.2, 0, 136.4, 0.9) },
+      { name: '중앙광장', sub: '북쪽 시네마테크, 도서관, 미술관, 전망대', note: '동쪽 컨벤션 센터, 여객 터미널. 남쪽 웰니스 센터, 메가 아레나', m: at(square.x - 9.5, 0, square.z - 11, -1.15) }];
     scatter(this.group, sign, all.map((a) => a.m), (m) => outside(m) as Material, true);
     for (const a of all) {
       const el = document.createElement('canvas'); el.width = 512; el.height = 560;
@@ -407,6 +432,8 @@ export class Island {
   }
   /** 육교가 시작하는 자리의 안쪽 가장자리. 달려오는 사람을 본다. */
   private passSign(s: number) { const l = inset(9), p = spot([...l, l[0]], s, 0), q = spot([...l, l[0]], s, inward * 4.3); return at(q.x, 0, q.z, Math.atan2(p.x - q.x, p.z - q.z)); }
+  /** 승강장 위의 안내판. a는 선로에서 멀어지는 쪽, l은 선로를 따르는 쪽 */
+  private haltSign(p: Platform, a: number, l: number) { const c = Math.cos(p.yaw), s = Math.sin(p.yaw); return at(p.x + a * c + l * s, PLAT.top, p.z - a * s + l * c, p.yaw - Math.PI / 2); }
   /** 안내판은 건물 앞에 선 사람의 오른쪽 앞에서 그 사람을 본다. */
   private signSpot(b: (typeof buildings)[number]) {
     const y = (b.yaw * Math.PI) / 180, fx = -Math.sin(y), fz = -Math.cos(y), rx = -fz, rz = fx, d = 5, r = 4.6;
@@ -420,18 +447,22 @@ export class Island {
   get tramYaw() { return this.mine.cars[0].rotation.y; }
   /** 손님이 탄 트램 */
   get tramAt() { const p = this.mine.cars[0].position; return [p.x, p.z]; }
-  /** 지금 보이는 트램들의 앞 칸(지도에 찍는다) */
-  get tramsAt() { return this.trams.filter((t) => t.group.visible).map((t) => [t.cars[0].position.x, t.cars[0].position.z]); }
-  idle(dt: number) { for (const t of this.trams) t.idle(dt); }
+  /** 지금 보이는 트램들의 앞 칸과 셔틀(지도에 찍는다) */
+  get tramsAt() { return [...this.trams.filter((t) => t.group.visible).map((t) => [t.cars[0].position.x, t.cars[0].position.z]), ...(this.shuttle ? [this.shuttle.at] : [])]; }
+  idle(dt: number, who?: { x: number; z: number }) { for (const t of this.trams) t.idle(dt); this.shuttle?.idle(dt, who); }
   /** 정류장에 서 있는 트램이 막는 자리 */
-  get parkedWalls() { return this.trams.flatMap((t) => (t.waiting ? t.walls : [])); }
+  get parkedWalls() { return [...this.trams.flatMap((t) => t.walls), ...(this.shuttle?.walls ?? [])]; }
   /** 손님을 태우고 정류장까지 left만큼 남은 자리로. 맞은편 트램은 제 갈 길을 간다. */
-  ride(left: number, dt: number) { this.mine.set(up.berth - up.way * left); for (const t of this.trams) if (t !== this.mine) t.idle(dt); }
+  ride(left: number, dt: number) { this.mine.set(up.berths[0] - up.way * left); for (const t of this.trams) if (t !== this.mine) t.idle(dt); this.shuttle?.idle(dt); }
   parked() { this.mine.park(); }
 
   /** 느린 기기에서는 나무를 줄이고 그림자를 끈다. */
   lighten() { this.green.lighten(); if (this.grass) this.grass.visible = false; }
-  grow() { return this.green.grow(); }
+  async grow() {
+    await this.green.grow();
+    // 셔틀은 멀리 있어 첫 장면이 열린 뒤에 받는다.
+    this.shuttle = new Shuttle(await readParts(await (await fetch(asset('./model/shuttle.glb'))).arrayBuffer()), this.board([['여객 터미널 셔틀', 240, 46]], '#ffb347', 480, 64)); this.group.add(this.shuttle.group);
+  }
   around(p: Vector3) { this.green.around(p); }
 }
 
@@ -439,31 +470,77 @@ export class Island {
 class Tram {
   readonly group = new Group();
   readonly cars: Group[] = [];
-  readonly walls;
   private s: number;
   private wait: number;
   private line: Track;
-  constructor(line: Track) { this.line = line; this.walls = parkedWalls(line); this.s = line.way > 0 ? 40 : line.berth; this.wait = line.way > 0 ? 6 : 14; this.group.visible = line.way < 0; }
+  private blocks;
+  constructor(line: Track) { this.line = line; this.blocks = line.berths.map((b) => parkedWalls(line, b)); this.s = line.way > 0 ? 40 : line.berths[0]; this.wait = line.way > 0 ? 6 : 14; this.group.visible = line.way < 0; }
   /** 앞 칸의 가운데가 선로의 s에 오도록 놓는다. */
   private place() {
     const { way, at: on } = this.line;
     this.cars.forEach((g, i) => { const { back, reach } = CARS[i], a = on(this.s - way * (back - reach)), b = on(this.s - way * (back + reach)); g.position.set((a.x + b.x) / 2, 0, (a.z + b.z) / 2); g.rotation.y = Math.atan2(b.x - a.x, b.z - a.z); });
   }
   set(s: number) { this.s = s; this.wait = 0; this.group.visible = true; this.place(); }
-  park() { this.set(this.line.berth); this.wait = 14; }
-  /** 정류장에 서 있는지 */
-  get waiting() { return this.wait > 0 && Math.abs(this.s - this.line.berth) < 0.2; }
+  park() { this.set(this.line.berths[0]); this.wait = 14; }
+  /** 서 있는 정류장. 달리는 중이면 -1 */
+  private get stand() { return this.wait > 0 ? this.line.berths.findIndex((b) => Math.abs(this.s - b) < 0.2) : -1; }
+  /** 정류장에 서 있으면 막는 자리 */
+  get walls() { return this.blocks[this.stand] ?? []; }
   idle(dt: number) {
-    const { way, length, berth } = this.line, from = way > 0 ? 40 : length - 40, to = length - from, left = (berth - this.s) * way; // left: 정류장까지 남은 거리
+    const { way, length, berths } = this.line, from = way > 0 ? 40 : length - 40, to = length - from;
     if (this.wait > 0) {
-      const gone = !this.waiting; this.wait -= dt;
+      const gone = this.stand < 0; this.wait -= dt;
       if (this.wait <= 0 && gone) { this.s = from; this.group.visible = true; }
       this.place(); return;
     }
-    const v = Math.min(12, 0.6 + Math.sqrt(2 * 0.9 * Math.abs(left))), next = left - v * dt;
-    if (left > 0 && next <= 0.05) { this.s = berth + way * 0.01; this.wait = 16; }
+    const berth = berths.filter((b) => (b - this.s) * way > 0).sort((a, b) => (a - b) * way)[0] ?? to, left = (berth - this.s) * way; // 다음 정류장까지 남은 거리
+    const past = Math.min(...berths.map((b) => ((this.s - b) * way > 0 ? (this.s - b) * way : Infinity))), v = Math.min(12, 0.6 + Math.sqrt(2 * 0.9 * Math.min(left, past))), next = left - v * dt;
+    if (berth !== to && next <= 0.05) { this.s = berth + way * 0.01; this.wait = 16; }
     else if ((to - this.s) * way < v * dt) { this.wait = 12; this.group.visible = false; }
     else this.s += way * v * dt;
     this.place();
+  }
+}
+
+/** 안쪽 도로를 오가는 무인 셔틀. 앞뒤가 같은 모양이라 끝에서 돌지 않고, 떠나면서 맞은편 차로로 건너간다. 사람이 앞에 있으면 기다린다. */
+class Shuttle {
+  readonly group = new Group();
+  private s = shuttleStops[0];
+  private way: 1 | -1 = 1;
+  private from = shuttleStops[0];
+  private side = -1.85;  // 지금 달리는 자리(도로 가운데에서 왼쪽이 +)
+  private wait = 8;
+  private shut = new Group();
+  private open = new Group();
+  constructor(parts: Record<string, Part[]>, sign: Material) {
+    for (const [g, n] of [[this.shut, 'shuttle'], [this.open, 'shuttle_open']] as const) put(g, parts[n], (m) => (m === 'tramsign' ? sign : outside(m)) as Material, true);
+    const under = new Mesh(new PlaneGeometry(2.5, 5.5).rotateX(-Math.PI / 2).translate(0, 0.02, 0), shadeMaterial()); under.renderOrder = 0.04;
+    this.group.add(this.shut, this.open, under); this.place(0);
+  }
+  get at() { return [this.group.position.x, this.group.position.z]; }
+  /** 서 있는 동안 막는 자리 */
+  get walls() {
+    const p = this.group.position, r = this.group.rotation.y;
+    return this.wait > 0 ? [-1.9, -1, 0, 1, 1.9].map((d) => { const x = p.x + d * Math.sin(r), z = p.z + d * Math.cos(r); return { x0: x - 0.85, x1: x + 0.85, y0: -1, y1: 2.7, z0: z - 0.85, z1: z + 0.85 }; }) : [];
+  }
+  private place(slip: number) {
+    const mean = (e: number) => { let x = 0, z = 0; for (let k = 0; k < 8; k++) { const q = spot(loop, this.s + e * (0.35 + k * 0.35), this.side); x += q.x / 8; z += q.z / 8; } return { x, z }; }, a = mean(-1), b = mean(1), l = Math.hypot(b.x - a.x, b.z - a.z), fx = ((b.x - a.x) / l) * this.way, fz = ((b.z - a.z) / l) * this.way; // 꺾인 선에서도 매끄럽게 돈다
+    this.group.position.set((a.x + b.x) / 2, loopY(this.side, this.s), (a.z + b.z) / 2); this.group.rotation.y = Math.atan2(-fx, -fz) + slip;
+    this.open.visible = this.wait > 1.2 && this.wait < 10.8; this.shut.visible = !this.open.visible;
+  }
+  idle(dt: number, who?: { x: number; z: number }) {
+    if (this.wait > 0) {
+      this.wait -= dt;
+      const end = (this.way > 0 && this.s >= shuttleStops[2]) || (this.way < 0 && this.s <= shuttleStops[0]);
+      if (this.wait <= 0) { this.from = this.s; if (end) this.way = this.way > 0 ? -1 : 1; }
+      this.place(0); return;
+    }
+    const p = this.group.position, r = this.group.rotation.y, f = [-Math.sin(r), -Math.cos(r)];
+    if (who) { const dx = who.x - p.x, dz = who.z - p.z, a = dx * f[0] + dz * f[1]; if (a > 0 && a < 7 && Math.abs(dx * f[1] - dz * f[0]) < 1.7) return; }
+    const next = shuttleStops.filter((s) => (s - this.s) * this.way > 0.01).sort((a, b) => (a - b) * this.way)[0], left = Math.abs(next - this.s), gone = Math.abs(this.s - this.from);
+    const step = Math.min(left, Math.min(2.8, 0.3 + Math.sqrt(1.2 * Math.min(left, gone))) * dt), was = this.side, lane = -1.85 * this.way;
+    this.s += step * this.way; this.side += Math.sign(lane - was) * Math.min(Math.abs(lane - was), step * 0.2);
+    if (left - step < 0.02) { this.s = next; this.wait = 12; }
+    this.place(step > 0 ? Math.atan2((this.side - was) * this.way, step) : 0);
   }
 }

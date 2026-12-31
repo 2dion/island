@@ -8,7 +8,7 @@ import site from './site.json' with { type: 'json' };
 export interface Strip { id: string; pts: number[][]; w: number[]; steps?: boolean }
 export const SHORE = -2.35;                         // 육지 쪽 광장의 높이
 export const SLOPE = 1 / 18;                        // 계단이 아닌 길의 가장 가파른 물매. 휠체어로 쉬지 않고 오른다.
-const near = { c: [-244.5, 135.2], r: 15.6, y: 0.8 }, far = { c: [-373.2, 103.1], r: 13.4, y: 0.8 }, cross = [-313.5, 118];
+const near = { c: [-284.5, 135.2], r: 15.6, y: 0.8 }, far = { c: [-413.2, 103.1], r: 13.4, y: 0.8 }, cross = [-353.5, 118];
 export const rings = [near, far];
 
 const mix = (a: number[], b: number[], t: number) => a.map((v, i) => v + (b[i] - v) * t);
@@ -40,12 +40,12 @@ const hoop = (id: string, { c, r, y }: typeof near): Strip => { const n = 96, pt
 const smooth = (p: number[][]) => p.slice(1).flatMap((b, i) => { const a = p[i], o = p[Math.max(0, i - 1)], c = p[Math.min(p.length - 1, i + 2)]; return Array.from({ length: 8 }, (_, k) => { const t = k / 8; return [0, 1].map((j) => 0.5 * (2 * a[j] + (b[j] - o[j]) * t + (2 * o[j] - 5 * a[j] + 4 * b[j] - c[j]) * t * t + (3 * a[j] - o[j] - 3 * b[j] + c[j]) * t * t * t)); }); }).concat([p.at(-1)!]);
 
 const HIGH = 3.25, LOW = -0.55, FLAT = 12;          // 엇갈리는 자리의 두 높이, 고리와 겹쳐 평평한 길이
-const over = [[-255.5, 146.8], cross, [-367, 91.5]], under = [[-245.9, 119.7], cross, [-375.8, 116.4]];
+const over = [[-295.5, 146.8], cross, [-407, 91.5]], under = [[-285.9, 119.7], cross, [-415.8, 116.4]];
 const pass = (l: number[][], y: number) => (all: number) => { const m = gap(l[0], l[1]); return [[0, near.y], [FLAT, near.y], [m, y], [all - FLAT, far.y], [all, far.y]]; };
 /** 섬 쪽의 두 입구: 산책로의 바깥 끝에서 바닥과 같은 높이로 시작한다. 하나는 나팔처럼 넓다. */
-const GATE = 0.012, gateA = [[-211.4, 143], [-230.6, 140.5]], gateB = [[-213.9, 153.9], [-241.8, 150.6]];
+const GATE = 0.012, gateA = [[-251.4, 143], [-270.6, 140.5]], gateB = [[-253.9, 153.9], [-281.8, 150.6]];
 /** 육지 쪽: 넓은 계단과, 물가를 따라 내려가는 긴 비탈길 */
-const stairs = [[-387.4, 101.5], [-414.6, 98.4]], ramp = smooth([[-374.4, 89.8], [-385.5, 86], [-398, 78.5], [-412, 68.5], [-427, 57], [-441.5, 44], [-451, 32]]);
+const stairs = [[-427.4, 101.5], [-454.6, 98.4]], ramp = smooth([[-414.4, 89.8], [-425.5, 86], [-438, 78.5], [-452, 68.5], [-467, 57], [-481.5, 44], [-491, 32]]);
 export const RISERS = 18, LANDING = 1.4;            // 계단의 단 수와 맨 위의 평평한 길이
 
 // ---- 둘레길 육교: 섬을 한 바퀴 도는 길이 간선도로와 만나는 두 곳을 찻길 위로 넘는다 ----
@@ -79,9 +79,9 @@ export const strips: Strip[] = [
 ];
 const last = strips.find((s) => s.id === 'ramp')!.pts;
 /** 육지 쪽 광장: 두 물가 사이의 뾰족한 땅. 걷는 사람은 여기까지 간다. */
-export const quay = [[-402, 105.5], [-407.5, 92], [-418, 77.5], [last.at(-1)![0] + 1.2, last.at(-1)![2] + 2], [last.at(-1)![0] - 1.6, last.at(-1)![2] - 2.2], [-470, 36], [-474, 92], [-462, 138], [-446, 149.5]];
+export const quay = [[-442, 105.5], [-447.5, 92], [-458, 77.5], [last.at(-1)![0] + 1.2, last.at(-1)![2] + 2], [last.at(-1)![0] - 1.6, last.at(-1)![2] - 2.2], [-510, 36], [-514, 92], [-502, 138], [-486, 149.5]];
 /** 광장 안의 둥근 잔디밭 */
-export const green = { x: -446, z: 88, r: 17 };
+export const green = { x: -486, z: 88, r: 17 };
 
 const closed = (l: number[][]) => [...l, l[0]];
 const EDGE = 0.45;                                  // 난간에서 떨어져 걷는 거리
@@ -95,7 +95,7 @@ function stepY(s: Strip, e: { p: number[] }) { const a = s.pts[0], l = gap(a, s.
 /** (x, z)에 있는 다리 바닥 가운데 y에서 디딜 수 있는 가장 높은 것. 모두 머리 위에 있으면 가장 낮은 것, 다리가 없으면 null */
 export function deckAt(x: number, z: number, y = 0): number | null {
   const all = around(x, z).flatMap((s) => { const e = hold(s, x, z); return e.d <= e.half / 2 ? [e.y] : []; });
-  if (x < -390 && inside(x, z, quay)) all.push(SHORE);
+  if (x < -430 && inside(x, z, quay)) all.push(SHORE);
   if (!all.length) return null;
   const low = all.filter((h) => h <= y + 0.3); return low.length ? Math.max(...low) : Math.min(...all);
 }
@@ -108,7 +108,7 @@ export function keepOnBridge(x: number, z: number, y: number): { x: number; z: n
     if (e.d <= r) return { x, z, d: 0 };
     take(e.p[0] + ((x - e.p[0]) * r) / e.d, e.p[2] + ((z - e.p[2]) * r) / e.d);
   }
-  if (x < -380 && Math.abs(SHORE - y) < 0.5) { if (inside(x, z, quay)) return { x, z, d: 0 }; const e = onto(closed(quay), x, z); take(e.p[0] + (e.p[0] - x) * 0.001, e.p[1] + (e.p[1] - z) * 0.001); }
+  if (x < -420 && Math.abs(SHORE - y) < 0.5) { if (inside(x, z, quay)) return { x, z, d: 0 }; const e = onto(closed(quay), x, z); take(e.p[0] + (e.p[0] - x) * 0.001, e.p[1] + (e.p[1] - z) * 0.001); }
   return best;
 }
 /** atPass는 육교의 자리, atGate는 보도교의 입구가 놓인 자리인지. 물가의 낮은 벽과 난간, 나무를 비운다. */

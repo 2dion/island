@@ -1,6 +1,6 @@
 // 바깥의 점자블록. 시네마테크 정문에서 온 길을 광장, 승강장, 건널목, 보도교 앞까지 끊김 없이 잇는다.
 // 선형(tactx)은 가는 쪽을, 점형(tactile)은 꺾이는 곳, 갈라지는 곳, 멈출 곳을 알린다. 판은 30 cm라 폭과 길이를 그 배수로 맞춘다.
-import { crossing, crossings, down, groundAt, kerbs, nearest, PLAT, platform, platformWest } from './ground.ts';
+import { beside, crossing, crossings, groundAt, halts, kerbs, LANES, nearest, PLAT, platform, type Platform } from './ground.ts';
 import { offset, outline } from './shape.ts';
 import { strips } from './bridge.ts';
 
@@ -25,18 +25,21 @@ function guide(pts: Pt[], from = 0, to = 0) {
 }
 
 // 승강장: a는 선로에서 멀어지는 쪽, l은 선로를 따르는 쪽
-const on = (p: typeof platform, a: number, l: number) => { const c = Math.cos(p.yaw), s = Math.sin(p.yaw); return [p.x + a * c + l * s, p.z - a * s + l * c]; };
-const FRONT = -PLAT.half + 0.72, WALK = -0.2, cut = crossing.track - down.stop; // 앞 경고 줄의 가운데, 승강장을 따라 걷는 줄, 건널목까지의 거리
-const spine = (() => { const a = on(platform, 0, 0), u = unit(a, on(platform, 1, 0)); return [0, a[1] - (a[0] / u[0]) * u[1]]; })(); // 정문에서 곧게 내려온 줄이 승강장 앞줄과 만나는 곳
-for (const [p, way] of [[platform, 1], [platformWest, -1]] as const) {
+const on = (p: Platform, a: number, l: number) => { const c = Math.cos(p.yaw), s = Math.sin(p.yaw); return [p.x + a * c + l * s, p.z - a * s + l * c]; };
+const FRONT = -PLAT.half + 0.72, WALK = -0.2, cut = 26.2; // 앞 경고 줄의 가운데, 승강장을 따라 걷는 줄, 건널목까지의 거리
+for (const h of halts) for (const [p, way] of [[h.east, h.end], [h.west, -h.end]] as const) {
   const along = unit(on(p, 0, 0), on(p, 0, way)), mid = on(p, WALK, 0), end = on(p, WALK, way * cut);
   row(on(p, FRONT, 0), along, PLAT.long * 2);                       // 승강장 끝의 경고
   row(mid, along, W); row(end, along, W);
   guide([mid, end], G, G);
   row(on(p, WALK - W, way * cut), along, 4.8);                      // 선로 앞의 경고
 }
-row([0, 107.4], [0, 1], W); row(spine, [0, 1], W);
-guide([[0, 107.4], spine], G, G); guide([spine, on(platform, WALK, 0)], G * 0.8, G);
+// 시네마테크 정문에서 광장을 지나 보도교 건널목까지. 두 선로의 앞에는 경고 줄을 둔다.
+const DOOR = [0, 21.15], WAY = -30, PAIR = LANES.up - LANES.down, before = beside(crossing.track, PAIR + 2.4), after = beside(crossing.track, -2.4), rails = unit(beside(crossing.track - 1, 0), beside(crossing.track, 0));
+row([0, 107.4], [0, 1], W); row(before, rails, 4.8); row(after, rails, 4.8); row(DOOR, [0, 1], W);
+guide([[0, 107.4], [0, 118], [-27, 118], [-60, 126], before], G, G);
+/** 북쪽 정류장과 시네마테크 사이에서 안쪽 도로를 건너는 건널목 */
+const home = crossings.findIndex((c) => c.on === 'loop' && c.ends.every(([x]) => Math.abs(x - WAY) < 2));
 
 /** 연석 위의 점에서 가장 가까운 연석과, 차도에서 멀어지는 쪽 */
 function kerbAt(x: number, z: number) {
@@ -47,11 +50,14 @@ function kerbAt(x: number, z: number) {
 crossings.forEach((c, i) => c.ends.forEach(([x, z], k) => {
   const { p, u, out } = kerbAt(x, z), edge = go(p, out, 0.9);
   row(go(p, out, 0.6), u, c.half * 2);
-  if (i) guide([edge, go(edge, out, 3)]);
-  else if (!k) guide([edge, on(platformWest, WALK, -cut)], 0, G);
+  const h = i > 0 && i <= halts.length ? halts[i - 1] : null;
+  if (h && !k) guide([edge, on(h.west, WALK, -h.end * cut)], 0, G);   // 도로를 건너 남행 승강장으로
+  else if (i === home) guide(z < -71.6 ? [edge, [WAY, -98], on(platform, 7, 0), on(platform, WALK, 0)] : [edge, [WAY, DOOR[1]], DOOR], 0, G);
+  else if (i) guide([edge, go(edge, out, 3)]);
+  else if (!k) guide([edge, after], 0, G);
   else { // 도로를 건너 보도교의 두 입구까지
-    const fork = [-203.4, 146], gate = (id: string) => { const s = strips.find((q) => q.id === id)!.pts, a = [s[0][0], s[0][2]]; return go(a, unit(a, [s[1][0], s[1][2]]), 0.5); };
-    guide([edge, go(edge, out, 3.3), [-112, 133.5], [-150, 145], fork, gate('gateA')]); guide([fork, gate('gateB')], G);
+    const fork = [-243.4, 146], gate = (id: string) => { const s = strips.find((q) => q.id === id)!.pts, a = [s[0][0], s[0][2]]; return go(a, unit(a, [s[1][0], s[1][2]]), 0.5); };
+    guide([edge, go(edge, out, 3.3), [-152, 133.5], [-190, 145], fork, gate('gateA')]); guide([fork, gate('gateB')], G);
   }
 }));
 // 육교의 비탈이 시작하는 곳: 걷는 쪽 반에만 놓아 달리는 길은 비워 둔다.
