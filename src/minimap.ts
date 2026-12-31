@@ -2,9 +2,10 @@
 import { quay, strips } from './bridge';
 import { buildings, loop, outline, paths, plaza, road, square, tracks } from './ground';
 import { plan } from './plan';
+import { FONT } from './type';
 
 const RANGE = { out: 150, in: 25 }; // 가운데에서 가장자리까지의 거리(m)
-const INK = '#1b1b1a', MARK = '#d9480f', FONT = '-apple-system, "Apple SD Gothic Neo", Pretendard, "Noto Sans KR", sans-serif';
+const INK = '#1b1b1a', MARK = '#d9480f';
 export interface Seen { x: number; z: number; yaw: number; inside: boolean; route: number[][] | null; trams: number[][] }
 
 export class Minimap {

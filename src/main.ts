@@ -1,3 +1,4 @@
+import './font.css';
 import './style.css';
 import { deckAt, quay, strips } from './bridge';
 import { buildings, inPolygon, outline, loop, platform, road, square } from './ground';
@@ -13,6 +14,7 @@ import site from './site.json';
 import { sound } from './sound';
 import { Walker } from './walker';
 import { Vector3 } from 'three/webgpu';
+import { fontFor } from './type';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = $<HTMLCanvasElement>('view'), reader = $('reader'), article = $('article'), kiosk = $<HTMLDialogElement>('kiosk');
@@ -470,7 +472,7 @@ when.onchange = async () => { await stage.setTime(when.value as When); dirty = t
 height.onchange = () => { tall = Number(height.value); stage.cinema.rise = tall > 1.4 ? 0.35 : 0; dirty = true; };
 const quality = $<HTMLSelectElement>('quality');
 quality.value = chosen; quality.onchange = () => chooseQuality(quality.value);
-$('credits').textContent = `${site.source} 하늘과 재질 사진, 나무: Poly Haven, ambientCG (CC0). 그리기: three.js, marked (MIT). 건물은 실제 있는 건물이 아니라 새로 지어 본 것입니다.`;
+$('credits').textContent = `${site.source} 하늘과 재질 사진, 나무: Poly Haven, ambientCG (CC0). 그리기: three.js, marked (MIT). 글자: IBM Plex Sans KR, IBM Plex Mono (OFL). 건물은 실제 있는 건물이 아니라 새로 지어 본 것입니다.`;
 
 // ---- 매 장면 ----
 const foot = { x: 0, z: 0, run: 0 };
@@ -566,6 +568,7 @@ async function start() {
   const id = decodeURIComponent(location.hash.replace(/^#read-/, ''));
   const linked = location.hash.startsWith('#read-') && posts.find((p) => p.id === id);
   if (!flat) {
+    await fontFor(posts.map((p) => p.title).join(''), posts.map((p) => p.body).join(''));
     stage.cinema.setPosts(postsAt(posts, 'cinema')); stage.cinema.shelf.fill(postsAt(posts, 'cinema'), 'year');
     walker.place([platform.x + 2.3, platform.z + 0.4], -1.05);
     if (!linked && !calm() && !query.has('skip')) { step = 'ride'; ride = 0; walker.yaw = 0; }

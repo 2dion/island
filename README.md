@@ -37,6 +37,7 @@ npm run deploy      # 검사하고 빌드해서 gh-pages 브랜치에 올린다
 | `src/scene.ts`, `walker.ts` | 눈(카메라)과 빛, 걷기와 안내 |
 | `src/main.ts`, `posts.ts` | 읽는 흐름. 글은 2dion.com의 `index.island.json`에서 읽고, 다른 주소에서는 `src/feed.json` 사본을 쓴다 |
 | `src/archive.json` | 예전 블로그(티스토리, 워드프레스)에서 옮겨 온 영화와 영상 글. `place` 칸이 글을 둘 건물이다. 이미지는 넣지 않았다 |
+| `src/type.ts`, `font.css` | 섬의 글자. `font.css`는 `tools/fonts.py`가 만든다 |
 | `models/*.py` | Blender로 만드는 모형과 방마다 굽는 빛 |
 
 ## 모형을 다시 만들기
@@ -51,6 +52,8 @@ python3.11 models/town.py && python3.11 models/props.py && python3.11 models/tra
 node tools/pack.mjs                    # build/*.glb를 줄여 public/model/로
 NODE_PATH=$(npm root -g) node tools/look.mjs plaza:day:-20,44,-15,0.06,1.6   # 정한 자리에서 사진 찍기
 ```
+
+새 글이나 안내에 새 글자가 많이 들어오면 `python3 -I tools/fonts.py 꾸러미폴더`로 글자 파일을 다시 만든다. 다시 만들지 않아도 빠진 한글은 따로 받아 그린다.
 
 하늘, 재질 사진, 나무는 Python(numpy, pillow)으로 다시 만든다. 나무만 모형을 미리 받아 두어야 한다.
 
@@ -69,6 +72,7 @@ python3 -I tools/trees.py 모형폴더 && node tools/trees.mjs
 - 산: Copernicus DEM GLO-30, © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved.
 - 재질 사진: [Poly Haven](https://polyhaven.com), [ambientCG](https://ambientcg.com) (CC0)
 - 하늘 사진과 나무, 풀 모형: [Poly Haven](https://polyhaven.com) (CC0). 나무는 jacaranda_tree, tree_small_02, pine_tree_01, searsia_lucida, 풀은 grass_bermuda_01, grass_medium_01을 줄이고 다시 색을 입혔다
+- 글자: [IBM Plex Sans KR, IBM Plex Mono](https://github.com/IBM/plex) (OFL 1.1, `public/font/OFL.txt`). 섬에 쓰인 글자만 남긴 고친 폰트라서 Island Sans, Island Mono라고 부른다
 - [three.js](https://threejs.org), [marked](https://marked.js.org) (MIT)
 
 섬의 건물은 실제로 있는 건물이 아니다. OpenStreetMap에 건물이 없는 육지의 주택가는 길을 따라 놓은 가상의 집이다.
