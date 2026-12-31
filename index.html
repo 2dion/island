@@ -3,23 +3,22 @@
 <head>
 <meta charset="utf-8">
 <title>2dion Island</title>
-<meta name="description" content="마산 앞바다의 섬을 걸어 다니며 글을 읽는 3D 블로그. 시네마테크의 키오스크나 서가에서 글을 고르고, 상영관 자리에 앉아 스크린에서 읽고, 여운 길로 나옵니다.">
+<meta name="description" content="마산 앞바다의 섬을 걸어 다니며 글을 읽는 3D 블로그. 시네마테크의 키오스크나 서가에서 글을 고르고, 상영관 자리에 앉아 스크린에서 읽고, 여운 길을 지나 로비로 돌아옵니다.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#c3d6e4">
 <link rel="icon" href="data:,">
-  <script type="module" crossorigin src="./assets/index-BDFC1irQ.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-CpmXR2uC.css">
+  <script type="module" crossorigin src="./assets/index-BqV6cVow.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-s5gXhRdt.css">
 </head>
 <body>
 <canvas id="view" aria-hidden="true"></canvas>
 <header>
   <h1>2dion Island</h1>
   <p id="where">불러오는 중</p>
-  <button id="mapButton" type="button">섬 지도</button>
   <button id="menuButton" type="button" aria-expanded="false" aria-controls="menu"><span class="wide">설정</span><span class="slim">메뉴</span></button>
 </header>
+<button id="mapButton" type="button" aria-label="섬 지도"><canvas id="mini" aria-hidden="true"></canvas></button>
 <section id="menu" hidden aria-label="설정">
-  <button id="mapInMenu" class="slim" type="button">섬 지도</button>
   <label for="when">시간 <select id="when"><option value="now">마산의 지금</option><option value="day">낮</option><option value="dusk">해 질 녘</option><option value="night">밤</option></select></label>
   <label for="height">눈높이 <select id="height"><option value="1.6">서서</option><option value="1.2">휠체어나 어린이</option></select></label>
   <label for="quality">화질 <select id="quality"><option value="auto">기기에 맞게</option><option value="high">높음</option><option value="mid">보통</option><option value="low">가벼움</option></select></label>
