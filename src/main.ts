@@ -1,5 +1,7 @@
+import './font.css';
 import './style.css';
-import { berth, buildings, outline, loop, platform, road, square } from './ground';
+import { deckAt, quay, strips } from './bridge';
+import { buildings, inPolygon, outline, loop, platform, road, square } from './ground';
 import { Minimap } from './minimap';
 import { phase, ready } from './progress';
 import { U } from './look';
@@ -12,6 +14,7 @@ import site from './site.json';
 import { sound } from './sound';
 import { Walker } from './walker';
 import { Vector3 } from 'three/webgpu';
+import { fontFor } from './type';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = $<HTMLCanvasElement>('view'), reader = $('reader'), article = $('article'), kiosk = $<HTMLDialogElement>('kiosk');
@@ -54,6 +57,8 @@ const whereNow = () => {
   const r = roomAt(walker.pos);
   if (ride >= 0) return '수소트램';
   if (r !== 'outside') return names[r];
+  if (walker.pos.x < -300 && inPolygon(walker.pos.x, walker.pos.z, quay) && (walker.pos.y ?? 0) < -2) return '건너편 물가 광장';
+  { const y = walker.pos.y ?? 0, h = deckAt(walker.pos.x, walker.pos.z, y); if (h !== null && Math.abs(h - y) < 0.3) return walker.pos.z > 280 || walker.pos.z < -300 ? '둘레길 육교' : '보도교'; }
   if (walker.pos.x > platform.x - 4 && walker.pos.x < square.x + 34 && Math.abs(walker.pos.z - square.z) < 34) return '중앙광장';
   const b = buildings.find((q) => Math.abs(walker.pos.x - q.at[0]) < q.half[0] + 34 && Math.abs(walker.pos.z - q.at[1]) < q.half[1] + 34);
   return b ? `${b.name} 앞` : names.outside;
@@ -402,14 +407,14 @@ const cabin = new Vector3();
 function rideOn(dt: number) {
   const left = RIDE - ride, v = Math.min(19, 0.35 + Math.sqrt(2 * 1.5 * left));
   ride = Math.min(RIDE, ride + v * dt);
-  stage.island.rideFrom(berth - RIDE + ride);
+  stage.island.ride(RIDE - ride, dt);
   if (ride >= RIDE) getOff();
 }
 
 // ---- 섬 지도 ----
 function drawMap() {
   const pts = (l: number[][]) => l.map((p) => p.join()).join(' ');
-  $('mapDrawing').innerHTML = `<svg viewBox="-335 -565 790 1330"><polygon points="${pts(outline)}" fill="#c9cfb4"/><polyline points="${pts(loop)}" fill="none" stroke="#a3a19c" stroke-width="8"/><polyline points="${pts(road)}" fill="none" stroke="#8b8a86" stroke-width="16"/><circle cx="${square.x}" cy="${square.z}" r="${square.r}" fill="#e6dfce"/><text x="${square.x}" y="${square.z + 9}" text-anchor="middle" font-size="24" font-weight="700" fill="#1b1b1a">광장</text>${
+  $('mapDrawing').innerHTML = `<svg viewBox="-335 -565 790 1330"><polygon points="${pts(outline)}" fill="#c9cfb4"/><polyline points="${pts(loop)}" fill="none" stroke="#a3a19c" stroke-width="8"/><polyline points="${pts(road)}" fill="none" stroke="#8b8a86" stroke-width="16"/>${strips.map((s) => `<polyline points="${s.pts.map((p) => `${p[0]},${p[2]}`).join(' ')}" fill="none" stroke="#e6dfce" stroke-width="7"/>`).join('')}<circle cx="${square.x}" cy="${square.z}" r="${square.r}" fill="#e6dfce"/><text x="${square.x}" y="${square.z + 9}" text-anchor="middle" font-size="24" font-weight="700" fill="#1b1b1a">광장</text>${
     buildings.map((b) => `<rect x="${b.at[0] - b.half[0]}" y="${b.at[1] - b.half[1]}" width="${b.half[0] * 2}" height="${b.half[1] * 2}" fill="${b.id === 'cinema' ? '#d9480f' : '#5e5d59'}"/>`).join('')
   }<circle cx="${walker.pos.x}" cy="${walker.pos.z}" r="17" fill="#1b1b1a" stroke="#f4f3ef" stroke-width="7"/></svg>`;
 }
@@ -470,7 +475,7 @@ when.onchange = async () => { await stage.setTime(when.value as When); dirty = t
 height.onchange = () => { tall = Number(height.value); stage.cinema.rise = tall > 1.4 ? 0.35 : 0; dirty = true; };
 const quality = $<HTMLSelectElement>('quality');
 quality.value = chosen; quality.onchange = () => chooseQuality(quality.value);
-$('credits').textContent = `${site.source} 하늘과 재질 사진, 나무: Poly Haven, ambientCG (CC0). 그리기: three.js, marked (MIT). 건물은 실제 있는 건물이 아니라 새로 지어 본 것입니다.`;
+$('credits').textContent = `${site.source} 하늘과 재질 사진, 나무: Poly Haven, ambientCG (CC0). 그리기: three.js, marked (MIT). 글자: IBM Plex Sans KR, IBM Plex Mono (OFL). 건물은 실제 있는 건물이 아니라 새로 지어 본 것입니다.`;
 
 // ---- 매 장면 ----
 const foot = { x: 0, z: 0, run: 0 };
@@ -486,7 +491,7 @@ const ease = (k: number) => k * k * (3 - 2 * k);
 function frame(now: number) {
   const dt = Math.min(0.05, (now - last) / 1000 || 0) * pace;
   last = now;
-  walker.tram = stage.island.waiting;
+  walker.trams = stage.island.parkedWalls;
   if (ride >= 0) rideOn(dt); else if (walker.enabled) walker.update(dt);
   const go = (v: number, to: number, s: number) => (v < to ? Math.min(to, v + dt * s) : Math.max(to, v - dt * s));
   moveLift(dt);
@@ -536,7 +541,7 @@ function frame(now: number) {
   }
   if (stage.render(room, calm() ? 9 : dt)) dirty = true;
   $('where').textContent = whereNow();
-  { const t = stage.island.tramAt, on = ride >= 0; mini.draw({ x: on ? t[0] : walker.pos.x, z: on ? t[1] : walker.pos.z, yaw: walker.lookYaw + (on ? stage.island.tramYaw : 0), inside: room !== 'outside', route: stage.cinema.route, tram: t }); }
+  { const t = stage.island.tramAt, on = ride >= 0; mini.draw({ x: on ? t[0] : walker.pos.x, z: on ? t[1] : walker.pos.z, yaw: walker.lookYaw + (on ? stage.island.tramYaw : 0), inside: room !== 'outside', route: stage.cinema.route, trams: stage.island.tramsAt }); }
   if (step !== 'seated' || looking) updateCard();
 }
 
@@ -566,6 +571,7 @@ async function start() {
   const id = decodeURIComponent(location.hash.replace(/^#read-/, ''));
   const linked = location.hash.startsWith('#read-') && posts.find((p) => p.id === id);
   if (!flat) {
+    await fontFor(posts.map((p) => p.title).join(''), posts.map((p) => p.body).join(''));
     stage.cinema.setPosts(postsAt(posts, 'cinema')); stage.cinema.shelf.fill(postsAt(posts, 'cinema'), 'year');
     walker.place([platform.x + 2.3, platform.z + 0.4], -1.05);
     if (!linked && !calm() && !query.has('skip')) { step = 'ride'; ride = 0; walker.yaw = 0; }

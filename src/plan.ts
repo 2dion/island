@@ -154,7 +154,7 @@ export function floorAt(x: number, z: number, y = 0): number {
   const way = y > 1.5 && Math.abs(x - fireDoor.at) < 0.3 && Math.abs(z - fireDoor.c) < fireDoor.w / 2; // 방화문의 문턱
   if (way || inRefuge(x, z)) return way ? R.top : refugeY(z);
   const h = hallAt(x, z);
-  if (!h) return z > 14 || x < -20 ? groundAt(x, z) : 0;
+  if (!h) return z > 14 || x < -20 || z < -45 || x > 41 ? groundAt(x, z, y) : 0;
   const S = hallOf(h), u = Math.abs(x - S.cx);
   if (h === 'hall' && onLift({ x, z })) return lift.y;
   if (z < S.z0 || z >= S.rear || u >= S.wide) return 0;
@@ -282,16 +282,6 @@ export function lobbyBoxes(): Box[] {
   ];
 }
 
-/** 비상구 포치의 바깥쪽 두 기둥. 정문 포치는 벽에서 내밀어 기둥이 없다. */
-export function porchPosts(): Box[] {
-  return plan.canopies.slice(1).flatMap((c) => {
-    const at = (x: number, z: number): Box => ({ x0: x - 0.05, x1: x + 0.05, y0: 0, y1: c.y0, z0: z - 0.05, z1: z + 0.05 });
-    if (c.z1 === -36.2) return [at(c.x0 + 0.12, c.z0 + 0.12), at(c.x1 - 0.12, c.z0 + 0.12)];
-    const x = c.x0 < 0 ? c.x0 + 0.12 : c.x1 - 0.12;
-    return [at(x, c.z0 + 0.12), at(x, c.z1 - 0.12)];
-  });
-}
-
 /**
  * 점자블록. 30 cm 판을 0.3 m 눈금에 맞춰 틈 없이 잇고, 두 장 너비로 깐다. 가는 길은 선형, 꺾이거나 갈라지는 곳과 문, 키오스크, 카운터, 승강기 앞은 점형이다.
  * 물막이판이 누워 있는 정문 앞에서는 판의 뚜껑 위에 이어 깐다.
@@ -325,7 +315,7 @@ export function buildKiosks(): Box[] {
 export function buildColliders(): Box[] {
   return [
     ...buildWalls().filter((b) => b.y0 < 6), ...HALLS.flatMap((h) => buildSeating(h).solids), ...buildKiosks(),
-    { x0: plan.shelf.x0, x1: plan.shelf.x1, y0: 0, y1: 2.2, z0: 0, z1: plan.shelf.z1 }, ...porchPosts(), ...lobbyBoxes(),
+    { x0: plan.shelf.x0, x1: plan.shelf.x1, y0: 0, y1: 2.2, z0: 0, z1: plan.shelf.z1 }, ...lobbyBoxes(),
     { x0: plan.projector.x - plan.projector.half, x1: plan.projector.x + plan.projector.half, y0: 0, y1: 1.8, z0: plan.projector.z - plan.projector.half, z1: plan.projector.z + plan.projector.half },
     ...plan.benches.map((b) => ({ ...b, y0: 0, y1: 0.45 })), { ...R.bench, y0: R.top, y1: R.top + 0.45 },
   ];
@@ -353,7 +343,7 @@ export function moveWithWalls(p: Point, dx: number, dz: number, colliders: Box[]
       const best = outs.reduce((m, o) => (Math.abs(o[0] + o[1]) < Math.abs(m[0] + m[1]) ? o : m));
       x += best[0]; z += best[1];
     }
-    if (inside) ({ x, z } = inside({ x, z }));
+    if (inside) ({ x, z } = inside({ x, z, y }));
     if (Math.abs(floorAt(x, z, y) - y) > 0.3) { x = ox0; z = oz0; }
     y = floorAt(x, z, y);
   }

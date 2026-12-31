@@ -1,5 +1,5 @@
-import { keepOnIsland, outdoorWalls, platform, tramWalls } from './ground';
-import { buildColliders, floorAt, moveWithWalls, shutGates, roomAt, type Point } from './plan';
+import { keepOutside, outdoorWalls, platform } from './ground';
+import { buildColliders, floorAt, moveWithWalls, shutGates, roomAt, type Box, type Point } from './plan';
 
 const KEYS: Record<string, [number, number]> = {
   KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0],
@@ -24,7 +24,7 @@ export class Walker {
   onTap: (x: number, y: number) => void = () => {};
   private solids = [...buildColliders(), ...outdoorWalls];
   /** 정류장에 트램이 서 있으면 지나가지 못한다. */
-  tram = false;
+  trams: Box[] = [];
   private fast = false;
   private rush = false;
   private held = new Set<string>();
@@ -120,8 +120,9 @@ export class Walker {
   }
 
   private go(dx: number, dz: number) {
-    const inside = roomAt(this.pos) === 'outside' ? keepOnIsland : undefined;
-    this.pos = moveWithWalls(this.pos, dx, dz, [...this.solids, ...shutGates(), ...(this.tram ? tramWalls : [])], inside);
+    const inside = roomAt(this.pos) === 'outside' ? keepOutside : undefined;
+    const { x, z } = this.pos, close = this.solids.filter((b) => b.x0 < x + 4 && b.x1 > x - 4 && b.z0 < z + 4 && b.z1 > z - 4);
+    this.pos = moveWithWalls(this.pos, dx, dz, [...close, ...shutGates(), ...this.trams], inside);
   }
 
   /** 직접 걷는 빠르기(m/s). 바깥은 넓어서 더 빨리 걷는다. */

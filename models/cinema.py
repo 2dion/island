@@ -73,7 +73,7 @@ for k, r in rooms.items():
     M[k].rect('y', r['h'], r['x0'] + T, r['x1'] - T, r['z0'] + T, r['z1'] - T, CEIL[k], -1)
 # 지붕과 난간벽. 더 높은 방의 벽 속으로는 들어가지 않는다.
 for a, b, c, d, h, mat in ((-19 - T, 19 + T, -42 - T, T, 26, 'zinc'), (-19 - T, 24 + T - .01, T, 14 + T, 6, 'limestone'), (24 - T, 38.4 + T, -18 - T, 4.6 + T, 9, 'zinc'),
-                           (19 + T, 24 + T, -36 - T, -18 - T, 4.5, 'limestone'), (19 + T, 24 - T, -18 - T, T, 4.5, 'limestone'), (-22 - T, -19 - T, -24.8 - T, -12 + T, 6.4, 'limestone')):
+                           (19 + T, 24 + T, -36 - T, -18 - T, 4.5, 'limestone'), (19 + T, 24 - T, -18 - T, T, 4.5, 'limestone'), (-22 - T, -19 - T, -24.8 - T, -12 + T, 6, 'limestone')):
     X = M['ext']
     X.box(a, b, h, h + .5, c, d, mat, 'tb')
     X.rect('y', h + .3, a + .3, b - .3, c + .3, d - .3, 'roof')
@@ -495,17 +495,21 @@ z = Q['chair']      # 계단 옆에 걸어 둔 대피 의자와, 문 옆의 소�
 zy = vy - 1.05; V.rbox(vx1 - .16, vx1 - .02, zy + .75, zy + 1.75, z - .26, z + .26, 'case4', .04, 2); V.rbox(vx1 - .175, vx1 - .16, zy + 1.3, zy + 1.45, z - .16, z + .16, 'white', .004)
 for zz in (-.22, .22): V.beam((vx1 - .09, zy + .5, z + zz), (vx1 - .09, zy + 1.9, z + zz), .025, .025, 'steel')
 for zz in (-12.55, -12.3): V.tube(vx1 - .16, zz, vy + .04, vy + .46, .075, .075, 'case1', 18); V.tube(vx1 - .16, zz, vy + .46, vy + .54, .035, .02, 'black', 12); V.beam((vx1 - .16, vy + .53, zz), (vx1 - .28, vy + .56, zz), .02, .015, 'black')
-V.rbox(-21.6, -19.4, 6.34, 6.4, -14.6, -14.44, 'bronze', .01); V.rect('y', 6.338, -21.55, -19.45, -14.58, -14.46, 'lamp', -1); LAMPS['refuge'].append((-20.5, 6.32, -14.52, 2.1, .12, 60, (1, .95, .87)))
-for z in (-17.9, -21.2, -23.6): V.rbox(-21.2, -19.8, 6.34, 6.4, z - .06, z + .06, 'bronze', .01); V.rect('y', 6.338, -21.15, -19.85, z - .045, z + .045, 'lamp', -1); LAMPS['refuge'].append((-20.5, 6.32, z, 1.3, .1, 42, (1, .95, .87)))
+V.rbox(-21.6, -19.4, 5.94, 6, -14.6, -14.44, 'bronze', .01); V.rect('y', 5.938, -21.55, -19.45, -14.58, -14.46, 'lamp', -1); LAMPS['refuge'].append((-20.5, 5.92, -14.52, 2.1, .12, 60, (1, .95, .87)))
+for z in (-17.9, -21.2, -23.6): V.rbox(-21.2, -19.8, 5.94, 6, z - .06, z + .06, 'bronze', .01); V.rect('y', 5.938, -21.15, -19.85, z - .045, z + .045, 'lamp', -1); LAMPS['refuge'].append((-20.5, 5.92, z, 1.3, .1, 42, (1, .95, .87)))
 
 # ---- 외형 ----
 X = M['ext']
+HOLES = [(d['axis'], d['at'], d['c'] - d['w'] / 2, d['c'] + d['w'] / 2, d.get('y', 0) + d['h']) for d in plan['doors']] + [(w['axis'], w['at'], c - w['w'] / 2, c + w['w'] / 2, w['y1']) for w in plan['windows'] for c in w['c']]
 def fin(x, z, dx, dz, y0, top=26.5):
+    ax, at, u = ('x', x, z) if dx else ('z', z, x)
+    for a, b, c, d, h in HOLES:      # 세로 외장재가 문이나 창 앞을 지나가면 멈춘다
+        assert a != ax or abs(b - at) > .3 or not c - .1 < u < d + .1 or y0 >= h, f'외장재가 문이나 창을 가린다: {ax} {at} {u:.2f}'
     X.box(x - (.05 if dx == 0 else 0) - (.16 if dx < 0 else 0), x + (.05 if dx == 0 else 0) + (.16 if dx > 0 else 0), y0, top,
           z - (.05 if dz == 0 else 0) - (.16 if dz < 0 else 0), z + (.05 if dz == 0 else 0) + (.16 if dz > 0 else 0), 'zinc', 'b')
 def over(at, u):      # 포치 위에서 시작한다. 대피 공간이 붙은 곳에서는 그 지붕 위에서 시작한다
-    if at == -19 and -25.1 < u < -11.7: return 6.9
-    return next((c['y1'] for c in plan['canopies'] if (c['x1'] == at or c['x0'] == at) and c['z0'] - .1 < u < c['z1'] + .1), 0)
+    if at == -19 and -25.1 < u < -11.7: return 6.5
+    return next((c['y1'] for c in plan['canopies'] if min(abs(c['x1'] - at), abs(c['x0'] - at)) < .3 and c['z0'] - .1 < u < c['z1'] + .1), 0)
 u = -18.6
 while u < 18.7: fin(u, .2, 0, 1, 6.5); fin(u, -42.2, 0, -1, 0); u += .93
 u = -41.6
@@ -529,7 +533,7 @@ for d in plan['doors']:
 for a, b, c, d, h in ((8, 11.4, 1.4, 3.8, 1.9), (12.4, 15.8, 1.4, 3.8, 1.9), (8, 15.8, 5, 6.4, 1.2)):
     X.box(a, b, 6.45, 6.45 + h, c, d, 'zinc', 'b')
     for i in range(int(h / .2) - 1): X.box(a + .2, b - .2, 6.6 + i * .2, 6.66 + i * .2, d, d + .04, 'bronze', 'n')
-# 포치: 밖으로 난 문마다 지붕을 달고 나무 천장에 조명을 넣는다. 정문은 벽에서 내밀고, 비상구는 바깥쪽을 기둥 둘이 받친다.
+# 포치: 밖으로 난 문마다 지붕을 달고 나무 천장에 조명을 넣는다. 정문은 벽에서 내밀고, 비상구도 기둥 없이 벽에서 내민다.
 for i, c in enumerate(plan['canopies']):
     X.rbox(c['x0'], c['x1'], c['y0'], c['y1'], c['z0'], c['z1'], 'bronze', .03)
     m = .2 if i == 0 else .1
@@ -537,9 +541,6 @@ for i, c in enumerate(plan['canopies']):
     cx, cz = (c['x0'] + c['x1']) / 2, (c['z0'] + c['z1']) / 2
     for xx in ((-3, -1, 1, 3) if i == 0 else ()): X.rect('y', c['y0'] - .007, xx - .6, xx + .6, 16.2, 16.28, 'lamp', -1)
     if i: X.rect('y', c['y0'] - .007, *((cx - .6, cx + .6, cz - .04, cz + .04) if c['x1'] - c['x0'] > c['z1'] - c['z0'] else (cx - .04, cx + .04, cz - .6, cz + .6)), 'lamp', -1)
-for b in D['posts']:
-    X.box(b['x0'], b['x1'], 0, b['y1'], b['z0'], b['z1'], 'bronze', 'tb')
-    X.box(b['x0'] - .05, b['x1'] + .05, .03, .045, b['z0'] - .05, b['z1'] + .05, 'steel', 'b')
 
 # ---- 따로 움직이거나 되풀이되는 것 ----
 C = Mesh('chair')

@@ -1,4 +1,5 @@
 // 섬이 열릴 때까지 얼마나 남았는지 보여 준다. 받는 것은 받은 양으로, 그리는 준비는 단계로 잰다.
+import { asset } from './asset';
 declare const __SIZES__: Record<string, number>;
 const el = (id: string) => document.getElementById(id)!;
 
@@ -31,7 +32,7 @@ function part(k: number) { const a = PHASES[now][1], b = PHASES[order[order.inde
 export async function download(urls: string[]): Promise<ArrayBuffer[]> {
   const size = urls.map((u) => __SIZES__[u.replace('./', '')] ?? 500_000), got = urls.map(() => 0), all = size.reduce((a, b) => a + b, 0);
   return Promise.all(urls.map(async (u, i) => {
-    const r = await fetch(u);
+    const r = await fetch(asset(u));
     if (!r.ok || !r.body) throw new Error(u);
     const parts: Uint8Array[] = [], reader = r.body.getReader();
     for (;;) {

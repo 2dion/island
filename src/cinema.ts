@@ -11,8 +11,8 @@ import { doorY, buildSeating, buildTactile, buildWindows, floorAt, hallOf, HALLS
 import { poster } from './poster';
 import { firstLines, meta, type nextOf, type Post } from './posts';
 import { Shelf } from './shelf';
+import { FONT } from './type';
 
-const FONT = '-apple-system, "Apple SD Gothic Neo", Pretendard, "Noto Sans KR", "Malgun Gothic", sans-serif';
 type Draw = (c: CanvasRenderingContext2D, w: number, h: number) => void;
 
 /** 글자를 칸에 맞춰 줄바꿈해 쓰고, 다음 줄의 자리를 돌려준다. */
@@ -255,15 +255,15 @@ export class Cinema {
     }
     const glass = clearGlass();
     for (const d of plan.doors) {
-      const solid = d.id !== 'main', way = d.emergency, skin = (d.to === 'after' || d.to === 'refuge' ? d.to : d.from === 'refuge' ? d.from : 'lobby') as Room, one = d.w < 1.2, y = doorY(d), leaves: Object3D[] = [], turn = solid ? swing(d) : 0;
+      const solid = d.id !== 'main', way = d.emergency, skin = (d.to === 'after' || d.to === 'refuge' ? d.to : d.from === 'refuge' ? d.from : 'lobby') as Room, one = d.w < 1.2, y = doorY(d), out = [d.from, d.to].includes('outside'), inner = [d.from, d.to].find(isHall) ?? (out ? d.from : undefined), face = inner && solid ? { room: inner as Room, out, axis: d.axis, at: d.at, dir: -swing(d) } : undefined, leaves: Object3D[] = [], turn = solid ? swing(d) : 0;
       const lw = one ? d.w : d.w / 2, h = solid ? d.h - 0.03 : d.h + 0.03; // 유리문의 위는 벽 속으로 조금 들어가 틈이 보이지 않는다
       for (const s of one ? [1] : [-1, 1]) {
         const box = (x0: number, x1: number, y0: number, y1: number, t = 0.05) => new BoxGeometry(x1 - x0, y1 - y0, t).translate((x0 + x1) / 2, (y0 + y1) / 2, 0);
         const frame = solid
           ? mergeGeometries([box(0.002, lw - 0.03, 0.008, h, 0.07)])
           : mergeGeometries([box(0, 0.07, 0.01, h), box(lw - 0.07, lw + 0.06, 0.01, h), box(0.07, lw - 0.07, 0.01, 0.13), box(0.07, lw - 0.07, h - 0.08, h)]);
-        const leaf = new Mesh(frame, solid ? probe(skin, way ? 'zinc' : 'timber') : probe('lobby', 'bronze'));
-        if (solid) leaf.add(new Mesh(mergeGeometries([0.035 + 0.006, -(0.035 + 0.006)].map((z) => (way ? box(0.1, lw - 0.1, 0.95, 1.07, 0.05) : box(0.12, 0.17, 0.9, 2.1, 0.02)).translate(0, 0, z)).concat([0.037, -0.037].map((z) => box(0.03, lw - 0.06, 0.03, 0.28, 0.004).translate(0, 0, z)))), probe(skin, way ? 'steel' : 'bronze')));
+        const leaf = new Mesh(frame, solid ? probe(skin, way ? 'zinc' : 'timber', face) : probe('lobby', 'bronze'));
+        if (solid) leaf.add(new Mesh(mergeGeometries([0.035 + 0.006, -(0.035 + 0.006)].map((z) => (way ? box(0.1, lw - 0.1, 0.95, 1.07, 0.05) : box(0.12, 0.17, 0.9, 2.1, 0.02)).translate(0, 0, z)).concat([0.037, -0.037].map((z) => box(0.03, lw - 0.06, 0.03, 0.28, 0.004).translate(0, 0, z)))), probe(skin, way ? 'steel' : 'bronze', face)));
         else {
           const g = new Mesh(box(0.07, lw - 0.07, 0.13, h - 0.08, 0.01), glass); g.renderOrder = 6; leaf.add(g);
           // 유리문에 부딪히지 않게 눈높이마다 띠를 둔다.
@@ -279,7 +279,7 @@ export class Cinema {
       }
       if (solid) { // 벽 두께를 감싸는 문틀. 옆방을 그리지 않을 때에도 문틈으로 바깥이 비치지 않게 한다.
         const w = d.w / 2, t = plan.wall / 2 + 0.01, side = (x: number) => new BoxGeometry(0.03, d.h, t * 2).translate(x, d.h / 2, 0);
-        const trim = new Mesh(mergeGeometries([side(-w + 0.013), side(w - 0.013), new BoxGeometry(d.w, 0.03, t * 2).translate(0, d.h - 0.013, 0)]), probe(skin, 'bronze'));
+        const trim = new Mesh(mergeGeometries([side(-w + 0.013), side(w - 0.013), new BoxGeometry(d.w, 0.03, t * 2).translate(0, d.h - 0.013, 0)]), probe(skin, 'bronze', face));
         if (d.axis === 'z') trim.position.set(d.c, y, d.at); else { trim.position.set(d.at, y, d.c); trim.rotation.y = Math.PI / 2; }
         this.group.add(trim);
       }

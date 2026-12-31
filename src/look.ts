@@ -6,11 +6,12 @@ import {
 import * as TSL from 'three/tsl';
 import table from './materials.json';
 import tops from './light.json';
+import { asset } from './asset';
 import { hallOf, isHall, plan, type HallId } from './plan';
 import { level } from './quality';
 
 // 셈의 형 선언이 벡터와 수를 섞는 쓰임을 다 담지 못해 느슨하게 쓴다.
-const {abs, atan, attribute, cameraPosition, clamp, color, dot, exp, exp2, float, floor, Fn, If, fract, fwidth, hash, max, min, mix, normalize, normalMap, normalWorld, normalWorldGeometry, output, pmremTexture, positionWorld, pow, reflect, screenCoordinate, select, smoothstep, step, texture, time, transformNormalToView, uniform, uv, vec2, vec3, vec4} = TSL as any;
+const {abs, atan, attribute, cameraPosition, clamp, color, dot, exp, exp2, float, floor, Fn, If, fract, dFdx, dFdy, fwidth, hash, max, min, mix, normalize, normalMap, normalWorld, normalWorldGeometry, output, pmremTexture, positionWorld, pow, reflect, screenCoordinate, select, smoothstep, step, texture, time, transformNormalToView, uniform, uv, vec2, vec3, vec4} = TSL as any;
 
 type MatName = keyof typeof table;
 interface Entry { color: string; tex?: string; size?: number; emit?: boolean; rough?: number; metal?: number }
@@ -28,7 +29,7 @@ export async function loadRest(redraw: () => void) {
   for (let i = 0; i < later.length; i += 4) { await Promise.all(later.slice(i, i + 4).map((j) => j().catch((e) => console.warn(e)))); redraw(); }
   later.length = 0;
 }
-const fetchImage = (url: string, flip: boolean) => fetch(url).then((r) => { if (!r.ok) throw new Error(url); return r.blob(); })
+const fetchImage = (url: string, flip: boolean) => fetch(asset(url)).then((r) => { if (!r.ok) throw new Error(url); return r.blob(); })
   .then((b) => createImageBitmap(b, { imageOrientation: flip ? 'flipY' : 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }));
 const textures = new Map<string, Texture>();
 const blank = (() => { const c = document.createElement('canvas'); c.width = c.height = 4; const x = c.getContext('2d')!; x.fillStyle = 'rgb(128 128 200)'; x.fillRect(0, 0, 4, 4); return c; })();
@@ -174,13 +175,11 @@ export function seaMaterial() {
 }
 
 // ---- 땅의 지도 ----
-/** R 풀이 돋는 자리, G 풀밭이 있는 자리, B 가로등 빛. island.ts가 그린다. */
+/** R 풀이 돋는 자리, G 풀밭이 있는 자리. island.ts가 그린다. */
 export const groundMap = new Texture(blank as unknown as HTMLImageElement);
 groundMap.generateMipmaps = false; groundMap.minFilter = LinearFilter; groundMap.flipY = false; groundMap.needsUpdate = true;
 export const GROUND = [-335, -565, 790, 1330];
 const ground = () => texture(groundMap, positionWorld.xz.sub(vec2(GROUND[0], GROUND[1])).div(vec2(GROUND[2], GROUND[3])));
-/** 가로등이 비춘 바닥. 바닥 색에 곱해 무늬와 차선이 그대로 보인다. */
-const streetLight = (a: any) => a.mul(color('#ffe2b8')).mul((ground() as any).b).mul(U.night).mul(0.95);
 
 // ---- 재질의 바탕 ----
 /** 사진의 결은 평균이 1이 되게 만들어 두었다(tools/textures.py). */
@@ -251,6 +250,14 @@ function tactile(kind: Tact) {
   return { a, normal: normalize(vec3(tilt.x, 1, tilt.y)), rough: clamp(float(0.52).sub(high.mul(0.12)).add(dirt.mul(0.18)).add(joint.mul(0.3)), 0.3, 0.95) };
 }
 
+/** 무늬 좌표에서 구한 기울기를 바닥에 놓인 방향으로 돌린다. 비스듬히 깔린 블록도 해가 드는 쪽이 맞게 빛난다. */
+function turned(n: any) {
+  const px = dFdx(positionWorld), py = dFdy(positionWorld), a = dFdx(uv()), b = dFdy(uv()), s = a.x.mul(b.y).sub(a.y.mul(b.x)).sign();
+  const u = px.mul(b.y).sub(py.mul(a.y)).mul(s), v = py.mul(a.x).sub(px.mul(b.x)).mul(s), one = (t: any) => t.xz.div(max(t.xz.length(), 1e-7));
+  const flat = one(u).mul(n.x).add(one(v).mul(n.z));
+  return normalize(vec3(flat.x, n.y, flat.y));
+}
+
 /** 폭이 2h인 띠가 화소를 덮는 만큼. w는 화소의 폭이라 멀리 있는 가는 선도 끊기지 않고 옅어진다. */
 const cover = (x: any, h: any, w: any) => clamp(min(x.add(w.mul(0.5)), h).sub(max(x.sub(w.mul(0.5)), float(h).negate())).div(max(w, 0.0001)), 0, 1);
 /** 되풀이되는 띠: 주기 p 가운데 2h만큼 */
@@ -303,7 +310,7 @@ export function roadMaterial(o: Street | null) {
     col = mix(mix(col, color('#827e77'), rim.mul(0.8)), mix(color('#45413d'), color('#6b655e'), bump).mul(smoothstep(0.29, 0.31, mr).mul(0.5).add(0.8)), lid);
     paint = max(white, yellow); iron = max(lid, inlet);
   }
-  m.colorNode = col; m.emissiveNode = streetLight(col);
+  m.colorNode = col;
   m.metalnessNode = iron.mul(0.6);
   const n = fine ? relief('asphalt', at) : null, rough = float(0.9).sub(wheel.mul(0.12)).sub(paint.mul(0.25)).sub(iron.mul(0.4));
   if (n) {
@@ -325,7 +332,6 @@ export function railMaterial() {
   const shine = smoothstep(0.034, 0.02, abs(x));   // 바퀴가 닿는 윗면만 반들거린다
   const steel = mix(color('#5c4a3e'), color('#c9c7c2'), shine);
   m.colorNode = mix(mix(mix(bed, color('#1c1b1a'), rubber), steel, max(head, lip.mul(0.8))), color('#060606'), groove);
-  m.emissiveNode = streetLight(m.colorNode);
   m.metalnessNode = head.mul(shine).mul(0.95); m.roughnessNode = mix(0.88, 0.24, head.mul(shine));
   return m;
 }
@@ -374,6 +380,8 @@ export function shadeMaterial() {
   return m;
 }
 
+/** 등이 비추지 않는 것: 연석과 분리대, 다리와 물가의 구조물, 기둥과 난간. 건물의 벽만 아래에서 비춘다. */
+const UNLIT = new Set(['granite', 'concrete', 'paving', 'tactile', 'tactx', 'tactz', 'white', 'darkstone', 'pole', 'steel', 'timber', 'black', 'lampost', 'bridgedeck', 'runtrack', 'bridgeblue', 'bridgewhite', 'machang']);
 const outdoor = new Map<string, NodeMaterial>();
 /** 바깥에 쓰는 재질. 햇빛과 하늘빛은 실시간이고, 밤에는 벽 아래쪽을 비추는 등을 흉내 낸다. */
 export function outside(name: string, layer = 0) {
@@ -399,9 +407,8 @@ export function outside(name: string, layer = 0) {
     if (name === 'zinc' && fine) { const seam = floor(along.div(0.93)); s.roughnessNode = float(0.42).add(hash(seam.add(3000)).mul(0.14)).add(blot.mul(0.2)); s.colorNode = a.mul(hash(seam.add(1000)).mul(0.14).add(0.93)); }
     // 벽 아래에 3.3 m마다 놓인 등이 위로 퍼지며 비춘다.
     const y = max(q.y, 0), off = abs(fract(along.div(3.3)).sub(0.5)).mul(3.3), cone = smoothstep(y.mul(0.42).add(0.5), 0, off).mul(exp(y.mul(-0.27))).mul(1.5).add(exp(y.mul(-0.2)).mul(0.16));
-    s.emissiveNode = a.mul(color('#ffc890')).mul(U.night).mul(wall).mul(name === 'concrete' ? 0.12 : 1).mul(cone).mul(0.62);
-    if (['paving', 'granite', 'tactile', 'white'].includes(name)) s.emissiveNode = (s.emissiveNode as any).add(streetLight(a).mul(flat.mul(0.7).add(0.3)));
-    if (name.startsWith('tact')) { const d = tactile(name === 'tactx' ? 'x' : name === 'tactz' ? 'z' : 'dot'); s.colorNode = d.a; s.emissiveNode = streetLight(d.a); s.roughnessNode = d.rough; s.normalNode = transformNormalToView(d.normal); }
+    if (!UNLIT.has(name)) s.emissiveNode = a.mul(color('#ffc890')).mul(U.night).mul(wall).mul(cone).mul(0.62);
+    if (name.startsWith('tact')) { const d = tactile(name === 'tactx' ? 'x' : name === 'tactz' ? 'z' : 'dot'); s.colorNode = d.a; s.roughnessNode = d.rough; s.normalNode = transformNormalToView(turned(d.normal)); }
     if (layer) { m.polygonOffset = true; m.polygonOffsetFactor = -layer; m.polygonOffsetUnits = -layer * 4; }
   }
   m.shadowSide = 2;
@@ -422,7 +429,6 @@ export function grassMaterial(hole = false) {
   // 같은 무늬가 되풀이되어 보이지 않게 크기와 방향이 다른 두 겹을 얼룩으로 섞는다.
   const pick = smoothstep(0.4, 0.6, texture(noise, p.mul(0.05)).a);
   m.colorNode = mix(grain('grass', p.mul(0.5)), grain('grass', turn.mul(0.21)), pick).mul(lawnTint(p));
-  m.emissiveNode = streetLight(m.colorNode);
   if (fine) m.normalNode = transformNormalToView(normalize(vec3(relief('grass', p.mul(0.5)).x.sub(0.5).mul(1.1), 1, relief('grass', p.mul(0.5)).y.sub(0.5).mul(1.1))));
   return m;
 }
@@ -490,7 +496,7 @@ function bumped(name: string, k: number): any {
 }
 const roughOf = (name: string): any => { const e = entry(name), r = e.rough ?? (e.tex ? MEAN[e.tex] : 0.7); return e.tex && fine ? clamp(relief(e.tex).z.sub(MEAN[e.tex]).add(r), 0.05, 1) : float(r); };
 const f0Of = (name: string, a: any) => mix(vec3(0.04), a, entry(name).metal ?? 0);
-const lampAt: Record<Room, number> = { lobby: 6, hall: 24, hall2: 8.6, after: 4.4, refuge: 6.3 };
+const lampAt: Record<Room, number> = { lobby: 6, hall: 24, hall2: 8.6, after: 4.4, refuge: 5.9 };
 /** 구운 빛에는 방향이 없으므로, 천장 쪽에서 온다고 보고 요철만큼 밝기를 고친다. */
 const lean = (room: Room, n: any) => {
   const c = probeAt(room), l = normalize(vec3(room === 'after' ? c.x : mix(positionWorld.x, c.x, 0.35), lampAt[room], room === 'after' ? positionWorld.z : mix(positionWorld.z, c.z, 0.5)).sub(positionWorld));
@@ -536,15 +542,17 @@ export function tactileFloor(room: Room, kind: Tact, on: number[][]) {
   return m;
 }
 
-/** 실내에서 움직이거나 되풀이되는 것(문, 키오스크, 좌석). 방의 평균 빛으로 비춘다. */
-export function probe(room: Room, name: string) {
+/** 실내에서 움직이거나 되풀이되는 것(문, 키오스크, 좌석). 방의 평균 빛으로 비춘다. face가 있으면 문의 안쪽 면은 그 방의 빛을 받아 상영관 불이 꺼지면 함께 어두워지고, out이면 바깥 면은 하늘과 벽등의 빛을 받는다. */
+export function probe(room: Room, name: string, face?: { room: Room; out: boolean; axis: string; at: number; dir: number }, flat = false): MeshBasicNodeMaterial {
   const m = new MeshBasicNodeMaterial({ fog: false }), a = albedo(name).toVar(), n = normalWorld, metal = fine ? entry(name).metal ?? 0 : 0;
   let light: any;
   if (isHall(room)) {
-    const front = max(n.z.negate(), 0).mul(0.75).add(max(n.y, 0).mul(0.35)), foot = smoothstep(-0.1, 0.9, fract(positionWorld.y.div(0.45)).mul(0.4).add(n.y.mul(0.5)).add(0.4));
+    const front = max(n.z.negate(), 0).mul(0.75).add(max(n.y, 0).mul(0.35)), foot = flat ? float(1.3) : smoothstep(-0.1, 0.9, fract(positionWorld.y.div(0.45)).mul(0.4).add(n.y.mul(0.5)).add(0.4));
     light = color('#ffe3c4').mul(U.house).mul(n.y.mul(0.55).add(0.45)).mul(foot).mul(0.5).add(color('#fff4e6').mul(U.screen).mul(front).mul(0.5));
   } else light = color('#fff1e0').mul(0.8).add(U.sky.mul(0.18)).mul(n.y.mul(0.24).add(n.z.mul(0.1)).add(0.66));
   m.colorNode = a.mul(1 - metal * 0.9).mul(light).add(reflection(room, n, float(entry(name).rough ?? 0.6), f0Of(name, a)).mul(isHall(room) ? 0.35 : 1));
+  if (face?.out) m.colorNode = a.mul(color('#f1efe9').mul(dot(U.sky, vec3(0.3, 0.5, 0.2)).mul(0.42)).add(U.sunColor.mul(max(dot(n, U.sun), 0)).mul(0.12)).add(color('#ffc890').mul(U.night).mul(0.16)));
+  if (face) { const o = (face.axis === 'x' ? positionWorld.x : positionWorld.z).sub(face.at).mul(face.dir); m.colorNode = mix(m.colorNode as any, probe(face.room, name, undefined, isHall(face.room)).colorNode as any, step(-0.14, o).mul(step(o, 0.3))); }
   return m;
 }
 
@@ -583,15 +591,6 @@ export function arrowMaterial() {
   const wave = pow(fract(along.div(9).sub(time.mul(0.45)).negate()), 3);
   m.colorNode = color('#ff5a10').mul(mix(wave.mul(1.4).add(0.9), 1.4, U.calm));
   m.opacityNode = float(0.95);
-  return m;
-}
-
-/** 가로등 아래 바닥에 번지는 빛 */
-export function poolMaterial() {
-  const m = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: 2, fog: false });
-  const d = uv().sub(0.5).length().mul(2);
-  m.polygonOffset = true; m.polygonOffsetFactor = -5; m.polygonOffsetUnits = -20;
-  m.colorNode = color('#ffb871').mul(pow(clamp(float(1).sub(d), 0, 1), 2)).mul(U.night).mul(0.3).mul(texture(noise, positionWorld.xz.mul(0.4)).a.mul(0.5).add(0.7));
   return m;
 }
 export type { MatName };
