@@ -1,7 +1,7 @@
 import { tactile } from '../src/tactile.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildColliders, buildHallWalls, buildTactile, buildWalls, buildWindows, drawSeat, floorAt, hallOf, HALLS, isHall, lift, liftTop, moveWithWalls, onLift, plan, restBenches, roomAt, routeOut, routeToSeat, rowZ, seatName, seats, seatsOf, seatStand, shelfSlots, shutGates, type Point } from '../src/plan.ts';
+import { buildColliders, buildHallWalls, buildTactile, buildWalls, buildWindows, drawSeat, floorAt, hallOf, HALLS, isHall, lift, liftTop, lobbyBoxes, moveWithWalls, onLift, plan, restBenches, roomAt, routeOut, routeToSeat, rowZ, seatName, seats, seatsOf, seatStand, shelfSlots, shutGates, swing, type Point } from '../src/plan.ts';
 
 import { deckAt, PASS, passes, quay, rails, rings, SHORE, SLOPE, strips } from '../src/bridge.ts';
 import { beside, buildings, CARS, crossing, crossings, down, groundAt, inPolygon, junctions, kerbs, keepOnIsland, keepOutside, LANES, loop, medianAt, nearest, outdoorWalls, outline, paths, pick, platform, platformWest, RAIL, ROAD, road, roadY, spot, square, toTrack, tracks, up } from '../src/ground.ts';
@@ -70,7 +70,7 @@ test('문과 창 앞에 조명, 패널, 처마, 서가, 벤치가 겹치지 않�
   for (const c of plan.canopies) for (const w of buildWindows()) if (w.z0 === w.z1)
     assert.ok(w.x1 < c.x0 - 0.3 || w.x0 > c.x1 + 0.3 || w.y1 < c.y0 || w.y0 > c.y1 || c.z0 < 0, `처마가 창(${w.x0})을 가로지른다`);
   for (const w of buildWindows()) for (const d of plan.doors) if (w.z0 === w.z1 && d.axis === 'z' && d.at === w.z0) assert.ok(w.x1 < d.c - d.w / 2 || w.x0 > d.c + d.w / 2, '창과 문이 겹친다');
-  const boxes = [...plan.benches, plan.shelf, ...plan.kiosks.map((k) => ({ x0: k.x - 0.22, x1: k.x + 0.22, z0: k.z - 0.23, z1: k.z + 0.23 }))];
+  const boxes = [...plan.benches, ...lobbyBoxes(), plan.shelf, ...plan.kiosks.map((k) => ({ x0: k.x - 0.22, x1: k.x + 0.22, z0: k.z - 0.23, z1: k.z + 0.23 }))];
   for (const d of plan.doors) for (const b of boxes) {
     const [x, z] = d.axis === 'z' ? [d.c, d.at] : [d.at, d.c], u = d.axis === 'z' ? [b.x0 - x, b.x1 - x] : [b.z0 - z, b.z1 - z], v = d.axis === 'z' ? [b.z0 - z, b.z1 - z] : [b.x0 - x, b.x1 - x];
     assert.ok(u[1] < -d.w / 2 || u[0] > d.w / 2 || v[1] < -1.1 || v[0] > 1.1, `${d.name} 앞에 가구가 있다`);
@@ -135,6 +135,13 @@ test('객석의 옆면으로 떨어지거나 줄을 넘어가지 않는다', () 
   const edge = moveWithWalls({ x: -14.9, z: -14.8, y: liftTop }, 0, -4, shutGates()); assert.ok(edge.z > plan.lift.z1 + 0.3, '위층 문이 막지 않는다');
   lift.y = liftTop; const under = moveWithWalls({ x: -17.2, z: -16.4, y: 0 }, 3, 0, shutGates()); assert.ok(under.x < plan.lift.x0 - 0.3, '아래층 문이 막지 않는다');
   lift.y = 0; assert.ok(moveWithWalls({ x: -17.2, z: -16.4, y: 0 }, 2.2, 0, shutGates()).x > plan.lift.x0, '승강기가 와 있는데 문이 막는다');
+  // 움직이는 동안에는 칸의 문이 바닥과 함께 올라가, 어느 높이에서 어느 쪽으로 걸어도 떨어지지 않는다.
+  lift.going = true;
+  for (let y = 0; y <= liftTop; y += 0.1) for (const [dx, dz] of [[3, 0], [-3, 0], [0, 3], [0, -3]]) {
+    lift.y = y; const p = moveWithWalls({ x: -14.9, z: -16.45, y }, dx, dz, shutGates());
+    assert.ok(onLift(p), `${y.toFixed(1)} m에서 승강기 밖으로 나간다 (${p.x.toFixed(2)}, ${p.z.toFixed(2)})`);
+  }
+  lift.y = 0; assert.ok(moveWithWalls({ x: -17.2, z: -16.4, y: 0 }, 3, 0, shutGates()).x < plan.lift.x0, '문이 닫히는 중에 올라탄다'); lift.going = false;
 });
 
 test('무작위 자리: 맨 앞줄은 빼고 고르고, 휠체어 눈높이에서는 휠체어 자리를 준다', () => {
@@ -151,10 +158,23 @@ test('안내 길의 끝과 다음 시작이 이어진다', () => {
   assert.deepEqual(plan.routes.toShelf.at(-1), [plan.shelfStand.x, plan.shelfStand.z]);
 });
 
-test('점자블록이 가구나 벽에 막히지 않고, 정문에서 키오스크와 두 상영관 입구로 이어진다', () => {
-  const { dots, lines } = buildTactile(), fixed = [...plan.benches, plan.shelf];
-  for (const [x, z] of [...dots, ...lines.map((l) => [l.x, l.z])]) assert.ok(!fixed.some((b) => x > b.x0 - 0.45 && x < b.x1 + 0.45 && z > b.z0 - 0.45 && z < b.z1 + 0.45), `(${x}, ${z})의 점자블록 옆이 막혔다`);
-  for (const id of ['hall', 'hall2', 'main']) { const d = plan.doors.find((q) => q.id === id)!, [x, z] = d.axis === 'z' ? [d.c, d.at] : [d.at, d.c]; assert.ok(dots.some(([p, q]) => Math.hypot(p - x, q - z) < 0.8), `${d.name} 앞에 점형 블록이 없다`); }
+test('점자블록이 끊기지 않고, 가구에 막히지 않고, 문과 키오스크와 카운터 앞에 점형이 있다', () => {
+  const tiles = buildTactile(), fixed = [...plan.benches, ...lobbyBoxes(), plan.shelf], key = (x: number, z: number) => `${Math.round(x * 100)},${Math.round(z * 100)}`, all = new Map(tiles.map((t) => [key(t.x, t.z), t]));
+  for (const { x, z, kind } of tiles) {
+    assert.ok(!fixed.some((b) => x > b.x0 - 0.42 && x < b.x1 + 0.42 && z > b.z0 - 0.42 && z < b.z1 + 0.42), `(${x}, ${z})의 점자블록 옆이 막혔다`);
+    if (kind === 'dot') continue;
+    for (const s of [-0.3, 0.3]) { // 선형은 앞뒤로 같은 결의 선형이나 점형이 이어진다. 문턱의 쇠판만 건너뛴다.
+      const n = all.get(kind === 'x' ? key(x + s, z) : key(x, z + s));
+      assert.ok(n ? n.kind === kind || n.kind === 'dot' : kind === 'z' && z + s > 13.8 && z + s < 14.4, `(${x.toFixed(2)}, ${z.toFixed(2)})에서 끊긴다`);
+    }
+  }
+  const dots = tiles.filter((t) => t.kind === 'dot');
+  for (const id of ['hall', 'hall2', 'main', 'exit']) { const d = plan.doors.find((q) => q.id === id)!, [x, z] = d.axis === 'z' ? [d.c, d.at] : [d.at, d.c]; assert.ok(dots.some((t) => Math.hypot(t.x - x, t.z - z) < 0.8), `${d.name} 앞에 점형 블록이 없다`); }
+  for (const k of plan.kiosks) assert.ok(dots.some((t) => Math.abs(t.x - k.x) < 0.3 && t.z - k.z > 0.5 && t.z - k.z < 0.9), '키오스크 앞에 점형 블록이 없다');
+  // 정문에서 모두 이어진다
+  const seen = new Set<string>(), go = [dots.find((t) => t.z < 13.8 && t.z > 13)!];
+  while (go.length) { const t = go.pop()!, k = key(t.x, t.z); if (seen.has(k)) continue; seen.add(k); for (const [a, b] of [[0.3, 0], [-0.3, 0], [0, 0.3], [0, -0.3]]) { const n = all.get(key(t.x + a, t.z + b)); if (n) go.push(n); } }
+  for (const t of tiles) if (roomAt(t) === 'lobby') assert.ok(seen.has(key(t.x, t.z)), `(${t.x}, ${t.z})의 점자블록이 정문과 이어지지 않는다`);
 });
 
 test('서가의 칸이 글보다 많고, 벤치 맞은편에 여운 길 벽이 있다', () => {
@@ -330,5 +350,15 @@ test('점자블록: 정문에서 승강장, 건널목, 보도교까지 끊기지
       assert.ok(toTrack(x, z) > RAIL.wide && nearest(x, z, road).d > ROAD.half && groundAt(x, z) > -0.12, `(${x}, ${z})는 찻길이나 선로다`);
       assert.ok(!outdoorWalls.some((w) => x > w.x0 - 0.3 && x < w.x1 + 0.3 && z > w.z0 - 0.3 && z < w.z1 + 0.3), `(${x}, ${z})에 벽이 있다`);
     }
+  }
+});
+
+test('상영관 문은 모두 나가는 쪽으로 열리고, 열린 문짝이 가구나 벽에 부딪히지 않는다', () => {
+  const boxes = [...plan.benches, ...lobbyBoxes(), plan.shelf];
+  for (const d of plan.doors) if (d.id !== 'main') {
+    const s = swing(d), v = d.at + s * (plan.wall / 2 + d.w / 4), w = d.w / 4;
+    const to = roomAt(d.axis === 'z' ? { x: d.c, z: v } : { x: v, z: d.c }); assert.ok(!isHall(to), `${d.name}이 상영관 안으로 열린다`);
+    for (const e of [-1, 1]) { const a = d.c + e * d.w / 2, [x0, x1, z0, z1] = d.axis === 'z' ? [a - 0.1, a + 0.1, v - w, v + w] : [v - w, v + w, a - 0.1, a + 0.1];
+      assert.ok(!boxes.some((b) => b.x0 < x1 && b.x1 > x0 && b.z0 < z1 && b.z1 > z0), `${d.name}의 문짝이 가구에 부딪힌다`); }
   }
 });

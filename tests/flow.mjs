@@ -225,7 +225,7 @@ async function lift() {
     if (/1관 H열/.test(await page.textContent('#cardText'))) break;
   }
   await press('자리까지 안내');
-  await page.getByText(/올라가고 있어요/).waitFor({ timeout: 90000 }); await page.waitForTimeout(400); await shot('1-up');
+  await page.getByText(/올라가고 있어요/).waitFor({ timeout: 90000 }); await page.waitForTimeout(3600); await shot('1-up');
   await page.getByText('표에 적힌 자리예요').waitFor({ timeout: 90000 }); await shot('2-seat');
   await press('자리에 앉기'); await page.waitForSelector('#reader.on', { timeout: 30000 });
   await press('다 읽었어요, 여운 길로'); await press('로비까지 안내');

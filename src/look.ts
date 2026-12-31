@@ -10,7 +10,7 @@ import { hallOf, isHall, plan, type HallId } from './plan';
 import { level } from './quality';
 
 // 셈의 형 선언이 벡터와 수를 섞는 쓰임을 다 담지 못해 느슨하게 쓴다.
-const {abs, atan, attribute, cameraPosition, clamp, color, dot, exp, exp2, float, floor, Fn, If, fract, fwidth, hash, max, min, mix, normalize, normalMap, normalWorld, normalWorldGeometry, output, pmremTexture, positionWorld, pow, reflect, screenCoordinate, select, smoothstep, step, texture, time, transformNormalToView, uniform, uv, vec2, vec3, vec4} = TSL as any;
+const {abs, atan, attribute, cameraPosition, clamp, color, dot, exp, exp2, float, floor, Fn, If, fract, dFdx, dFdy, fwidth, hash, max, min, mix, normalize, normalMap, normalWorld, normalWorldGeometry, output, pmremTexture, positionWorld, pow, reflect, screenCoordinate, select, smoothstep, step, texture, time, transformNormalToView, uniform, uv, vec2, vec3, vec4} = TSL as any;
 
 type MatName = keyof typeof table;
 interface Entry { color: string; tex?: string; size?: number; emit?: boolean; rough?: number; metal?: number }
@@ -225,11 +225,36 @@ function paneMaterial(name: string) {
   return m;
 }
 
-/** 점자블록: 30 cm 판마다 둥근 돌기 서른여섯 */
-function tactile() {
-  const p = uv().mul(20), c = fract(p).sub(0.5), r = c.length(), near = smoothstep(0.5, 0.2, max(fwidth(p.x), fwidth(p.y))), g = fract(uv().div(0.3)), seam = smoothstep(0.012, 0.03, min(min(g.x, float(1).sub(g.x)), min(g.y, float(1).sub(g.y))));
-  const ring = smoothstep(0.2, 0.28, r).mul(smoothstep(0.42, 0.34, r)).mul(near);
-  return { shade: mix(1, seam.mul(0.35).add(0.65), near).mul(ring.mul(c.y.sign().mul(0.12)).add(1)).mul(texture(noise, positionWorld.xz.mul(0.3)).a.mul(0.35).add(0.75)), normal: transformNormalToView(normalize(vec3(c.x.mul(ring).mul(1.6), 1, c.y.mul(ring).mul(1.6)))) };
+export type Tact = 'dot' | 'x' | 'z';
+/** 점자블록: 30 cm 도자기 판. 점형은 윗면이 평평한 돌기 서른여섯, 선형은 끝이 둥근 막대 넷(x나 z로 뻗는다). uv는 m로 잰 자리다.
+ *  돌기의 옆면은 기울기로, 밑동은 틈의 그늘로, 윗면은 밟혀 닳은 색으로 그리고, 판 사이의 줄눈에는 때가 낀다. */
+function tactile(kind: Tact) {
+  const p = uv(), t = p.div(0.3), cell = floor(t).add(500), g = fract(t).mul(0.3), px = max(fwidth(p.x), fwidth(p.y)), near = smoothstep(0.022, 0.006, px);
+  let d: any, dir: any, r1: number, r0: number;   // 돌기 가운데에서 잰 거리와 방향, 윗면과 밑동의 반지름
+  if (kind === 'dot') { const c = fract(g.div(0.05)).sub(0.5).mul(0.05); d = c.length(); dir = c.div(max(d, 0.0001)); r1 = 0.0105; r0 = 0.0165; }
+  else {
+    const across = kind === 'z' ? g.x : g.y, long = kind === 'z' ? g.y : g.x, u = fract(across.div(0.075)).sub(0.5).mul(0.075), v = long.sub(0.15), e = max(abs(v).sub(0.122), 0).mul(v.sign());
+    d = vec2(u, e).length(); dir = (kind === 'z' ? vec2(u, e) : vec2(e, u)).div(max(d, 0.0001)); r1 = 0.0115; r0 = 0.0175;
+  }
+  const soft = max(px, 0.0012), top = smoothstep(float(r1).add(soft), float(r1).sub(soft.mul(0.4)), d), wall = smoothstep(float(r1).sub(soft), float(r1).add(0.0015), d).mul(smoothstep(float(r0).add(soft), float(r0).sub(0.0015), d)).mul(near);
+  const rim = min(min(g.x, float(0.3).sub(g.x)), min(g.y, float(0.3).sub(g.y))), joint = smoothstep(max(px, 0.0025), 0.001, rim).mul(smoothstep(0.05, 0.012, px)), round = smoothstep(0.007, 0.0025, rim).mul(near);
+  const w = positionWorld.xz, dirt = texture(noise, w.mul(0.23)).a, blot = texture(noise, w.mul(0.05).add(0.3)).r, fleck = texture(noise, p.mul(2.3)).a, own = hash(cell.x.add(cell.y.mul(131)));
+  const under = smoothstep(r0 + 0.012, r0, d).mul(float(1).sub(top)).mul(near);   // 돌기 밑동의 그늘과 때
+  const share = kind === 'dot' ? 0.16 : 0.34, high = mix(share, top, near);
+  let a = mix(color('#ae8634'), color('#c39a44'), own.mul(0.45).add(blot.mul(0.55))).mul(fleck.mul(0.22).add(0.88)).mul(dirt.mul(0.3).add(0.83)) as any;
+  a = mix(a, color('#cfae68').mul(fleck.mul(0.2).add(0.88)), high.mul(0.5)).mul(float(1).sub(under.mul(0.34)));
+  a = mix(a, color('#6f675a'), joint.mul(0.85));
+  const gx = min(g.x, float(0.3).sub(g.x)).lessThan(min(g.y, float(0.3).sub(g.y))), edge = select(gx, vec2(g.x.sub(0.15).sign(), 0), vec2(0, g.y.sub(0.15).sign()));
+  const tilt = dir.mul(wall).mul(0.75).add(edge.mul(round).mul(0.35));
+  return { a, normal: normalize(vec3(tilt.x, 1, tilt.y)), rough: clamp(float(0.52).sub(high.mul(0.12)).add(dirt.mul(0.18)).add(joint.mul(0.3)), 0.3, 0.95) };
+}
+
+/** 무늬 좌표에서 구한 기울기를 바닥에 놓인 방향으로 돌린다. 비스듬히 깔린 블록도 해가 드는 쪽이 맞게 빛난다. */
+function turned(n: any) {
+  const px = dFdx(positionWorld), py = dFdy(positionWorld), a = dFdx(uv()), b = dFdy(uv()), s = a.x.mul(b.y).sub(a.y.mul(b.x)).sign();
+  const u = px.mul(b.y).sub(py.mul(a.y)).mul(s), v = py.mul(a.x).sub(px.mul(b.x)).mul(s), one = (t: any) => t.xz.div(max(t.xz.length(), 1e-7));
+  const flat = one(u).mul(n.x).add(one(v).mul(n.z));
+  return normalize(vec3(flat.x, n.y, flat.y));
 }
 
 /** 폭이 2h인 띠가 화소를 덮는 만큼. w는 화소의 폭이라 멀리 있는 가는 선도 끊기지 않고 옅어진다. */
@@ -355,7 +380,7 @@ export function shadeMaterial() {
 }
 
 /** 등이 비추지 않는 것: 연석과 분리대, 다리와 물가의 구조물, 기둥과 난간. 건물의 벽만 아래에서 비춘다. */
-const UNLIT = new Set(['granite', 'concrete', 'paving', 'tactile', 'tactx', 'white', 'darkstone', 'pole', 'steel', 'timber', 'black', 'lampost', 'bridgedeck', 'runtrack', 'bridgeblue', 'bridgewhite', 'machang']);
+const UNLIT = new Set(['granite', 'concrete', 'paving', 'tactile', 'tactx', 'tactz', 'white', 'darkstone', 'pole', 'steel', 'timber', 'black', 'lampost', 'bridgedeck', 'runtrack', 'bridgeblue', 'bridgewhite', 'machang']);
 const outdoor = new Map<string, NodeMaterial>();
 /** 바깥에 쓰는 재질. 햇빛과 하늘빛은 실시간이고, 밤에는 벽 아래쪽을 비추는 등을 흉내 낸다. */
 export function outside(name: string, layer = 0) {
@@ -382,7 +407,7 @@ export function outside(name: string, layer = 0) {
     // 벽 아래에 3.3 m마다 놓인 등이 위로 퍼지며 비춘다.
     const y = max(q.y, 0), off = abs(fract(along.div(3.3)).sub(0.5)).mul(3.3), cone = smoothstep(y.mul(0.42).add(0.5), 0, off).mul(exp(y.mul(-0.27))).mul(1.5).add(exp(y.mul(-0.2)).mul(0.16));
     if (!UNLIT.has(name)) s.emissiveNode = a.mul(color('#ffc890')).mul(U.night).mul(wall).mul(cone).mul(0.62);
-    if (name.startsWith('tact')) { const d = tactile(); s.colorNode = a.mul(d.shade); if (fine) s.normalNode = d.normal; }
+    if (name.startsWith('tact')) { const d = tactile(name === 'tactx' ? 'x' : name === 'tactz' ? 'z' : 'dot'); s.colorNode = d.a; s.roughnessNode = d.rough; s.normalNode = transformNormalToView(turned(d.normal)); }
     if (layer) { m.polygonOffset = true; m.polygonOffsetFactor = -layer; m.polygonOffsetUnits = -layer * 4; }
   }
   m.shadowSide = 2;
@@ -501,6 +526,18 @@ export function baked(room: Room, name: string, mirrored = false) {
     const v = normalize(cameraPosition.sub(positionWorld)), f = pow(float(1).sub(abs(v.y)), 4);
     m.transparent = true; m.opacityNode = float(0.955).sub(f.mul(0.5)).add(texture(noise, positionWorld.xz.mul(0.4)).a.sub(0.5).mul(0.05));
   }
+  return m;
+}
+
+/** 실내 바닥에 깐 점자블록. 그 자리 바닥의 구운 빛을 그대로 받는다. on은 바닥의 자리(x, z)를 구운 그림의 자리로 옮기는 [u, v]의 계수 */
+export function tactileFloor(room: Room, kind: Tact, on: number[][]) {
+  const t = tops as Record<Room, Record<string, number>>, dark = isHall(room), d = tactile(kind), w = positionWorld, m = new MeshStandardNodeMaterial({ fog: false });
+  const at = vec2(...(on.map(([a, b, c]) => w.x.mul(a).add(w.z.mul(b)).add(c)) as [any, any])), layer = (k: string) => { const s = texture(image(`./model/${room}-${k}.webp`), at).rgb; return s.mul(s).mul(t[room][k]); };
+  const light = layer('lamp').mul(dark ? U.house : float(1)).add(layer(dark ? 'screen' : 'day').mul(dark ? U.screen : U.sky)).toVar(), n = d.normal.toVar(), rough = d.rough.toVar();
+  m.setupEnvironment = () => null;
+  m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -8;
+  m.colorNode = d.a; m.roughnessNode = rough; m.metalnessNode = float(0); m.normalNode = transformNormalToView(n);
+  m.emissiveNode = d.a.mul(light).mul(lean(room, n)).add(reflection(room, n, rough, vec3(0.04)).mul(min(light.r.add(light.g).add(light.b).mul(1.1), 1)));
   return m;
 }
 

@@ -234,6 +234,152 @@ for (cx, cy), full in (((jx + .1, 1.6), .82), ((jx + .2, .62), .5)):
     FP.beam((jx + .02, 1.3 if cy > 1 else .92, jz + .02), (cx, cy, jz + .02), .035, .035, 'steel'); reel('z', (cx, cy, jz + .125), .21, .045, 'steel', full); turned('z', (cx, cy, jz + .02), 'black', 0, .018, 0, .15, 10)
 FP.beam((jx + .19, 1.44, jz + .125), (jx + .05, 1.24, jz + .115), .03, .003, 'black'); FP.beam((jx + .05, 1.0, jz + .115), (jx + .28, .74, jz + .125), .03, .003, 'black')      # 필름
 
+# ---- 로비를 채우는 것: 매점 겸 카페, 원탁, 쉼터, 촬영 현장 전시, 화분, 천장에 매단 필름. 큰 판은 방과 함께 굽고, 둥글고 작은 것은 FP에 담는다. ----
+Q = plan['lobby']; rot = lambda x, z, a: (x * math.cos(a) + z * math.sin(a), -x * math.sin(a) + z * math.cos(a))
+def turn(m, start, x, z, a, y=0):
+    """start 뒤에 만든 점을 a만큼 돌려 (x, y, z)에 놓는다."""
+    for i in range(start, len(m.v)): p = m.v[i]; u, w = rot(p[0], p[2], a); m.v[i] = (u + x, p[1] + y, w + z)
+def easy(x, z, a, mat='seat2'):      # 카페 의자: 가는 쇠다리와 천을 씌운 자리
+    s = len(FP.v)
+    FP.rbox(-.22, .22, .42, .47, -.22, .22, mat, .02, 2); FP.rbox(-.21, .21, .62, .86, .2, .24, mat, .018, 2, ('X', .14, (0, .6, .2)))
+    for u in (-.19, .19):
+        FP.beam((u, 0, -.2), (u * .85, .42, -.16), .018, .018, 'black'); FP.beam((u, 0, .24), (u, .84, .23), .018, .018, 'black')
+    turn(FP, s, x, z, a)
+for i, (x, z) in enumerate(Q['tables']):
+    FP.tube(x, z, .72, .75, .38, .38, 'oak', 32); FP.tube(x, z, .02, .72, .028, .028, 'black', 12, False); FP.tube(x, z, 0, .02, .24, .23, 'black', 24)
+    easy(x - .74, z, math.pi / 2 + .12 * (-1) ** i, ('seat2', 'seat')[i % 2]); easy(x + .74, z, -math.pi / 2 + .2 * (-1) ** i, ('seat2', 'seat')[i % 2])
+    if i % 3 != 2:      # 종이컵과 팝콘 통
+        FP.tube(x + .1, z - .08, .75, .86, .03, .04, 'white', 14); FP.tube(x + .1, z - .08, .86, .87, .043, .04, 'case1', 14)
+    if i % 2 == 0:
+        FP.tube(x - .1, z + .07, .75, .92, .055, .075, 'case1', 12)
+        for k in range(16): t = k * 2.4; r = .062 * math.sqrt(k / 16); FP.rbox(x - .1 + r * math.cos(t) - .016, x - .1 + r * math.cos(t) + .016, .905 + .02 * (k % 3), .935 + .02 * (k % 3), z + .07 + r * math.sin(t) - .016, z + .07 + r * math.sin(t) + .016, 'popcorn', .01)
+    FP.tube(x, z, 2.5, 6, .006, .006, 'black', 5, False); FP.tube(x, z, 2.28, 2.5, .2, .035, 'bronze', 24, False); FP.quad([(x + .19 * math.cos(-k * math.tau / 20), 2.3, z + .19 * math.sin(-k * math.tau / 20)) for k in range(20)][::-1], 'lamp')
+    LAMPS['lobby'].append((x, 2.27, z, .3, .3, 9, (1, .84, .64)))
+
+def plant(x, z, h, seed):
+    """큰 화분. 잎은 가운데가 접힌 긴 잎이다."""
+    import random; g = random.Random(seed)
+    FP.tube(x, z, 0, .46, .2, .26, 'paleconcrete', 24, False); FP.quad([(x + .25 * math.cos(-k * math.tau / 24), .43, z + .25 * math.sin(-k * math.tau / 24)) for k in range(24)], 'bark')
+    for s in range(4):
+        a = s * math.tau / 4 + g.random(); top = h * (.75 + g.random() * .3); bx, bz = x + .06 * math.cos(a), z + .06 * math.sin(a); tx, tz = x + .22 * math.cos(a), z + .22 * math.sin(a)
+        FP.beam((bx, .42, bz), (tx, top, tz), .016, .016, 'bark')
+        for k in range(9):
+            t = .3 + .7 * k / 8; px, py, pz = bx + (tx - bx) * t, .42 + (top - .42) * t, bz + (tz - bz) * t; b = k * 2.4 + a; L0 = .3 + .16 * g.random(); up = .55 - .9 * g.random()
+            d = Vector((math.cos(b), up, math.sin(b))).normalized(); side = Vector((-math.sin(b), 0, math.cos(b))); n = side.cross(d).normalized(); o = Vector((px, py, pz)); P = lambda u, w, e=0: tuple(o + d * L0 * u + side * w * L0 + n * e * L0 - Vector((0, 1, 0)) * (u * u * .3 * L0))
+            for f in (1, -1):
+                for q in ([P(0, 0), P(.35, f * .2, .06), P(.7, f * .17, .05), P(.72, 0)], [P(.72, 0), P(.7, f * .17, .05), P(1, 0)]):
+                    FP.quad(q, 'plant'); FP.quad(q[::-1], 'plant')
+for i, (x, z) in enumerate(Q['plants']): plant(x, z, 1.75 + .25 * (i % 3), i + 3)
+
+# 매점 겸 카페. 왼쪽 0.78 m 낮은 자리는 휠체어에 앉아서 쓴다.
+K = Q['cafe']; x0, x1, za, zm, zb = K['x0'], K['x1'], K['z0'], K['low'], K['z1']; XB = 24 - T
+def slatfront(x, z0, z1, y0, y1):
+    n = round((z1 - z0) / .1)
+    for i in range(n): FP.box(x - .022, x, y0, y1, z0 + (z1 - z0) * i / n + .012, z0 + (z1 - z0) * (i + 1) / n - .024, 'oak', 'eb')
+L.box(x0, x1, .1, 1.05, zm, zb, 'oakside', 'tb'); L.box(x0 + .06, x1, 0, .1, zm, zb, 'black', 'tbs'); FP.rbox(x0 - .06, x1 + .04, 1.05, 1.09, zm - .02, zb, 'paleconcrete', .008); slatfront(x0, zm, zb, .1, 1.05)
+L.box(x0 + .3, x1, 0, .74, za, zm, 'oakside', 'tb'); FP.rbox(x0 - .06, x1 + .04, .74, .78, za, zm + .02, 'paleconcrete', .008); L.box(x0, x1, 0, .74, za, za + .04, 'oak', 'tb'); slatfront(x0 + .3, za + .06, zm, .02, .74)
+L.box(x1, XB, .1, 1.0, za, za + .05, 'oak', 'bew'); L.box(x1, XB, 1.0, 1.03, za - .01, za + .06, 'bronze', 'ew')      # 안쪽으로 드는 낮은 문
+bz0, bz1 = za + .7, zb - .3
+L.box(XB - .62, XB, .1, .9, bz0, bz1, 'oakside', 'tbe'); L.box(XB - .56, XB, 0, .1, bz0, bz1, 'black', 'tbe'); FP.rbox(XB - .65, XB, .9, .94, bz0 - .02, bz1 + .02, 'paleconcrete', .008)
+L.box(XB - .06, XB, 0, 3.5, za - .3, zb + .05, 'oakside', 'e'); 
+nn = round((zb + .35 - za) / .12)
+for i in range(nn): z = za - .3 + i * .12; FP.box(XB - .1, XB - .06, 0 if z < bz0 or z > bz1 else .94, 3.5, z + .03, z + .085, 'oak', 'eb')
+FP.box(XB - .13, XB - .1, 2.2, 3.1, za + .25, zb - .35, 'black', 'e')      # 차림판. 글자는 사이트가 쓴다
+for z in (za + 1.2, (za + zb) / 2, zb - 1.2): FP.tube(x0 + .3, z, 2.62, 6, .006, .006, 'black', 5, False); turned('y', (x0 + .3, 2.42, z), 'bronze', 0, .11, .02, .2, 20); FP.quad([(x0 + .3 + .1 * math.cos(-k * math.tau / 16), 2.435, z + .1 * math.sin(-k * math.tau / 16)) for k in range(16)][::-1], 'lamp'); LAMPS['lobby'].append((x0 + .3, 2.4, z, .2, .2, 14, (1, .84, .64)))
+# 팝콘 기계: 붉은 틀, 유리, 데운 등, 쌓인 팝콘
+px, pz = XB - .34, zb - 1.0; y = .94
+FP.rbox(px - .27, px + .27, y, y + .12, pz - .33, pz + .33, 'case1', .015); FP.rbox(px - .28, px + .28, y + .74, y + .86, pz - .34, pz + .34, 'case1', .02, 2)
+for a in (-1, 1):
+    for b in (-1, 1): FP.box(px + a * .25 - .012, px + a * .25 + .012, y + .12, y + .74, pz + b * .31 - .012, pz + b * .31 + .012, 'steel', 'tb')
+FP.box(px - .22, px + .22, y + .725, y + .738, pz - .28, pz + .28, 'lamp', 't'); FP.rect('x', px + .25, pz - .31, pz + .31, y + .12, y + .74, 'popcorn', -1)
+FP.tube(px + .02, pz, y + .46, y + .6, .11, .13, 'steel', 20); FP.beam((px + .02, y + .6, pz), (px + .02, y + .74, pz), .02, .02, 'steel')
+import random; g = random.Random(5)
+for k in range(150):
+    a, b = g.uniform(-.23, .23), g.uniform(-.29, .29); h = .2 * (1 - abs(b) / .4) * (1 - abs(a) / .5) * g.random() ** .3; r = g.uniform(.014, .024)
+    FP.rbox(px + a - r, px + a + r, y + .12 + h - r * .5, y + .12 + h + r * 1.4, pz + b - r, pz + b + r, 'popcorn', r * .5)
+# 커피 기계, 그라인더, 잔, 과자 진열장, 계산기
+cz = za + 2.3; cx = XB - .34
+FP.rbox(cx - .24, cx + .26, y + .06, y + .2, cz - .42, cz + .42, 'steel', .015); FP.rbox(cx - .12, cx + .26, y + .2, y + .4, cz - .42, cz + .42, 'steel', .02, 2); FP.rbox(cx - .26, cx + .26, y + .38, y + .5, cz - .44, cz + .44, 'white', .02, 2)
+for s in (-.22, .22):
+    turned('y', (cx - .19, y + .3, cz + s), 'steel', 0, .035, 0, .08, 16); FP.beam((cx - .2, y + .32, cz + s), (cx - .37, y + .3, cz + s), .024, .02, 'black')
+for u, v in ((-.4, .02), (.4, .02), (-.4, -.22), (.4, -.22)): turned('y', (cx + v, y, cz + u), 'black', 0, .022, 0, .06, 10)
+FP.rbox(cx - .22, cx + .22, y + .185, y + .2, cz - .34, cz + .34, 'black', .004)
+for i in range(18): turned('y', (cx - .14 + (i % 3) * .13, y + .5, cz - .36 + (i // 3) * .14), 'white', 0, .034, 0, .055, 12)
+for s in (.62, .84): FP.rbox(cx - .1, cx + .1, y, y + .28, cz + s - .08, cz + s + .08, 'black', .015, 2); FP.tube(cx, cz + s, y + .28, y + .44, .05, .085, 'tramglass', 16); FP.tube(cx, cz + s, y + .44, y + .46, .088, .088, 'black', 16)
+for j in range(4):
+    for i in range(3): FP.tube(XB - .2 - i * .1, za + 1.05 + j * .1, y, y + .2 + .05 * ((i + j) % 3), .032, .042, ('white', 'case1')[(i + j) % 2], 12)
+sz = zm + 1.0      # 과자 진열장은 높은 카운터 위에
+FP.rbox(x0 + .06, x1 - .06, 1.09, 1.13, sz - .5, sz + .5, 'steel', .006); FP.rbox(x0 + .06, x1 - .06, 1.42, 1.45, sz - .5, sz + .5, 'steel', .006)
+for a in (x0 + .07, x1 - .08):
+    for b in (sz - .49, sz + .48): FP.box(a, a + .01, 1.13, 1.42, b, b + .01, 'steel', 'tb')
+FP.rect('y', 1.27, x0 + .09, x1 - .09, sz - .47, sz + .47, 'white'); FP.rect('y', 1.268, x0 + .09, x1 - .09, sz - .47, sz + .47, 'white', -1); FP.box(x0 + .1, x0 + .12, 1.405, 1.42, sz - .45, sz + .45, 'lamp', 't')
+for lev in (1.13, 1.27):
+    for i in range(7):
+        for j in range(3):
+            u, v = x0 + .18 + j * .15, sz - .4 + i * .132
+            if (i // 2 + (lev > 1.2)) % 2: FP.rbox(u - .05, u + .05, lev, lev + .045, v - .035, v + .035, 'pastry', .018, 2)
+            else: FP.tube(u, v, lev, lev + .03, .034, .04, 'case4', 12); FP.tube(u, v, lev + .03, lev + .05, .045, .025, 'pastry', 12)
+FP.rbox(x0 + .22, x0 + .36, 1.09, 1.11, zb - 1.5, zb - 1.25, 'white', .006); FP.rbox(x0 + .3, x0 + .32, 1.1, 1.36, zb - 1.55, zb - 1.2, 'white', .008, 1, ('Z', -.3, (x0 + .31, 1.1, 0))); FP.tube(x0 + .3, zb - .6, 1.09, 1.33, .09, .1, 'case2', 16)
+for i in range(9): a = i * 2.4; FP.beam((x0 + .3, 1.3, zb - .6), (x0 + .3 + .05 * math.cos(a), 1.42 + .02 * (i % 3), zb - .6 + .05 * math.sin(a)), .007, .007, ('white', 'case1')[i % 2])      # 빨대
+
+# 쉼터: 마주 보는 긴 소파 둘, 안락의자 둘, 낮은 탁자, 깔개, 책 읽는 등
+R = Q['rug']; L.rect('y', .012, R['x0'], R['x1'], R['z0'], R['z1'], 'carpet'); L.rect('y', .0125, R['x0'] + .12, R['x1'] - .12, R['z0'] + .12, R['z0'] + .18, 'white'); L.rect('y', .0125, R['x0'] + .12, R['x1'] - .12, R['z1'] - .18, R['z1'] - .12, 'white')
+def sofa(x, z, a, w, mat, n):
+    s = len(FP.v); h = w / 2
+    FP.rbox(-h, h, .14, .3, -.4, .42, mat, .03, 2); FP.rbox(-h, h, .28, .74, .24, .44, mat, .06, 3)
+    for e in (-1, 1): FP.rbox(min(e * h, e * (h - .17)), max(e * h, e * (h - .17)), .28, .58, -.41, .42, mat, .05, 3); [FP.beam((e * (h - .1), 0, v), (e * (h - .1), .15, v), .03, .03, 'oakside') for v in (-.32, .34)]
+    c = (w - .36) / n
+    for i in range(n): FP.rbox(-h + .18 + i * c + .006, -h + .18 + (i + 1) * c - .006, .29, .45, -.42, .25, mat, .045, 3); FP.rbox(-h + .19 + i * c, -h + .17 + (i + 1) * c, .43, .76, .12, .27, mat, .05, 3, ('X', .14, (0, .45, .2)))
+    turn(FP, s, x, z, a)
+for x, z, a, w, n in Q['sofas']: sofa(x, z, math.radians(a), w, 'seat' if n > 1 else 'seat2', n)
+tx, tz = Q['low']; FP.rbox(tx - .7, tx + .7, .34, .38, tz - .32, tz + .32, 'oak', .012, 2); [FP.beam((tx + u, 0, tz + v), (tx + u * .94, .34, tz + v * .94), .03, .03, 'oakside') for u in (-.62, .62) for v in (-.26, .26)]
+for i, (dx, m) in enumerate(((-.35, 'case2'), (-.33, 'white'), (-.36, 'case4'))): FP.box(tx + dx - .11, tx + dx + .11, .38 + i * .012, .391 + i * .012, tz - .14, tz + .15, m, 'b')
+can(tx + .3, .38, tz - .05, .13); reel('y', (tx + .3, .435, tz - .05), .12, .02, 'zinc', .6)
+for x, z in Q['reading']: FP.tube(x, z, 0, .025, .15, .15, 'black', 24); FP.tube(x, z, .025, 1.55, .011, .011, 'black', 8, False); FP.tube(x, z, 1.4, 1.68, .2, .13, 'white', 24, False); FP.quad([(x + .19 * math.cos(-k * math.tau / 20), 1.42, z + .19 * math.sin(-k * math.tau / 20)) for k in range(20)][::-1], 'lamp'); LAMPS['lobby'].append((x, 1.38, z, .3, .3, 10, (1, .82, .6)))
+
+# 촬영 현장: 낮은 단 위의 필름 카메라, 조명, 감독 의자
+S0 = Q['set']; L.box(S0['x0'], S0['x1'], 0, .1, S0['z0'], S0['z1'], 'oak', 'b'); cx, cz, b = S0['x0'] + 1.4, S0['z0'] + 1.45, .1
+s = len(FP.v)
+for k in range(3): a = k * math.tau / 3 + .5; FP.beam((.5 * math.cos(a), 0, .5 * math.sin(a)), (.05 * math.cos(a), 1.12, .05 * math.sin(a)), .045, .03, 'oak'); FP.beam((.24 * math.cos(a), .5, .24 * math.sin(a)), (0, .5, 0), .012, .012, 'steel')
+FP.tube(0, 0, 1.1, 1.2, .08, .08, 'black', 18); FP.rbox(-.09, .09, 1.2, 1.46, -.2, .16, 'zinc', .02, 2); FP.box(-.095, -.09, 1.24, 1.42, -.16, .12, 'black', 'e')
+for z in (-.13, .13): turned('x', (0, 1.6, z), 'black', 0, .15, -.045, .045, 28); turned('x', (0, 1.6, z), 'steel', 0, .03, -.055, .055, 14)      # 필름을 담는 둥근 통 둘
+FP.rbox(-.04, .04, 1.44, 1.56, -.1, .1, 'black', .01)
+for i, (dx, dy, r, l) in enumerate(((0, 1.33, .05, .2), (-.055, 1.25, .028, .1), (.055, 1.25, .028, .12))): turned('z', (dx, dy, -.2), 'black', 0, r, -l, 0, 20); turned('z', (dx, dy, -.2 - l), 'steel', r * .7, r * 1.08, -.02, .01, 20); turned('z', (dx, dy, -.2 - l), 'tramglass', 0, r * .7, -.004, 0, 18)
+FP.box(-.13, .13, 1.4, 1.41, -.52, -.36, 'black'); FP.rbox(-.03, .03, 1.38, 1.44, .16, .24, 'black', .01); FP.beam((.05, 1.18, .08), (.1, 1.02, .55), .02, .02, 'black'); turned('x', (.12, 1.32, .02), 'steel', .035, .045, 0, .015, 18)
+turn(FP, s, cx, cz, math.radians(-35), b)
+s = len(FP.v)      # 프레넬 조명
+for k in range(3): a = k * math.tau / 3; FP.beam((.42 * math.cos(a), 0, .42 * math.sin(a)), (0, .55, 0), .022, .022, 'black')
+FP.tube(0, 0, .3, 1.75, .016, .014, 'steel', 10, False); FP.rbox(-.17, .17, 1.72, 2.06, -.12, .18, 'black', .03, 2); turned('z', (0, 1.89, -.12), 'steel', .125, .145, -.03, 0, 26); turned('z', (0, 1.89, -.12), 'lamp', 0, .125, -.012, 0, 26)
+for e in (-1, 1): FP.beam((e * .19, 1.72, .02), (e * .19, 1.92, .02), .012, .02, 'steel'); FP.quad([(e * .17, 1.74, -.13), (e * .3, 1.7, -.3), (e * .3, 2.08, -.3), (e * .17, 2.04, -.13)], 'black'); FP.quad([(e * .17, 1.74, -.13), (e * .3, 1.7, -.3), (e * .3, 2.08, -.3), (e * .17, 2.04, -.13)][::-1], 'black')
+turn(FP, s, S0['x1'] - .55, S0['z0'] + .65, math.radians(75), b)
+s = len(FP.v)      # 감독 의자: 엇갈린 나무 다리와 천
+for z in (-.2, .2):
+    FP.beam((-.27, .02, z), (.27, .6, z), .035, .022, 'oak'); FP.beam((.27, .02, z), (-.27, .6, z), .035, .022, 'oak')
+    for e in (-1, 1): FP.beam((e * .28, .58, z), (e * .28, .8 if z < 0 else 1.14, z), .03, .03, 'oak')
+for e in (-1, 1): FP.rbox(e * .28 - .035, e * .28 + .035, .8, .825, -.26, .24, 'oak', .008); FP.beam((e * .28, .03, -.25), (e * .28, .03, .25), .03, .03, 'oak')
+FP.rbox(-.27, .27, .585, .6, -.22, .22, 'case1', .005); FP.rbox(-.3, .3, .94, 1.12, .19, .21, 'case1', .005)
+turn(FP, s, S0['x1'] - 1.35, S0['z1'] - .75, math.radians(28), b); s = len(FP.v); clapper(0, 0, .0); turn(FP, s, S0['x0'] + .75, S0['z0'] + .5, math.radians(200), b)
+for j in range(3): can(S0['x0'] + .5, b + j * .037, S0['z1'] - .5, .15, mat=('steel', 'zinc', 'steel')[j])
+
+# 천장 아래를 물결치며 가로지르는 필름 한 줄
+BW, N = .62, 150; X0, X1 = -15.6, 17.4; path = []
+for i in range(N + 1): t = i / N; path.append((Vector((X0 + (X1 - X0) * t, 4.75 + .42 * math.sin(t * 9.5), 7.3 + 1.5 * math.sin(t * 6.4 + .6))), .75 * math.sin(t * 8 + 1)))
+def across(i):
+    p, a = path[i]; d = (path[min(N, i + 1)][0] - path[max(0, i - 1)][0]).normalized(); side = d.cross(Vector((0, 1, 0))).normalized(); up = side.cross(d); return p, side * math.cos(a) + up * math.sin(a), (up * math.cos(a) - side * math.sin(a))
+A2 = [across(i) for i in range(N + 1)]
+def strip(i, u0, u1, v0, v1, mat, lift):
+    """i번째 칸에서 길이 방향 u0..u1, 폭 방향 v0..v1"""
+    (p, s1, n1), (q, s2, n2) = A2[i], A2[i + 1]; at_ = lambda u, v, e: tuple(p.lerp(q, u) + s1.lerp(s2, u) * v * BW / 2 + n1.lerp(n2, u) * e)
+    for e in (1, -1):
+        c = [at_(u0, v0, e * lift), at_(u1, v0, e * lift), at_(u1, v1, e * lift), at_(u0, v1, e * lift)]; n = (Vector(c[1]) - Vector(c[0])).cross(Vector(c[2]) - Vector(c[0]))
+        FP.quad(c if n.dot(n1 * e) > 0 else c[::-1], mat)
+for i in range(N):
+    strip(i, 0, 1, -1, 1, 'black', .002)
+    if i % 3 < 2: strip(i, .06 if i % 3 == 0 else 0, 1 if i % 3 == 0 else .94, -.62, .62, ('case4', 'white', 'case2', 'white', 'case1')[(i // 3) % 5], .006)
+    for v in (-.86, .86):
+        for u in (.1, .6): strip(i, u, u + .28, v - .06, v + .06, 'white', .005)
+for i in range(6, N, 23): p = A2[i][0]; FP.beam(tuple(p), (p.x, 6, p.z), .006, .006, 'black')
+
 # ---- 창: 틀은 방에, 유리는 따로 ----
 G = Mesh('glass')
 for w in D['windows']:
@@ -385,11 +531,6 @@ KH.quad([(-.19, .80, .0565), (.19, .80, .0565), (.19, 1.385, .0565), (-.19, 1.38
 KH.box(-.05, .05, .745, .758, .05, .0575, 'black', 'n')      # 표가 나오는 틈
 KH.rbox(-.22, .22, .655, .69, -.055, .14, 'white', .012, 2)   # 표를 받는 턱
 
-TL, TD = Mesh('tact_line'), Mesh('tact_dot')      # 점자블록 0.3 m. 선은 z를 따라 간다
-for t in (TL, TD): t.box(-.148, .148, 0, .004, -.148, .148, 'tactile', 'b')
-for x in (-.1125, -.0375, .0375, .1125): TL.box(x - .016, x + .016, .004, .009, -.135, .135, 'tactile', 'b')
-for i in range(6):
-    for j in range(6): TD.tube(-.125 + i * .05, -.125 + j * .05, .004, .009, .016, .011, 'tactile', 6)
 LF = Mesh('lift')       # 가운데가 원점인 승강기 바닥
 l = plan['lift']; lx, lz = (l['x1'] - l['x0']) / 2 - .02, (l['z1'] - l['z0']) / 2 - .02
 LF.box(-lx, lx, -.05, .006, -lz, lz, 'zinc'); LF.box(-lx, lx, .006, .01, lz - .1, lz - .04, 'tactile', 'b'); LF.box(-lx + .04, -lx + .1, .006, .01, -lz + .06, lz - .1, 'tactile', 'b')
@@ -411,8 +552,8 @@ def drape(name, folds, deep):      # 폭 1, 높이 1인 막. 사이트가 크기
     return c
 CA, CB = drape('curtain', 34, .16), drape('curtain2', 16, .09)
 meshes = {k: m.make() for k, m in M.items()}
-glass, chair, kb, kh, slats, *extra = [m.make() for m in (G, C, KB, KH, SL, TL, TD, LF, GT, FP, CA, CB)]
-for o in extra[5:]:      # 막의 주름은 부드럽게
+glass, chair, kb, kh, slats, *extra = [m.make() for m in (G, C, KB, KH, SL, LF, GT, FP, CA, CB)]
+for o in extra[3:]:      # 막의 주름은 부드럽게
     for p in o.data.polygons: p.use_smooth = True
     o.data.validate(); bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active = o
     bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.mesh.remove_doubles(threshold=1e-5); bpy.ops.object.mode_set(mode='OBJECT')
@@ -424,7 +565,7 @@ def link(ob, x, y, z):
 for k in HALLS:
     for x, y, z in D['halls'][k]['chairs']: link(chair, x, y, z)
 for k in plan['kiosks']: link(kb, k['x'], 0, k['z']); link(kh, k['x'], 0, k['z'])
-for o in (glass, chair, kb, kh, slats, *extra): o.hide_render = True
+for o in (glass, chair, kb, kh, slats, *extra): o.hide_render = o.name != 'filmprops'      # 로비 가구는 바닥에 그림자를 남긴다
 
 sc = bpy.context.scene
 sc.render.engine = 'CYCLES'
