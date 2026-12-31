@@ -10,6 +10,7 @@ import { download, each, phase } from './progress';
 import { hallOf, type HallId, type Point, type RoomId } from './plan';
 import { level } from './quality';
 import { lightFor, sunAt, type When } from './sky';
+import { fontFor } from './type';
 
 /** AgX가 눌러 놓은 대비와 색을 조금 되살린다. */
 const punch = (c: any) => { const g = 0.2; return saturation((c.max(0).div(g).pow(vec3(1.22)) as any).mul(g), 1.14) as any; };
@@ -44,7 +45,7 @@ export class Stage {
     this.pmrem = new PMREMGenerator(this.renderer);
     const dome = new Mesh(new SphereGeometry(50, 32, 24), surroundMaterial()); dome.frustumCulled = false; this.env.add(dome);
     await phase('models');
-    const files = await download(['cinema', 'town', 'props', 'tram'].map((n) => `./model/${n}.glb`));
+    const [files] = await Promise.all([download(['cinema', 'town', 'props', 'tram'].map((n) => `./model/${n}.glb`)), fontFor('섬')]);
     await phase('build');
     const [cinema, town, props, tram] = await Promise.all(files.map(readParts));
     this.cinema.build(cinema);

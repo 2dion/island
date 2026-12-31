@@ -1,9 +1,10 @@
 // 늘 떠 있는 작은 지도. 북쪽이 위이고 걷는 사람이 가운데다. 시네마테크에 들어가면 평면도로 바뀐다. 누르면 섬 지도가 열린다.
 import { buildings, loop, outline, paths, plaza, road, square, track } from './ground';
 import { plan } from './plan';
+import { FONT } from './type';
 
 const RANGE = { out: 150, in: 25 }; // 가운데에서 가장자리까지의 거리(m)
-const INK = '#1b1b1a', MARK = '#d9480f', FONT = '-apple-system, "Apple SD Gothic Neo", Pretendard, "Noto Sans KR", sans-serif';
+const INK = '#1b1b1a', MARK = '#d9480f';
 export interface Seen { x: number; z: number; yaw: number; inside: boolean; route: number[][] | null; tram: number[] | null }
 
 export class Minimap {

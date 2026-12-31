@@ -17,6 +17,7 @@ import { put, scatter, type Part } from './models';
 import { plan } from './plan';
 import { level } from './quality';
 import site from './site.json';
+import { FONT } from './type';
 
 type Line = number[][];
 const shape = (pts: Line, holes: Line[] = []) => {
@@ -109,7 +110,7 @@ export class Island {
   private board(words: [string, number, number][], ink: string, w: number, h: number) {
     const el = document.createElement('canvas'); el.width = w; el.height = h;
     const c = el.getContext('2d')!; c.fillStyle = '#07080a'; c.fillRect(0, 0, w, h);
-    c.fillStyle = ink; c.textAlign = 'center'; c.textBaseline = 'middle'; for (const [t, x, size] of words) { c.font = `700 ${size}px system-ui, sans-serif`; c.fillText(t, x, h * 0.54); }
+    c.fillStyle = ink; c.textAlign = 'center'; c.textBaseline = 'middle'; for (const [t, x, size] of words) { c.font = `700 ${size}px ${FONT}`; c.fillText(t, x, h * 0.54); }
     c.fillStyle = '#07080a'; for (let x = 0; x < w; x += 4) c.fillRect(x, 0, 1, h); for (let y = 0; y < h; y += 4) c.fillRect(0, y, w, 1); // 발광 다이오드의 격자
     const t = new CanvasTexture(el); t.colorSpace = SRGBColorSpace; t.anisotropy = 8;
     t.flipY = false; const m = new MeshBasicNodeMaterial(); m.colorNode = texture(t).rgb.mul(mix(1.6, 1.3, U.night));

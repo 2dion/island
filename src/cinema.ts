@@ -11,8 +11,8 @@ import { buildSeating, buildTactile, buildWindows, floorAt, hallOf, HALLS, isHal
 import { poster } from './poster';
 import { firstLines, meta, type nextOf, type Post } from './posts';
 import { Shelf } from './shelf';
+import { FONT } from './type';
 
-const FONT = '-apple-system, "Apple SD Gothic Neo", Pretendard, "Noto Sans KR", "Malgun Gothic", sans-serif';
 type Draw = (c: CanvasRenderingContext2D, w: number, h: number) => void;
 
 /** 글자를 칸에 맞춰 줄바꿈해 쓰고, 다음 줄의 자리를 돌려준다. */
