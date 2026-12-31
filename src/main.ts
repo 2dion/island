@@ -174,7 +174,9 @@ function ride2(to: number): Promise<void> {
 }
 function moveLift(dt: number) {
   if (!riding && liftTo && !onLift(walker.pos) && (walker.pos.y ?? 0) < 1) liftTo = 0; // 아무도 쓰지 않으면 내려와 기다린다
-  if (lift.y === liftTo) { if (riding) { riding = walker.rooted = false; landed?.(); landed = null; updateCard(); } return; }
+  lift.going = lift.y !== liftTo;
+  if (lift.going && Math.max(...lift.open) > 0) return; // 문이 다 닫혀야 움직인다
+  if (!lift.going) { if (riding && lift.open[liftTo ? 1 : 0] > 0.8) { riding = walker.rooted = false; landed?.(); landed = null; updateCard(); } return; }
   const was = lift.y; lift.y = was < liftTo ? Math.min(liftTo, was + dt * 0.6) : Math.max(liftTo, was - dt * 0.6);
   if (riding) walker.pos = { ...walker.pos, y: lift.y };
 }

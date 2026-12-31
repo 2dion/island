@@ -81,12 +81,15 @@ type Hall = (typeof data.halls)['hall'];
 export const hallOf = (h: HallId): Hall => data.halls[h];
 const L = data.lift;
 /** 뒤쪽 휠체어석으로 오르는 승강기의 바닥 높이. 탄 사람과 함께 움직인다. */
-export const lift = { y: 0 };
+export const lift = { y: 0, going: false, open: [0, 0] }; // going: 문을 닫고 움직이는 동안, open: 아래층과 위층 문이 열린 정도
 export const liftTop = L.row * data.halls.hall.rise;
 export const onLift = (p: Point) => p.x > L.x0 && p.x < L.x1 && p.z > L.z0 && p.z < L.z1;
 /** 승강기의 아래층 문(통로 쪽)과 위층 문(휠체어석 쪽). 바닥이 그 층에 와 있지 않으면 잠겨서 지나갈 수 없다. */
 export const liftGates: Box[] = [{ x0: L.x0, x1: L.x0 + 0.1, y0: 0, y1: 1.1, z0: L.z0, z1: L.z1 }, { x0: L.x0, x1: L.x1, y0: liftTop, y1: liftTop + 1.1, z0: L.z1 - 0.1, z1: L.z1 }];
-export const shutGates = () => liftGates.filter((g) => Math.abs(lift.y - g.y0) > 0.02);
+/** 잠긴 문들. 층의 문과, 바닥에 붙어 함께 오르내리는 칸의 문이 짝을 이루고, 바닥이 그 층에 멈춰 있을 때만 그 짝이 함께 열린다. */
+export const shutGates = (): Box[] => [ // 앞의 둘은 칸의 북쪽과 동쪽 난간이다
+  { x0: L.x0, x1: L.x1, y0: lift.y, y1: lift.y + 1.1, z0: L.z0, z1: L.z0 + 0.06 }, { x0: L.x1 - 0.06, x1: L.x1, y0: lift.y, y1: lift.y + 1.1, z0: L.z0, z1: L.z1 },
+  ...liftGates.flatMap((g) => (!lift.going && Math.abs(lift.y - g.y0) < 0.02 ? [] : [g, { ...g, y0: lift.y, y1: lift.y + 1.1 }]))];
 /** 승강기가 닿는 단은 두 줄을 터서 휠체어가 돌 수 있게 한다. */
 const deck = (h: HallId, x: number) => h === 'hall' && x < L.x1;
 
@@ -210,6 +213,11 @@ export function buildHallWalls(h: HallId) {
 
 // ---- 안내 길 ----
 const door = (id: string) => data.doors.find((q) => q.id === id)!;
+/** 여닫이문이 열리는 쪽. 상영관에서 나가는 쪽으로 열린다(안여닫이 금지). 1이면 x나 z가 커지는 쪽이다. */
+export function swing(d: (typeof data.doors)[number]): number {
+  const inner = data.rooms.find((r) => r.id === (isHall(d.to) ? d.to : d.from))!;
+  return (d.axis === 'z' ? (inner.z0 + inner.z1) / 2 : (inner.x0 + inner.x1) / 2) < d.at ? 1 : -1;
+}
 /** 자리 앞에 서는 곳 */
 export const seatStand = (s: Seat): Point => ({ x: s.x, z: s.z - 0.43, y: s.y });
 /** 승강기에 타서 서는 곳 */
@@ -246,6 +254,16 @@ export const shelfSlots: { x: number; y: number; w: number; h: number; poster: b
   return out;
 })();
 
+/** 로비에 놓은 것이 바닥을 차지하는 자리: 카페, 원탁과 의자, 소파, 전시, 화분, 읽는 등 */
+export function lobbyBoxes(): Box[] {
+  const Q = data.lobby, C = Q.cafe, round = (r: number, h: number) => ([x, z]: number[]): Box => ({ x0: x - r, x1: x + r, y0: 0, y1: h, z0: z - r, z1: z + r });
+  return [
+    { x0: C.x0, x1: 23.8, y0: 0, y1: 1.1, z0: C.z0, z1: C.z1 }, ...Q.tables.map(([x, z]) => ({ x0: x - 1, x1: x + 1, y0: 0, y1: 0.9, z0: z - 0.38, z1: z + 0.38 })),
+    ...Q.sofas.map(([x, z, a, w]): Box => { const [u, v] = a % 180 ? [0.44, w / 2] : [w / 2, 0.44]; return { x0: x - u, x1: x + u, y0: 0, y1: 0.8, z0: z - v, z1: z + v }; }),
+    { x0: Q.low[0] - 0.7, x1: Q.low[0] + 0.7, y0: 0, y1: 0.4, z0: Q.low[1] - 0.32, z1: Q.low[1] + 0.32 }, { ...Q.set, y0: 0, y1: 1.9 }, ...Q.plants.map(round(0.3, 2)), ...Q.reading.map(round(0.15, 1.7)),
+  ];
+}
+
 /** 비상구 포치의 바깥쪽 두 기둥. 정문 포치는 벽에서 내밀어 기둥이 없다. */
 export function porchPosts(): Box[] {
   return plan.canopies.slice(1).flatMap((c) => {
@@ -256,19 +274,28 @@ export function porchPosts(): Box[] {
   });
 }
 
-/** 점자블록. 꺾이거나 갈라지거나 끝나는 곳은 점, 가는 길은 선이다. */
-export function buildTactile() {
-  const dots = new Map<string, [number, number]>(), lines: { x: number; z: number; turn: boolean }[] = [], G = 0.3;
-  for (const l of data.tactile) for (const [x, z] of l) dots.set(`${x},${z}`, [x, z]);
-  for (const l of data.tactile) for (let i = 0; i + 1 < l.length; i++) {
-    const [ax, az] = l[i], [bx, bz] = l[i + 1], len = Math.hypot(bx - ax, bz - az), n = Math.round(len / G);
-    for (let k = 1; k < n; k++) {
-      const x = ax + ((bx - ax) * k) / n, z = az + ((bz - az) * k) / n;
-      if (z > 13.7 && z < 15.6) continue; // 문턱과 물막이, 배수 홈 자리
-      if (![...dots.values()].some(([p, q]) => Math.hypot(p - x, q - z) < G * 0.95)) lines.push({ x, z, turn: Math.abs(bx - ax) > Math.abs(bz - az) });
+/**
+ * 점자블록. 30 cm 판을 0.3 m 눈금에 맞춰 틈 없이 잇고, 두 장 너비로 깐다. 가는 길은 선형, 꺾이거나 갈라지는 곳과 문, 키오스크, 카운터, 승강기 앞은 점형이다.
+ * 물막이판이 누워 있는 정문 앞에서는 판의 뚜껑 위에 이어 깐다.
+ */
+export interface Tile { x: number; z: number; y: number; kind: 'dot' | 'x' | 'z' }
+export function buildTactile(): Tile[] {
+  const G = 0.3, out = new Map<string, Tile>(), put = (i: number, j: number, kind: Tile['kind']) => {
+    const k = `${i},${j}`, z = (j + 0.5) * G, x = (i + 0.5) * G; // i, j는 판의 왼쪽과 북쪽 변의 눈금
+    if (z > 13.8 && z < 14.2) return; // 문턱의 쇠판
+    if (kind === 'dot' || !out.has(k)) out.set(k, { x, z, y: z > 14.2 && z < 15.6 ? 0.052 : 0.005, kind });
+  };
+  const n = (v: number) => Math.round(v / G);
+  for (const [x0, x1, z0, z1] of data.tactile.dots) for (let i = n(x0); i < n(x1); i++) for (let j = n(z0); j < n(z1); j++) put(i, j, 'dot');
+  for (const l of data.tactile.lines) {
+    for (const [x, z] of l) for (const i of [-1, 0]) for (const j of [-1, 0]) put(n(x) + i, n(z) + j, 'dot');
+    for (let k = 0; k + 1 < l.length; k++) {
+      const [[ax, az], [bx, bz]] = [l[k], l[k + 1]].map((p) => p.map(n));
+      if (az === bz) for (let i = Math.min(ax, bx); i < Math.max(ax, bx); i++) for (const j of [-1, 0]) put(i, az + j, 'x');
+      else for (let j = Math.min(az, bz); j < Math.max(az, bz); j++) for (const i of [-1, 0]) put(ax + i, j, 'z');
     }
   }
-  return { dots: [...dots.values(), [0, 13.4] as [number, number], [0, 15.9] as [number, number]], lines };
+  return [...out.values()];
 }
 
 export function buildKiosks(): Box[] {
@@ -280,7 +307,7 @@ export function buildKiosks(): Box[] {
 export function buildColliders(): Box[] {
   return [
     ...buildWalls().filter((b) => b.y0 < 2), ...HALLS.flatMap((h) => buildSeating(h).solids), ...buildKiosks(),
-    { x0: plan.shelf.x0, x1: plan.shelf.x1, y0: 0, y1: 2.2, z0: 0, z1: plan.shelf.z1 }, ...porchPosts(),
+    { x0: plan.shelf.x0, x1: plan.shelf.x1, y0: 0, y1: 2.2, z0: 0, z1: plan.shelf.z1 }, ...porchPosts(), ...lobbyBoxes(),
     { x0: plan.projector.x - plan.projector.half, x1: plan.projector.x + plan.projector.half, y0: 0, y1: 1.8, z0: plan.projector.z - plan.projector.half, z1: plan.projector.z + plan.projector.half },
     ...plan.benches.map((b) => ({ ...b, y0: 0, y1: 0.45 })),
   ];
