@@ -5,7 +5,8 @@ import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { Cinema } from './cinema';
 import { Island } from './island';
 import { haze, loading, loadRest, mirrorOf, probeAt, ROOMS, setSky, surroundMaterial, U, type Room } from './look';
-import { loadParts } from './models';
+import { readParts } from './models';
+import { download, each, phase } from './progress';
 import { hallOf, type HallId, type Point, type RoomId } from './plan';
 import { level } from './quality';
 import { lightFor, sunAt, type When } from './sky';
@@ -33,6 +34,7 @@ export class Stage {
   private expose = 1;
 
   async init(canvas: HTMLCanvasElement) {
+    await phase('wake');
     this.renderer = new WebGPURenderer({ canvas, antialias: true, alpha: false, forceWebGL: new URLSearchParams(location.search).has('gl') });
     await this.renderer.init();
     this.backend = (this.renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'WebGPU' : 'WebGL 2';
@@ -41,9 +43,12 @@ export class Stage {
     this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = PCFShadowMap;
     this.pmrem = new PMREMGenerator(this.renderer);
     const dome = new Mesh(new SphereGeometry(50, 32, 24), surroundMaterial()); dome.frustumCulled = false; this.env.add(dome);
-    const [cinema, town, props] = await Promise.all([loadParts('cinema'), loadParts('town'), loadParts('props')]);
+    await phase('models');
+    const files = await download(['cinema', 'town', 'props', 'tram'].map((n) => `./model/${n}.glb`));
+    await phase('build');
+    const [cinema, town, props, tram] = await Promise.all(files.map(readParts));
     this.cinema.build(cinema);
-    this.island.build(town, props);
+    this.island.build(town, props, tram);
     this.scene.add(this.cinema.group, this.island.group, this.sun, this.sun.target);
     const d = positionView.length();
     (this.scene as any).fogNode = fog(haze() as any, float(1).sub(exp(d.div(4300).pow(1.25).negate())).mul(0.92));
@@ -52,7 +57,8 @@ export class Stage {
     s.mapSize.setScalar(level === 'high' ? 4096 : 2048); s.autoUpdate = false; s.normalBias = 0.06; s.bias = -0.0003;
     Object.assign(s.camera, { near: 1, far: 500 });
     this.cinema.update(0, { x: 0, z: 40 }, 'outside', true);
-    await Promise.all(loading);
+    await phase('dress');
+    await each(loading);
     this.compose(level === 'high');
     this.resize(2);
   }

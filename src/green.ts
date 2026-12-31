@@ -2,7 +2,7 @@
 import { BufferAttribute, CircleGeometry, Group, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, MeshBasicNodeMaterial, MeshStandardNodeMaterial, MeshPhysicalNodeMaterial, PlaneGeometry, RepeatWrapping, Texture, Vector3, type BufferGeometry } from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { image, lawnTint, noise, U } from './look';
-import { loadParts } from './models';
+import { readParts } from './models';
 import { level } from './quality';
 import sizes from './trees.json';
 
@@ -89,7 +89,7 @@ export class Green {
   /** 가까운 나무의 모형은 섬이 열린 뒤에 받는다. */
   async grow() {
     if (!this.near) return;
-    const parts = await loadParts('trees');
+    const parts = await readParts(await (await fetch('./model/trees.glb')).arrayBuffer());
     for (const s of this.sets) for (const p of parts[s.kind]) {
       const o = p.geo.attributes.position, v = new Vector3(), flat = new Float32Array(o.count * 3); // 줄여 담은 좌표를 미터로 편다
       for (let i = 0; i < o.count; i++) v.fromBufferAttribute(o as BufferAttribute, i).applyMatrix4(p.at).toArray(flat, i * 3);
@@ -129,7 +129,7 @@ export class Green {
 }
 
 /** 걷는 사람 둘레의 풀포기. 자리는 그래픽 카드가 계산하고, 사람이 움직이면 뒤로 간 풀이 앞에서 다시 돋는다. */
-export function lawn(mask: HTMLCanvasElement, [x0, z0, w, d]: number[]) {
+export function lawn(t: Texture, [x0, z0, w, d]: number[]) {
   const R = level === 'high' ? 20 : 13, count = Math.round(4 * R * R * (level === 'high' ? 24 : 14)), g = new InstancedBufferGeometry(), a = new PlaneGeometry(1, 1).translate(0, 0.5, 0), b = a.clone().applyMatrix4(new Matrix4().makeRotationY(1.5));
   const join = (k: string, n: number) => new BufferAttribute(new Float32Array([...a.attributes[k].array, ...b.attributes[k].array]), n);
   for (const [k, n] of [['position', 3], ['normal', 3], ['uv', 2]] as const) g.setAttribute(k, join(k, n));
@@ -138,13 +138,12 @@ export function lawn(mask: HTMLCanvasElement, [x0, z0, w, d]: number[]) {
   for (let i = 0; i < spots.length; i++) spots[i] = rnd();
   g.setAttribute('spot', new InstancedBufferAttribute(spots, 4));
   const spot = attribute('spot', 'vec4') as any, cam = cameraPosition.xz, q = fract(spot.xy.sub(cam.div(2 * R))).sub(0.5).mul(2 * R), here = cam.add(q);
-  const t = new Texture(mask); t.generateMipmaps = false; t.minFilter = 1006; t.flipY = false; t.needsUpdate = true;
   const grow = step(0.75, (texture(t, here.sub(vec2(x0, z0)).div(vec2(w, d))) as any).level(0).r).mul(smoothstep(R, R * 0.6, q.length())), turn = spot.z.mul(6.283), size = spot.w.mul(0.5).add(0.62).mul(grow);
   const m = new MeshStandardNodeMaterial({ metalness: 0, roughness: 0.9, side: 2 }), p = positionLocal, bend = p.y.mul(p.y).mul(0.05).mul(sin(time.mul(1.7).add(here.x.mul(0.5)).add(here.y.mul(0.35)))).mul(float(1).sub(U.calm));
   m.positionNode = vec3(here.x.add(cos(turn).mul(p.x).add(sin(turn).mul(p.z)).mul(0.42).add(bend).mul(size)), p.y.mul(0.15).mul(size).sub(0.012), here.y.add(cos(turn).mul(p.z).sub(sin(turn).mul(p.x)).mul(0.42).mul(size)));
   const at = vec2(floor(varying(hash(spot.w.mul(9973))).mul(7.999)).add(clamp(uv().x, 0.01, 0.99)).div(8), clamp(float(1).sub(uv().y), 0.01, 0.99)), c = texture(image('./tree/grass.webp', { srgb: true, lazy: true }), at), e = texture(image('./tree/grass-n.webp', { lazy: true }), at);
   m.opacityNode = c.a; m.alphaTest = 0.36; m.alphaToCoverage = true;
-  m.colorNode = c.rgb.div(0.115).mul(0.45).add(0.75).mul(lawnTint(positionWorld.xz)).mul(e.b.mul(0.5).add(0.72)); m.normalNode = transformNormalToView(vec3(0, 1, 0));
+  m.colorNode = c.rgb.div(0.115).mul(0.45).add(0.75).mul(lawnTint(positionWorld.xz)).mul(e.b.mul(0.5).add(0.72)); m.emissiveNode = (m.colorNode as any).mul(vec3(1, 0.75, 0.48)).mul((texture(t, positionWorld.xz.sub(vec2(x0, z0)).div(vec2(w, d))) as any).b).mul(U.night).mul(0.95); m.normalNode = transformNormalToView(vec3(0, 1, 0));
   const mesh = new Mesh(g, m); mesh.frustumCulled = false; mesh.receiveShadow = true;
   return mesh;
 }

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildColliders, buildHallWalls, buildTactile, buildWalls, buildWindows, drawSeat, floorAt, hallOf, HALLS, isHall, lift, liftTop, moveWithWalls, onLift, plan, restBenches, roomAt, routeOut, routeToSeat, rowZ, seatName, seats, seatsOf, seatStand, shelfSlots, shutGates, type Point } from '../src/plan.ts';
 
-import { buildings, inPolygon, keepOnIsland, onTrack, outdoorWalls, outline, paths, platform, stopAt, track } from '../src/ground.ts';
+import { berth, buildings, crossing, crossings, groundAt, inPolygon, junctions, keepOnIsland, loop, medianAt, nearest, onTrack, outdoorWalls, outline, paths, platform, ROAD, road, roadY, spot, stopAt, track } from '../src/ground.ts';
 import { sunAt } from '../src/sky.ts';
 
 const solids = [...buildColliders(), ...outdoorWalls];
@@ -204,4 +204,36 @@ test('마산의 해: 동지 무렵 정오의 높이와 밤', () => {
   const noon = sunAt('now', new Date('2026-12-22T03:24:00Z')), night = sunAt('now', new Date('2026-12-22T15:00:00Z'));
   assert.ok(Math.abs(noon.alt - 31.4) < 0.5 && Math.abs(noon.az - 180) < 3, JSON.stringify(noon));
   assert.ok(night.alt < -60);
+});
+
+test('도로의 폭과 높이가 우리나라 기준에 맞는다', () => {
+  assert.ok(ROAD.lane >= 3.25 && ROAD.inner - 0.75 >= 3, '차로가 좁다');                                    // 제10조
+  assert.ok(ROAD.median * 2 >= 1 && ROAD.half - ROAD.median - 2 * ROAD.lane >= 0.25 + 0.75, '측대나 길어깨가 좁다'); // 제11조, 제12조
+  assert.ok(ROAD.walk - ROAD.verge >= 2 && ROAD.kerb <= 0.25, '보도가 좁거나 연석이 높다');                      // 제16조
+  assert.ok(ROAD.fall >= 0.015 && ROAD.fall <= 0.02, '물매가 기준을 벗어난다');                                  // 제28조
+  assert.ok(roadY(ROAD.half) < roadY(2), '빗물이 연석 쪽으로 흐르지 않는다');
+  for (const j of junctions) { // 왼쪽으로 도는 차로의 폭과 직각에 가까운 교차
+    const [w] = medianAt(j - 20)!; assert.ok(w + 1.9 >= 2.75, '왼쪽으로 도는 차로가 좁다');
+    const a = spot(road, j), b = j === junctions[0] ? spot(loop, 5) : spot(loop.slice().reverse(), 5);
+    assert.ok(Math.abs(a.ux * b.ux + a.uz * b.uz) < 0.1, '교차로가 비스듬하다');
+  }
+});
+
+test('길이 건물과 겹치지 않고 섬 안에 있으며, 건널목에서 턱 없이 건넌다', () => {
+  for (const [x, z] of loop) {
+    assert.ok(inPolygon(x, z, outline) && nearest(x, z, outline, true).d > ROAD.inner + ROAD.walk + 3, `안쪽 도로가 물가에 붙었다 (${x}, ${z})`);
+    for (const b of buildings) assert.ok(Math.abs(x - b.at[0]) > b.half[0] + 7.7 || Math.abs(z - b.at[1]) > b.half[1] + 7.7, `${b.name}과 겹친다`);
+  }
+  for (const c of crossings) {
+    const [a, b] = c.ends, n = 200, k = (4.5 / Math.hypot(b[0] - a[0], b[1] - a[1])); let last: number | null = null;
+    for (let i = 0; i <= n; i++) { const t = -k + ((1 + 2 * k) * i) / n, y = groundAt(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t); if (last !== null) assert.ok(Math.abs(y - last) < 0.035, `${c.on} ${c.s | 0} 건널목에 ${Math.abs(y - last).toFixed(3)} m 턱이 있다`); last = y; }
+  }
+});
+
+test('정류장에서 건널목을 지나 서쪽 보도까지 걸어간다', () => {
+  const far = spot(road, crossing.road, -12), mid = onTrack(crossing.track);
+  let p: Point = { x: platform.x + 2.3, z: platform.z + 0.4 };
+  const w = onTrack(crossing.track - 1), q = { x: w.x + w.uz * 5.5, z: w.z - w.ux * 5.5 };
+  for (const t of [q, { x: mid.x, z: mid.z }, { x: far.x, z: far.z }]) { p = walk(p, t); assert.ok(near(p, t), `(${t.x}, ${t.z}) 앞에서 막힌다`); }
+  assert.ok(Math.abs(berth - stopAt - 15) < 0.01 && Math.abs(groundAt(platform.x, platform.z) - 0.28) < 0.001);
 });

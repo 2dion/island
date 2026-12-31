@@ -1,4 +1,4 @@
-import { keepOnIsland, outdoorWalls, platform } from './ground';
+import { keepOnIsland, outdoorWalls, platform, tramWalls } from './ground';
 import { buildColliders, floorAt, moveWithWalls, shutGates, roomAt, type Point } from './plan';
 
 const KEYS: Record<string, [number, number]> = {
@@ -23,6 +23,8 @@ export class Walker {
   /** 짧게 누른 자리를 알린다(끌지 않았을 때). */
   onTap: (x: number, y: number) => void = () => {};
   private solids = [...buildColliders(), ...outdoorWalls];
+  /** 정류장에 트램이 서 있으면 지나가지 못한다. */
+  tram = false;
   private fast = false;
   private rush = false;
   private held = new Set<string>();
@@ -117,7 +119,7 @@ export class Walker {
 
   private go(dx: number, dz: number) {
     const inside = roomAt(this.pos) === 'outside' ? keepOnIsland : undefined;
-    this.pos = moveWithWalls(this.pos, dx, dz, [...this.solids, ...shutGates()], inside);
+    this.pos = moveWithWalls(this.pos, dx, dz, [...this.solids, ...shutGates(), ...(this.tram ? tramWalls : [])], inside);
   }
 
   /** 직접 걷는 빠르기(m/s). 바깥은 넓어서 더 빨리 걷는다. */

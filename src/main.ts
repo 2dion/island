@@ -1,5 +1,6 @@
 import './style.css';
-import { buildings, outline, platform, road, stopAt } from './ground';
+import { berth, buildings, outline, loop, platform, road } from './ground';
+import { phase, ready } from './progress';
 import { U } from './look';
 import { drawSeat, hallOf, isHall, LIFT, lift, liftTop, onLift, plan, restBenches, roomAt, routeOut, routeToSeat, seatName, seatStand, type HallId, type Seat } from './plan';
 import { directorOf, hallFor, loadPosts, meta, nextOf, postsAt, renderPost, search, type Post } from './posts';
@@ -394,14 +395,14 @@ const cabin = new Vector3();
 function rideOn(dt: number) {
   const left = RIDE - ride, v = Math.min(19, 0.35 + Math.sqrt(2 * 1.5 * left));
   ride = Math.min(RIDE, ride + v * dt);
-  stage.island.rideFrom(stopAt - RIDE + ride);
+  stage.island.rideFrom(berth - RIDE + ride);
   if (ride >= RIDE) getOff();
 }
 
 // ---- 섬 지도 ----
 function drawMap() {
   const pts = (l: number[][]) => l.map((p) => p.join()).join(' ');
-  $('mapDrawing').innerHTML = `<svg viewBox="-335 -565 790 1330"><polygon points="${pts(outline)}" fill="#c9cfb4"/><polyline points="${pts(road)}" fill="none" stroke="#8b8a86" stroke-width="16"/>${
+  $('mapDrawing').innerHTML = `<svg viewBox="-335 -565 790 1330"><polygon points="${pts(outline)}" fill="#c9cfb4"/><polyline points="${pts(loop)}" fill="none" stroke="#a3a19c" stroke-width="8"/><polyline points="${pts(road)}" fill="none" stroke="#8b8a86" stroke-width="16"/>${
     buildings.map((b) => `<rect x="${b.at[0] - b.half[0]}" y="${b.at[1] - b.half[1]}" width="${b.half[0] * 2}" height="${b.half[1] * 2}" fill="${b.id === 'cinema' ? '#d9480f' : '#5e5d59'}"/>`).join('')
   }<circle cx="${walker.pos.x}" cy="${walker.pos.z}" r="17" fill="#1b1b1a" stroke="#f4f3ef" stroke-width="7"/></svg>`;
 }
@@ -472,6 +473,7 @@ const ease = (k: number) => k * k * (3 - 2 * k);
 function frame(now: number) {
   const dt = Math.min(0.05, (now - last) / 1000 || 0) * pace;
   last = now;
+  walker.tram = stage.island.waiting;
   if (ride >= 0) rideOn(dt); else if (walker.enabled) walker.update(dt);
   const go = (v: number, to: number, s: number) => (v < to ? Math.min(to, v + dt * s) : Math.max(to, v - dt * s));
   moveLift(dt);
@@ -512,7 +514,7 @@ function frame(now: number) {
   document.body.classList.toggle('riding', ride >= 0);
   const k = ease(lens);
   if (ride >= 0) {
-    stage.island.seatInTram(cabin, 0, 0.35 + tall, -1.7);
+    stage.island.seatInTram(cabin, 0, 0.33 + tall, -1.75);
     stage.aim(cabin, cabin.y, stage.island.tramYaw + walker.lookYaw, walker.lookPitch, 0);
   } else {
     const s = ease(down); // 앉으면 눈이 낮아지며 등받이 쪽으로 물러난다
@@ -525,13 +527,18 @@ function frame(now: number) {
 
 addEventListener('resize', () => { if (!flat) { stage.resize(cap); dirty = true; } if (!reader.hidden) placeReader(); });
 
+/** 첫 장면을 실제로 그린 뒤에 가림막을 걷는다. 가려진 탭에서는 그리지 않으므로 오래 기다리지 않는다. */
+const firstFrames = () => Promise.race([new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))), wait(3000)]);
+
 async function start() {
   const loading = loadPosts();
   $('textOnly').onclick = () => { location.search = 'text'; };
   try {
     if (query.has('text')) throw new Error('글만 보기');
     await stage.init(canvas);
+    await phase('sky');
     await stage.setTime('now');
+    await phase('last');
     document.body.classList.add('walking');
     stage.renderer.setAnimationLoop(frame);
   } catch (e) {
@@ -548,7 +555,8 @@ async function start() {
     walker.place([platform.x + 2.3, platform.z + 0.4], -1.2);
     if (!linked && !calm() && !query.has('skip')) { step = 'ride'; ride = 0; walker.yaw = 0; }
   }
-  $('loading').classList.add('off');
+  if (!flat) await firstFrames();
+  ready();
   updateCard();
   if (linked && !flat && linked.place !== 'cinema') {
     const b = buildings.find((q) => q.id === linked.place);

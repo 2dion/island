@@ -110,7 +110,13 @@ body.calm #ticket { animation: none; }
 #veil.on { opacity: 1; }
 body.calm #veil { transition: none; }
 #loading { position: fixed; inset: 0; z-index: 5; display: grid; place-content: center; justify-items: center; gap: 12px; background: #c3d6e4; transition: opacity .6s; }
-#loading p { margin: 0; font-size: 18px; }
+#loading h2 { margin: 0 0 6px; font-size: 26px; }
+#loading p { margin: 0 0 14px; font-size: 17px; width: min(320px, 80vw); display: flex; justify-content: space-between; gap: 16px; }
+#percent { font-variant-numeric: tabular-nums; }
+#bar { width: min(320px, 80vw); height: 8px; border-radius: 4px; background: rgb(27 27 26 / .16); overflow: hidden; }
+#bar i { display: block; height: 100%; border-radius: 4px; background: #1b1b1a; transform-origin: 0 50%; transform: scaleX(var(--done, .03)); transition: transform .25s ease-out; }
+#bar:not([style]) i { animation: wake 6s ease-out both; }   /* 코드가 오기 전에도 움직인다 */
+@keyframes wake { from { transform: scaleX(0); } to { transform: scaleX(.04); } }
 #loading.off { opacity: 0; pointer-events: none; visibility: hidden; transition: opacity .6s, visibility 0s .6s; }
 
 /* 휴대폰: 화면을 가리는 것을 줄인다 */

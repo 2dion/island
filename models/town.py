@@ -1,4 +1,4 @@
-"""시네마테크가 아닌 일곱 건물의 외형과 수소트램. 들어가지 않으므로 바깥에서 보이는 면만 만든다.
+"""시네마테크가 아닌 일곱 건물의 외형. 들어가지 않으므로 바깥에서 보이는 면만 만든다.
 쓰는 법: python3.11 models/town.py   (좌표는 건물 가운데가 원점, 정면의 방향은 src/places.json의 yaw와 같다)
 """
 import sys, os
@@ -167,59 +167,6 @@ for z in range(-44, 45, 8):
     for x in (-16, 15): m.tube(x, z, 0, 8.5 + 1.5 * math.sin((z + 48) * math.tau / 24), .22, .22, 'white', 8, False)
 door(m, 'w', -13, 0, 6, 3.4)
 out.append(m)
-
-# ---- 수소트램: 앞뒤가 같은 다섯 칸. 앞 칸(cab)과 가운데 칸(mid)만 만들어 되풀이한다. 앞은 -z ----
-def car(name, cab):
-    m = Mesh(name)
-    w, l0, l1, floor, top = 1.32, (-4.9 if cab else -3.4), 3.4, .35, 3.45
-    # 옆벽: 아래판, 창 기둥, 위판. 안쪽에서도 보이도록 두께를 준다.
-    front = -3.5 if cab else l0
-    for s in (-1, 1):
-        a, b = sorted((s * w, s * (w - .07)))
-        m.box(a, b, .22, 1.05, front, l1, 'tramgreen'); m.box(a, b, 2.65, top - .12, front, l1, 'tramwhite')
-        for z in (front, -1.35, 1.2, l1 - .14): m.box(a, b, 1.05, 2.65, z, z + .14, 'bronze', 'tb')
-        m.rect('x', s * (w - .03), front, l1, 1.05, 2.65, 'pane', s)
-        # 문 자리의 세로 줄
-        m.rect('x', s * (w + .004), -1.2, 1.2, .3, 1.04, 'tramwhite', s)
-        for z in (-1.2, 0, 1.2): m.rect('x', s * (w + .008), z - .015, z + .015, .3, 2.6, 'bronze', s)
-    m.rbox(-w, w, top - .12, top + .02, front, l1, 'tramwhite', .05)
-    m.rbox(-.95, .95, top, top + .32, -2.4 if cab else -2.8, 2.8, 'steel', .08)
-    m.box(-w + .05, w - .05, .22, floor, front, l1, 'black')
-    m.rect('y', floor + .004, -w + .07, w - .07, front, l1, 'carpet')
-    m.rect('y', top - .14, -w + .07, w - .07, front, l1, 'white', -1)
-    m.rect('y', top - .15, -.12, .12, front + .2, l1 - .2, 'lamp', -1)
-    for s in (-1, 1):
-        for z in ((1.7, 2.6) if cab else (-2.7, -1.9, 1.7, 2.6)):
-            m.rbox(s * .82 - .4, s * .82 + .4, .72, .8, z - .22, z + .22, 'tramseat', .03)
-            m.rbox(s * .82 - .4, s * .82 + .4, .8, 1.35, z + .17, z + .24, 'tramseat', .03)
-            m.box(s * .82 - .05, s * .82 + .05, floor, .72, z - .05, z + .05, 'steel', 'tb')
-        for z in (-1.25, 1.25): m.tube(s * .55, z, floor, top - .14, .018, .018, 'lampost', 8, False)
-        m.tube(s * .6, 0, .02, .3, .3, .3, 'black', 12)
-    for s in (-1, 1): m.beam((s * .55, 2.1, front + .3), (s * .55, 2.1, l1 - .2), .03, .03, 'lampost')
-    if cab:   # 둥글게 기운 앞머리
-        prof = [(-3.5, 1.32), (-4.1, 1.27), (-4.6, 1.05), (-4.9, .7)]
-        for (z0, a0), (z1, a1) in zip(prof, prof[1:]):
-            for s in (-1, 1):
-                k = lambda z, y: z + max(0, y - 1.05) * .2 * (-3.5 - z) / 1.4
-                def side(y0, y1, mt):
-                    p = [(s * a0, y0, k(z0, y0)), (s * a1, y0, k(z1, y0)), (s * a1, y1, k(z1, y1)), (s * a0, y1, k(z0, y1))]
-                    m.quad(p if s > 0 else p[::-1], mt)
-                side(.22, 1.05, 'tramgreen'); side(1.05, 2.65, 'pane'); side(2.65, top - .1, 'tramwhite')
-        k = lambda y: -4.9 + max(0, y - 1.05) * .2
-        for y0, y1, mt in ((.22, 1.05, 'tramgreen'), (1.05, 2.65, 'pane'), (2.65, top - .1, 'tramwhite')):
-            m.quad([(.7, y0, k(y0)), (-.7, y0, k(y0)), (-.7, y1, k(y1)), (.7, y1, k(y1))], mt)
-        tp = [(-1.32, -3.5), (-1.27, -4.02), (-1.05, -4.33), (-.7, -4.44), (.7, -4.44), (1.05, -4.33), (1.27, -4.02), (1.32, -3.5)]
-        m.quad([(x, top - .1, z) for x, z in tp][::-1], 'tramwhite')
-        m.quad([(x, floor, z) for x, z in ((-1.3, -3.5), (-1.27, -4.1), (-1.05, -4.6), (-.7, -4.86), (.7, -4.86), (1.05, -4.6), (1.27, -4.1), (1.3, -3.5))][::-1], 'black')
-        for s in (-1, 1): m.rect('z', -4.905, s * .5 - .14, s * .5 + .14, .72, .8, 'lamp', -1)
-        m.rbox(-1.1, 1.1, .5, 1.12, -4.5, -4.15, 'black', .05)
-    for z in ((l1,) if cab else (l0, l1)):   # 칸 사이의 주름막
-        s = 1 if z > 0 else -1
-        for x0, x1, y0, y1 in ((-w + .1, -.62, .3, top - .1), (.62, w - .1, .3, top - .1), (-.62, .62, 2.3, top - .1)):
-            a, b = sorted((z, z + s * .36)); m.box(x0, x1, y0, y1, a, b, 'black')
-        a, b = sorted((z, z + s * .36)); m.box(-.62, .62, .22, floor, a, b, 'black')
-    return m
-out += [car('tram_cab', True), car('tram_mid', False)]
 
 export(os.path.join(ROOT, 'build/town.glb'), [m.make() for m in out])
 for m in out: print(m.name, sum(len(f) - 2 for f in m.f))
