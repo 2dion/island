@@ -9,7 +9,9 @@ const kept = () => { try { return localStorage.getItem(KEY); } catch { return nu
 function guess(): Level {
   const n = navigator as Navigator & { deviceMemory?: number; connection?: { saveData?: boolean } };
   if (n.connection?.saveData || (n.deviceMemory ?? 8) < 4 || n.hardwareConcurrency < 4) return 'low';
-  return matchMedia('(pointer: coarse)').matches || n.hardwareConcurrency < 8 ? 'mid' : 'high';
+  // 높음의 후처리는 그리는 점의 수만큼 무겁다. M1 Mac에서 레티나의 큰 창은 한 장에 22~33 ms가 걸려, 이런 창은 보통으로 시작한다.
+  const dots = innerWidth * innerHeight * Math.min(devicePixelRatio, 2) ** 2;
+  return matchMedia('(pointer: coarse)').matches || n.hardwareConcurrency < 8 || dots > 2.5e6 ? 'mid' : 'high';
 }
 const asked = new URLSearchParams(location.search).get('q') ?? kept();
 export const chosen: Level | 'auto' = levels.includes(asked!) ? (asked as Level) : 'auto';
