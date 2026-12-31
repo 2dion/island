@@ -10,7 +10,7 @@ import { hallOf, isHall, plan, type HallId } from './plan';
 import { level } from './quality';
 
 // 셈의 형 선언이 벡터와 수를 섞는 쓰임을 다 담지 못해 느슨하게 쓴다.
-const {abs, atan, attribute, cameraPosition, clamp, color, dot, exp, exp2, float, floor, Fn, If, fract, fwidth, hash, max, min, mix, normalize, normalMap, normalWorld, normalWorldGeometry, pmremTexture, positionWorld, pow, reflect, screenCoordinate, select, smoothstep, step, texture, time, transformNormalToView, uniform, uv, vec2, vec3} = TSL as any;
+const {abs, atan, attribute, cameraPosition, clamp, color, dot, exp, exp2, float, floor, Fn, If, fract, fwidth, hash, max, min, mix, normalize, normalMap, normalWorld, normalWorldGeometry, output, pmremTexture, positionWorld, pow, reflect, screenCoordinate, select, smoothstep, step, texture, time, transformNormalToView, uniform, uv, vec2, vec3, vec4} = TSL as any;
 
 type MatName = keyof typeof table;
 interface Entry { color: string; tex?: string; size?: number; emit?: boolean; rough?: number; metal?: number }
@@ -322,9 +322,10 @@ function tramMaterial(name: string): NodeMaterial {
   }
   const v = attribute('color', 'vec4') as any, open = v.r.pow(1.25);
   if (name === 'tramglass') {
-    const m = new MeshStandardNodeMaterial({ metalness: 0, roughness: 0.04, transparent: true, depthWrite: false });
+    const m = new MeshStandardNodeMaterial({ metalness: 0, roughness: 0.06, transparent: true, depthWrite: false });
     const slant = float(1).sub(abs(dot(normalize(positionWorld.sub(cameraPosition)), normalWorldGeometry)));
-    m.colorNode = c; m.opacityNode = mix(0.5, 0.96, slant.pow(3)); return m;
+    m.colorNode = c; m.opacityNode = mix(0.5, 0.96, slant.pow(3));
+    m.outputNode = vec4(min(output.rgb, vec3(1.1)), output.a) as any; return m;   // 해가 비친 점이 눈부시게 번지지 않게 한다
   }
   const lamp = color('#fff0d6').mul(mix(0.16, 0.85, U.night)), up = normalWorldGeometry.y;
   if (['cabin', 'tramseat', 'tramfloor', 'tramyellow'].includes(name)) {
@@ -337,6 +338,7 @@ function tramMaterial(name: string): NodeMaterial {
   // 도장은 아주 살짝 우글거려 비친 하늘이 흔들린다.
   const inside = name === 'tramskirt' || name === 'tramrail'; m.roughnessNode = float(e.rough ?? 0.5);
   m.emissiveNode = inside ? c.mul(lamp).mul(open).mul(0.3) : c.mul(color('#ffd9a8')).mul(U.night).mul(0.05);
+  m.outputNode = vec4(min(output.rgb, vec3(1.6)), output.a) as any;
   return m;
 }
 /** 트램 밑의 그늘 */

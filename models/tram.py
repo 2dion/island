@@ -189,7 +189,7 @@ def car(name, top):
             for y in (.5, .33): patch(m, s, 0, math.pi / 2, y - .005, y + .005, 'tramskirt', .003, 10)
             patch(m, s, .62, math.pi / 2, .985, 1.02, 'tramblack', .004, 8); patch(m, s, 0, .62, .985, 1.02, 'tramblack', .004, 5)
             patch(m, s, 1.12, math.pi / 2, 2.38, 2.62, 'tramblack', .006, 4)
-            p = skin(s, ('a', .12), 2.42); soft(m, *sorted((p.x - s * .02, p.x + s * .16)), 2.36, 2.44, p.z - .05, p.z + .07, 'tramblack', .02, 2)      # 거울 대신 다는 카메라
+            p = skin(s, ('a', .12), 2.42); soft(m, *sorted((p.x - s * .02, p.x + s * .16)), 2.36, 2.44, p.z - .05, p.z + .07, 'tramskirt', .02, 2)      # 거울 대신 다는 카메라
             a, b = skin(s, ('a', 1.45), 1.12), skin(s, ('a', 1.02), 2.0); m.beam(a + Vector((0, 0, -.03)), b + Vector((0, 0, -.03)), .022, .015, 'tramskirt')
         # 행선지 화면. 글자는 사이트가 쓴다.
         N = 8; row = []
