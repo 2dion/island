@@ -1,4 +1,5 @@
 // 섬의 바깥: 땅과 길, 바다, 하늘, 산, 육지의 집, 나무와 등, 일곱 건물의 외형, 트램.
+import { tactileMesh } from './tactile.ts';
 import {
   BufferAttribute, BufferGeometry, CanvasTexture, Group, Matrix4, Mesh, MeshBasicNodeMaterial,
   Path, PlaneGeometry, Quaternion, Shape, ShapeGeometry, ShapeUtils, SphereGeometry, SRGBColorSpace, Vector2, Vector3, type Material, type Object3D,
@@ -198,7 +199,7 @@ export class Island {
     }
     // 연석, 가로수 띠, 보도. 건널목 앞에서는 띠를 돌로 덮고 연석을 낮춘다.
     const V = ROAD.verge, W = ROAD.walk, low = (x: number, z: number) => crossings.some((c) => c.ends.some(([a, b]) => Math.hypot(x - a, z - b) < c.half + 2.6));
-    const stone = outside('granite', 1) as Material, slab = outside('paving', 1) as Material, dots = outside('tactile', 2) as Material;
+    const stone = outside('granite', 1) as Material, slab = outside('paving', 1) as Material;
     for (const { line: k, closed } of kerbs) {
       const l = cut(k, 1, closed).filter(([x, z], i, all) => i === all.length - 1 || i % 6 === 0 || low(x, z) || nearest(x, z, k, closed).d > 0.01 || k.some(([a, b]) => Math.hypot(a - x, b - z) < 0.02));
       const dip = (x: number, z: number) => dipAt(x, z), side = (d: number[], x: number, z: number, up = 0) => { const t = dip(x, z); return d.map((v) => [-v, walkY(v, t) + up]); };
@@ -206,7 +207,6 @@ export class Island {
       this.sweep(l, (_s, x, z) => side([0.2, V], x, z), turf, { closed, keep: (x, z) => !low(x, z) });
       this.sweep(l, (_s, x, z) => side([0.2, V], x, z), slab, { closed, keep: low, size: 1.6 });
       this.sweep(l, (_s, x, z) => side([V, 2.4, W], x, z), slab, { closed, size: 1.6 });
-      this.sweep(l, (_s, x, z) => side([0.3, 0.9], x, z, 0.004), dots, { closed, layer: 2, keep: (x, z) => crossings.some((c) => c.ends.some(([a, b]) => Math.hypot(x - a, z - b) < c.half)) });
       this.sweep(l, (_s, x, z) => side([V - 0.06, V + 0.06], x, z, 0.003), stone, { closed, layer: 2, size: 0.8, keep: (x, z) => !low(x, z) });
     }
     // 중앙분리대: 화강석 연석 안에 풀과 낮은 나무를 심었다. 교차로 앞에서는 왼쪽으로 도는 차로만큼 좁아진다.
@@ -230,7 +230,10 @@ export class Island {
     this.sweep(this.stopZone, () => [[PAIR + RAIL.wide, 0], [-RAIL.wide, 0]], slab, { size: 1.6 });
     const rail = railMaterial() as Material;
     for (const t of tracks) for (const e of [1, -1]) this.sweep(cut(t.line, 6), () => [[e * RAIL.at + RAIL.band, 0], [e * RAIL.at - RAIL.band, 0]], rail, { layer: 2 });
-    for (const e of [PAIR + 2.7, -2.1]) this.sweep(pick(down.line, crossing.track - 2.4, crossing.track + 2.4, 5), () => [[e, 0.004], [e - 0.6, 0.004]], outside('tactile', 4) as Material, { layer: 4 });
+    for (const [mat, layer] of [['tactx', 6], ['tactile', 7]] as const) {
+      const { pos, uv } = tactileMesh(mat), g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(pos, 3)); g.setAttribute('uv', new BufferAttribute(uv, 2)); g.computeVertexNormals();
+      const m = new Mesh(g, outside(mat, layer) as Material); m.receiveShadow = true; m.renderOrder = layer * 0.01; this.group.add(m);
+    }
 
     const aprons = buildings.filter((b) => b.id !== 'cinema').map((b) => {
       const [x, z] = b.at, [w, d] = [b.half[0] + 9, b.half[1] + 9];

@@ -1,9 +1,10 @@
+import { tactile } from '../src/tactile.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildColliders, buildHallWalls, buildTactile, buildWalls, buildWindows, drawSeat, floorAt, hallOf, HALLS, isHall, lift, liftTop, moveWithWalls, onLift, plan, restBenches, roomAt, routeOut, routeToSeat, rowZ, seatName, seats, seatsOf, seatStand, shelfSlots, shutGates, type Point } from '../src/plan.ts';
 
 import { deckAt, PASS, passes, quay, rails, rings, SHORE, SLOPE, strips } from '../src/bridge.ts';
-import { beside, buildings, CARS, crossing, crossings, down, groundAt, inPolygon, junctions, keepOnIsland, keepOutside, LANES, loop, medianAt, nearest, outdoorWalls, outline, paths, platform, platformWest, ROAD, road, roadY, spot, square, tracks, up } from '../src/ground.ts';
+import { beside, buildings, CARS, crossing, crossings, down, groundAt, inPolygon, junctions, kerbs, keepOnIsland, keepOutside, LANES, loop, medianAt, nearest, outdoorWalls, outline, paths, pick, platform, platformWest, RAIL, ROAD, road, roadY, spot, square, toTrack, tracks, up } from '../src/ground.ts';
 import { sunAt } from '../src/sky.ts';
 
 const solids = [...buildColliders(), ...outdoorWalls];
@@ -316,5 +317,18 @@ test('둘레길 육교: 찻길 위로 멈추지 않고 넘고, 밑으로 차가 
     const f = s.pts.find(([x, , z]) => { const d = nearest(x, z, road).d; return d > 11 && d < 12.6; })!; assert.ok(groundAt(f[0], f[2], 0) < 0.1, '육교 밑의 보도에서 위로 튀어 오른다');
     const low = s.pts[12], out = { x: low[0], z: low[2], y: low[1] }, q = s.pts[13], u = [-(q[2] - low[2]), q[0] - low[0]], l = Math.hypot(u[0], u[1]);
     for (const e of [6, -6]) { const p = moveWithWalls(out, (u[0] / l) * e, (u[1] / l) * e, outdoorWalls, keepOutside); assert.ok(Math.hypot(p.x - out.x, p.z - out.z) < 2.8, '낮은 비탈의 난간을 넘는다'); }
+  }
+});
+
+test('점자블록: 정문에서 승강장, 건널목, 보도교까지 끊기지 않고 벽과 찻길을 비켜 간다', () => {
+  const dots = tactile.filter((t) => t.mat === 'tactile'), guides = tactile.filter((t) => t.mat === 'tactx');
+  const touch = ([x, z]: number[]) => dots.some((t) => nearest(x, z, t.line).d < t.w / 2 + 0.12) || strips.some((s) => s.id.startsWith('gate') && Math.hypot(x - s.pts[0][0], z - s.pts[0][2]) < 0.7);
+  for (const g of guides) {
+    assert.ok(touch(g.line[0]), `(${g.line[0]})에서 끊긴다`);
+    if (!touch(g.line.at(-1)!)) assert.ok(kerbs.some(({ line, closed }) => Math.abs(nearest(g.line.at(-1)![0], g.line.at(-1)![1], line, closed).d - ROAD.walk) < 0.6), `(${g.line.at(-1)})에서 끊긴다`);
+    for (const [x, z] of pick(g.line, 0, 1e9, 0.5)) {
+      assert.ok(toTrack(x, z) > RAIL.wide && nearest(x, z, road).d > ROAD.half && groundAt(x, z) > -0.12, `(${x}, ${z})는 찻길이나 선로다`);
+      assert.ok(!outdoorWalls.some((w) => x > w.x0 - 0.3 && x < w.x1 + 0.3 && z > w.z0 - 0.3 && z < w.z1 + 0.3), `(${x}, ${z})에 벽이 있다`);
+    }
   }
 });

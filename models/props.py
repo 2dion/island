@@ -48,7 +48,6 @@ def stop(name, side):
         q = [(W, T, s * L), (W, 0, s * L) if side else (W + S, 0, s * L), (W, 0, s * (L + S))]; m.quad(q[::-1] if s > 0 else q, 'granite' if side else 'paving')
         q = [(-W, T, s * L), (-W, 0, s * L), (-W, 0, s * (L + S))]; m.quad(q if s > 0 else q[::-1], 'granite')
     m.rect('y', T + .002, -W + .02, -W + .1, -L, L, 'white')
-    m.rect('y', T + .004, -W + .42, -W + 1.02, -L, L, 'tactile')      # 점자블록 두 줄
     for z in (-6.1, -1.5, 1.5, 6.1):
         m.tube(1.2, z, T, 3.2, .055, .055, 'bronze', 14, False); m.tube(1.2, z, T, T + .02, .12, .12, 'bronze', 14)
         m.beam((1.2, 2.95, z), (-1.2, 3.2, z), .07, .1, 'bronze')

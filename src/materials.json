@@ -10,6 +10,7 @@
   "hallpanel2": {"color": "#3d4c50", "tex": "cloth", "size": 1.1, "rough": 0.95},
   "seat2": {"color": "#35555a", "rough": 0.95, "tex": "cloth", "size": 0.5},
   "tactile": {"color": "#d9a417", "rough": 0.7},
+  "tactx": {"color": "#d9a417", "rough": 0.71},
   "curtain": {"color": "#4b2a27", "rough": 0.95},
   "carpet": {"color": "#4a403b", "tex": "cloth", "size": 0.7, "rough": 1},
   "black": {"color": "#161514", "rough": 0.7},

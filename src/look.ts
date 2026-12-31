@@ -355,7 +355,7 @@ export function shadeMaterial() {
 }
 
 /** 등이 비추지 않는 것: 연석과 분리대, 다리와 물가의 구조물, 기둥과 난간. 건물의 벽만 아래에서 비춘다. */
-const UNLIT = new Set(['granite', 'concrete', 'paving', 'tactile', 'white', 'darkstone', 'pole', 'steel', 'timber', 'black', 'lampost', 'bridgedeck', 'runtrack', 'bridgeblue', 'bridgewhite', 'machang']);
+const UNLIT = new Set(['granite', 'concrete', 'paving', 'tactile', 'tactx', 'white', 'darkstone', 'pole', 'steel', 'timber', 'black', 'lampost', 'bridgedeck', 'runtrack', 'bridgeblue', 'bridgewhite', 'machang']);
 const outdoor = new Map<string, NodeMaterial>();
 /** 바깥에 쓰는 재질. 햇빛과 하늘빛은 실시간이고, 밤에는 벽 아래쪽을 비추는 등을 흉내 낸다. */
 export function outside(name: string, layer = 0) {
@@ -382,7 +382,7 @@ export function outside(name: string, layer = 0) {
     // 벽 아래에 3.3 m마다 놓인 등이 위로 퍼지며 비춘다.
     const y = max(q.y, 0), off = abs(fract(along.div(3.3)).sub(0.5)).mul(3.3), cone = smoothstep(y.mul(0.42).add(0.5), 0, off).mul(exp(y.mul(-0.27))).mul(1.5).add(exp(y.mul(-0.2)).mul(0.16));
     if (!UNLIT.has(name)) s.emissiveNode = a.mul(color('#ffc890')).mul(U.night).mul(wall).mul(cone).mul(0.62);
-    if (name === 'tactile') { const d = tactile(); s.colorNode = a.mul(d.shade); if (fine) s.normalNode = d.normal; }
+    if (name.startsWith('tact')) { const d = tactile(); s.colorNode = a.mul(d.shade); if (fine) s.normalNode = d.normal; }
     if (layer) { m.polygonOffset = true; m.polygonOffsetFactor = -layer; m.polygonOffsetUnits = -layer * 4; }
   }
   m.shadowSide = 2;

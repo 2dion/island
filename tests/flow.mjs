@@ -241,9 +241,12 @@ const runs = {
   pc: () => whole('pc', { viewport: { width: 1280, height: 720 } }), phone: () => whole('phone', { ...phone, deviceScaleFactor: 1 }), details, shelf, lift,
 };
 const only = process.argv.slice(2);
-for (const group of [['pc', 'phone'], ['shelf', 'lift'], ['details']])
+for (const group of [['pc', 'phone'], ['shelf', 'lift'], ['details']]) {
+  // 다 본 화면을 열어 두면 뒤의 화면이 그 그리기에 밀려 끝내 뜨지 못한다.
+  for (const c of browser.contexts()) await c.close();
   for (const r of await Promise.allSettled(group.filter((n) => !only.length || only.includes(n)).map((n) => runs[n]())))
     if (r.status === 'rejected') { failed = true; console.error('✖', r.reason); }
+}
 await browser.close();
 await server.close();
 process.exit(failed ? 1 : 0);
