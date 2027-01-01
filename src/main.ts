@@ -14,7 +14,8 @@ import { choose as chooseQuality, chosen, level } from './quality';
 import { Stage } from './scene';
 import type { When } from './sky';
 import site from './site.json';
-import { sound } from './sound';
+import { nearest } from './shape';
+import { sound, type Ear } from './sound';
 import { Walker } from './walker';
 import { Vector3 } from 'three/webgpu';
 import { fontFor } from './type';
@@ -84,7 +85,7 @@ function card(says: string | [long: string, short: string], ...all: Btn[]) {
   if (key === cardKey) return;
   const fold = slim.matches && all.length > 2 && more !== list, buttons: Btn[] = fold ? [all[0], ['더 보기', () => { more = list; updateCard(); }]] : all;
   if (more !== list) more = '';
-  const hadFocus = $('cardButtons').contains(document.activeElement);
+  const spot = [...$('cardButtons').children].indexOf(document.activeElement as Element);
   cardKey = key;
   $('cardText').textContent = text;
   $('cardButtons').replaceChildren(...buttons.map(([label, run], i) => {
@@ -93,12 +94,13 @@ function card(says: string | [long: string, short: string], ...all: Btn[]) {
     if (!i) b.className = 'main';
     return b;
   }));
-  if (hadFocus) $('cardButtons').querySelector('button')?.focus();
+  // 오프닝에서 소리를 켠 뒤 같은 단추에 머문다. 첫 단추로 옮기면 한 번 더 눌렀을 때 건너뛰게 된다.
+  if (spot >= 0) ($('cardButtons').children[step === 'open' ? spot : 0] as HTMLElement | undefined)?.focus();
 }
 
 function updateCard() {
   if (flat) return card('이 기기에서는 3D 화면을 열 수 없어 글만 보여 드려요.', ['글 고르기', () => openKiosk()]);
-  if (step === 'open') return card('트램을 타고 섬으로 들어가고 있어요.', ['건너뛰기', getOff]);
+  if (step === 'open') return card('트램을 타고 섬으로 들어가고 있어요.', ['건너뛰기', getOff], [sound.on ? '소리 끄기' : '소리 켜기', () => mute(!sound.on)]);
   const near = step === 'leave' && bench < 0 && roomAt(walker.pos) === 'after' ? restBenches.findIndex((b) => dist(b.x, b.z) < 2.8) : -1;
   if (guiding && !riding && near >= 0) return card('퇴장 통로를 걷고 있어요. 의자에 앉아 쉴 수 있어요.', ['의자에 앉기', () => rest(near)], ['멈추기', () => walker.stop()]);
   if (guiding && !riding) return card(['안내를 따라 걷고 있어요. 직접 움직이면 안내가 멈춥니다.', '안내를 따라 걷고 있어요.'], ['멈추기', () => walker.stop()]);
@@ -317,7 +319,7 @@ async function sit() {
     // 자리 앞에 서 있었으면 그대로 뒤로 앉고, 멀리 있었으면 자리로 옮긴다.
     if (!atSeat()) { await veil(true); if (seat.rear) lift.y = liftTo = liftTop; const s = seatStand(seat); walker.place([s.x, s.z], ...([facing()[0], seat.y] as const)); walker.pitch = facing()[1]; veil(false); }
     sitting = true; walker.rooted = true; walker.foot = seat.y;
-    stage.cinema.dimArrows(true); stage.cinema.setScreen(seat.hall, post); stage.cinema.curtain(true); sound.begin(); sound.projector(true);
+    stage.cinema.dimArrows(true); stage.cinema.setScreen(seat.hall, post); stage.cinema.curtain(true); sound.begin();
     $('ticket').hidden = true;
     lensTo = 1; houseTo = 0;
     if (calm()) { lens = down = 1; house = 0; }
@@ -403,7 +405,7 @@ async function stand() {
   { const s = seatStand(seat); walker.place([s.x, s.z], facing()[0], seat.y); if (wheels() && !seat.bay) toFlat(); }
   if (calm()) down = 0;
   read.add(ticket!.id); next = nextOf(ticket!, postsAt(posts, 'cinema'), read);
-  stage.cinema.setScreen(seat.hall, ticket); stage.cinema.curtain(false); sound.projector(false);
+  stage.cinema.setScreen(seat.hall, ticket); stage.cinema.curtain(false);
   stage.cinema.setEcho(ticket, next); stage.cinema.showArrows(routeOut(seat), seat.y);
   walker.enabled = true; dirty = true;
   updateCard();
@@ -420,6 +422,7 @@ const veil = async (on: boolean) => { $('veil').classList.toggle('on', on); awai
 const RIDE = 330;
 function getOff() {
   if (step !== 'ride' && step !== 'open') return;
+  if (step === 'open') sound.skip();
   step = 'arrive';
   veil(true).then(() => {
     endShow(); ride = -1; stage.island.parked(); gotOff();
@@ -430,9 +433,11 @@ function getOff() {
 /** 오프닝을 마친다. 끝까지 보면 객실로 이어지고, 건너뛰면 바로 정류장에 선다. */
 function endShow() { if (!show) return; show.end(); show = null; walker.enabled = true; }
 const cabin = new Vector3();
+let cruise = 0; // 타고 있는 트램의 빠르기
 function rideOn(dt: number) {
   const left = RIDE - ride, v = Math.min(19, 0.35 + Math.sqrt(2 * 1.5 * left));
-  ride = Math.min(RIDE, ride + v * dt);
+  if (left > 30 && left - v * dt <= 30) sound.stop();
+  cruise = v; ride = Math.min(RIDE, ride + v * dt);
   stage.island.ride(RIDE - ride, dt);
   if (ride >= RIDE) getOff();
 }
@@ -487,7 +492,21 @@ $('menuButton').onclick = () => {
 };
 
 const noisy = $<HTMLInputElement>('sound');
-noisy.checked = sound.on; noisy.onchange = () => { sound.set(noisy.checked); if (step === 'seated') sound.projector(true); };
+/** 소리를 켜고 끈다. 위의 단추, 설정, 오프닝의 단추가 늘 같은 상태를 보인다. */
+function mute(v: boolean) { sound.set(v); showSound(); updateCard(); }
+const showSound = () => { noisy.checked = sound.on; $('soundButton').textContent = sound.on ? '소리 끄기' : '소리 켜기'; };
+showSound(); noisy.onchange = () => mute(noisy.checked); $('soundButton').onclick = () => mute(!sound.on);
+for (const b of ['music', 'place'] as const) { const s = $<HTMLSelectElement>(`${b}Level`); s.value = String(sound.level(b)); s.onchange = () => sound.setLevel(b, Number(s.value)); }
+let cueTimer = 0;
+const tramComes = (x: number, z: number) => {
+  if (dist(x, z) > 40 || here || (walker.pos.y ?? 0) > 3) return;
+  sound.stop(); $('cue').textContent = '트램이 들어오고 있어요'; $('cue').hidden = false; // 소리를 끈 사람과 듣지 못하는 사람에게도 보인다
+  clearTimeout(cueTimer); cueTimer = window.setTimeout(() => { $('cue').hidden = true; }, 5000);
+};
+const ear = (): Ear => {
+  const { x, z } = walker.pos, room = roomAt(walker.pos), out = room === 'outside';
+  return { film: () => (show?.running ? show.time : -1), riding: ride >= 0 ? cruise : -1, room, reading: !reader.hidden, shore: out ? (inPolygon(x, z, outline) ? nearest(x, z, outline, true).d : 0) : 999, tram: out ? stage.island.nearTram(x, z) : null };
+};
 stage.cinema.onDoor = () => sound.door();
 
 const when = $<HTMLSelectElement>('when'), height = $<HTMLSelectElement>('height'), pad = $('pad');
@@ -524,7 +543,7 @@ for (const b of pad.querySelectorAll('button')) {
 $('toText').onclick = () => { location.search = 'text'; };
 const quality = $<HTMLSelectElement>('quality');
 quality.value = chosen; quality.onchange = () => chooseQuality(quality.value);
-$('credits').textContent = `${site.source} 하늘과 재질 사진, 나무: Poly Haven, ambientCG (CC0). 그리기: three.js, marked (MIT). 글자: IBM Plex Sans KR, IBM Plex Mono (OFL). 건물은 실제 있는 건물이 아니라 새로 지어 본 것입니다.`;
+$('credits').textContent = `${site.source} 하늘과 재질 사진, 나무: Poly Haven, ambientCG (CC0). 그리기: three.js, marked (MIT). 글자: IBM Plex Sans KR, IBM Plex Mono (OFL). 소리: Joseph SARDIN, BigSoundBank.com (CC0), 음악은 이 섬을 위해 만듦. 건물은 실제 있는 건물이 아니라 새로 지어 본 것입니다.`;
 
 // ---- 매 장면 ----
 const foot = { x: 0, z: 0, run: 0 };
@@ -553,6 +572,7 @@ function frame(now: number) {
     if (d < 1 && !walker.rooted) foot.run += d;
     if (foot.run > 0.6 + (0.2 * d) / Math.max(dt, 0.004)) { foot.run = 0; /* 빨리 걸으면 보폭이 넓다 */ sound.step(roomAt(walker.pos)); }
   }
+  sound.hear(now, ear);
   lens = go(lens, lensTo, 0.7);
   house = go(house, houseTo, 0.6);
   down = go(down, sitting ? 1 : 0, 0.9);
@@ -606,6 +626,7 @@ async function start() {
   try {
     if (query.has('text')) throw new Error('글만 보기');
     await stage.init(canvas);
+    stage.island.onTram(tramComes);
     await phase('sky');
     await stage.setTime('now');
     await phase('last');
