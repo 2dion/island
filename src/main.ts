@@ -2,7 +2,7 @@ import './font.css';
 import './style.css';
 import { deckAt, quay, strips } from './bridge';
 import { findWay } from './way';
-import { buildings, halts, inPolygon, landing, northWalk, outline, loop, restFace, rests, restSpot, road, SIT, southWalk, square, type Rest } from './ground';
+import { buildings, deckRests, halts, inPolygon, landing, northWalk, outline, loop, restFace, rests, restSpot, road, SIT, southWalk, square, type Rest } from './ground';
 import { Minimap } from './minimap';
 import { phase, ready } from './progress';
 import { U } from './look';
@@ -164,16 +164,16 @@ function rest(i: number) {
   dirty = true; updateCard();
 }
 /** 바깥의 쉴 자리에 앉는다. 휠체어로는 비어 있는 가운데에 선다. */
-const nearRest = () => rests.find((r) => { const [x, z] = restSpot(r, 0, 1); return dist(x, z) < 3.4; });
+const nearRest = () => [...rests, ...deckRests].find((r) => { if (Math.abs((walker.pos.y ?? 0) - r.y) > 0.5) return false; const [x, z] = restSpot(r, 0, 1); return dist(x, z) < 3.4; });
 function settle(r: Rest) {
   const [u, d] = wheels() ? SIT.wheel : SIT.seat, [x, z] = restSpot(r, u, d);
-  walker.stop(); walker.place([x, z], restFace(r, u)); perch = r; walker.rooted = true; sitting = !wheels();
+  walker.stop(); walker.place([x, z], restFace(r, u), r.y); perch = r; walker.rooted = true; sitting = !wheels();
   if (calm() && sitting) down = 1;
   dirty = true; updateCard();
 }
 function getUp() {
   if (perch) {
-    const r = perch, [u] = wheels() ? SIT.wheel : SIT.seat, [x, z] = restSpot(r, u, 1.1); perch = null; sitting = walker.rooted = false; walker.place([x, z], walker.yaw);
+    const r = perch, [u] = wheels() ? SIT.wheel : SIT.seat, [x, z] = restSpot(r, u, 1.1); perch = null; sitting = walker.rooted = false; walker.place([x, z], walker.yaw, r.y);
     if (calm()) down = 0;
     dirty = true; return updateCard();
   }

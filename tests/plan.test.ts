@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { buildColliders, buildSeating, doorY, buildHallWalls, buildTactile, buildWalls, buildWindows, drawSeat, floorAt, gait, LIP, hallOf, HALLS, isHall, lift, liftTop, lobbyBoxes, moveWithWalls, refugeOut, onLift, plan, ramp, restBenches, roomAt, routeOut, routeToSeat, rowZ, seatName, seats, seatsOf, seatStand, shelfSlots, shutGates, swing, type Point } from '../src/plan.ts';
 
 import { deckAt, PASS, passes, quay, rails, rings, SHORE, SLOPE, strips } from '../src/bridge.ts';
-import { beside, buildings, CARS, crossing, crossings, down, groundAt, haltCrossings, halts, inPolygon, inSight, junctions, keepOnIsland, keepOutside, kerbs, landing, LANES, lengthOf, loop, medianAt, nearest, northWalk, outdoorWalls, outline, paths, pick, platform, RAIL, restPads, rests, restSpot, road, ROAD, roadY, SIT, shuttleStops, slabs, southWalk, spot, square, toTrack, tracks, up } from '../src/ground.ts';
+import { beside, buildings, CARS, crossing, crossings, deckRests, down, groundAt, haltCrossings, halts, inPolygon, inSight, junctions, keepOnIsland, keepOutside, kerbs, landing, LANES, lengthOf, loop, medianAt, nearest, northWalk, outdoorWalls, outline, paths, pick, platform, RAIL, restPads, rests, restSpot, road, ROAD, roadY, SIT, shuttleStops, slabs, southWalk, spot, square, toTrack, tracks, up } from '../src/ground.ts';
 import { findWay, tryWalk } from '../src/way.ts';
 import site from '../src/site.json' with { type: 'json' };
 import { sunAt } from '../src/sky.ts';
@@ -470,6 +470,21 @@ test('휠체어: 턱과 계단으로 가지 않고도 정류장, 키오스크, �
     const S = hallOf('hall'), aisle = S.cx + (S.aisle[0] + S.aisle[1]) / 2, up = walk({ x: aisle, z: S.z0 - 1, y: 0 }, { x: aisle, z: S.z0 + 6 }); assert.ok(up.y! < 0.05, '휠체어가 객석 계단을 오른다');
     const c = crossings[0], [a, b] = c.ends, k = (t: number) => ({ x: a[0] + (b[0] - a[0]) * t, z: a[1] + (b[1] - a[1]) * t }), over = walk({ ...k(-0.2), y: groundAt(k(-0.2).x, k(-0.2).z) }, k(1.2)); assert.ok(near(over, k(1.2)), '건널목의 턱에 걸린다');
   } finally { gait.lip = LIP.walk; }
+});
+
+test('육교의 쉼터: 비탈마다 평평한 곳이 둘이고, 휠체어로 들어가 쉬며, 난간 밖으로 떨어지지 않는다', () => {
+  assert.equal(deckRests.length, 4 * passes.length);
+  for (const r of deckRests) {
+    const level = [-4, 0, 4].map((u) => { const [x, z] = restSpot(r, u, 3.6); return groundAt(x, z, r.y); }); // 길 쪽도 평평하다
+    for (const y of level) assert.ok(Math.abs(y - r.y) < 0.02, `쉼터 앞이 기울었다 (${level})`);
+    const walls = outdoorWalls.filter((w) => Math.abs(w.x0 - r.x) < 12 && Math.abs(w.z0 - r.z) < 12);
+    for (const [u, d] of [SIT.wheel, [SIT.seat[0], 1.1]] as const) {
+      const a = restSpot(r, 0, 3.6), b = restSpot(r, u, d); let p: Point = { x: a[0], z: a[1], y: r.y };
+      for (let i = 0; i < 300 && Math.hypot(b[0] - p.x, b[1] - p.z) > 0.03; i++) { const dx = b[0] - p.x, dz = b[1] - p.z, l = Math.hypot(dx, dz), k = Math.min(0.05, l) / l; p = moveWithWalls(p, dx * k, dz * k, walls, keepOutside, plan.body, LIP.wheel); }
+      assert.ok(Math.hypot(b[0] - p.x, b[1] - p.z) < 0.05, `쉼터에 들어가지 못한다 (${r.x.toFixed(1)}, ${r.z.toFixed(1)})`);
+    }
+    for (const u of [-3.8, 0, 3.9]) for (let k = 0; k < 12; k++) { const [x, z] = restSpot(r, u, 1.2), t = (k * Math.PI) / 6; let p: Point = { x, z, y: r.y }; for (let i = 0; i < 40; i++) p = moveWithWalls(p, Math.cos(t) * 0.1, Math.sin(t) * 0.1, [], keepOutside); assert.ok(Math.abs(p.y! - r.y) < 0.6, '쉼터에서 떨어진다'); }
+  }
 });
 
 test('쉴 자리: 길과 찻길을 막지 않고, 걸어서도 휠체어로도 다가가며, 여객 터미널 가는 길에서 멀지 않게 이어진다', () => {

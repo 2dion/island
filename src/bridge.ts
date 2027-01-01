@@ -51,14 +51,16 @@ export const RISERS = 18, LANDING = 1.4;            // 계단의 단 수와 맨 
 // ---- 둘레길 육교: 섬을 한 바퀴 도는 길이 간선도로와 만나는 두 곳을 찻길 위로 넘는다 ----
 /** 둘레길의 가운데 선(물가에서 9 m)과 한 바퀴의 길이 */
 export const ring = inset(9);
-export const PASS = { w: 5, top: 5.7, slope: 1 / 20, flat: 17, aside: 5.6, deep: 0.82 };
+export const PASS = { w: 5, top: 5.7, slope: 1 / 20, flat: 17, aside: 5.6, deep: 0.82, rest: 13 };
+/** 비탈을 셋으로 나누는 평평한 쉼터 둘의 [시작, 끝] (비탈이 시작하는 자리에서 잰 거리) */
+const RUN = PASS.top / PASS.slope / 3, FLATS = [[RUN, RUN + PASS.rest], [RUN * 2 + PASS.rest, RUN * 2 + PASS.rest * 2]], UPHILL = RUN * 3 + PASS.rest * 2;
 const lap = [...ring, ring[0]], laps = [0]; for (let i = 1; i < lap.length; i++) laps.push(laps[i - 1] + gap(lap[i], lap[i - 1]));
 export const lapLength = laps.at(-1)!;
 const onLap = (s: number) => { const q = ((s % lapLength) + lapLength) % lapLength; let i = 1; while (i < laps.length - 1 && laps[i] < q) i++; return mix(lap[i - 1], lap[i], (q - laps[i - 1]) / (laps[i] - laps[i - 1])); };
 const road = site.road as number[][];
 /** 둘레길을 따라 잰 육교의 [시작, 가운데, 끝] */
 export const passes = (() => {
-  const near = Array.from({ length: Math.floor(lapLength) }, (_, s) => { const [x, z] = onLap(s); return nearest(x, z, road).d; }), half = PASS.flat + PASS.top / PASS.slope + 3;
+  const near = Array.from({ length: Math.floor(lapLength) }, (_, s) => { const [x, z] = onLap(s); return nearest(x, z, road).d; }), half = PASS.flat + UPHILL + 3;
   return near.flatMap((d, s) => (d < 20 && d <= Math.min(...[-3, -2, -1, 1, 2, 3].map((k) => near[(s + k + near.length) % near.length])) ? [s] : [])).filter((s, i, a) => !i || s - a[i - 1] > 50).map((s) => [s - half, s, s + half]);
 })();
 /** 비탈은 둘레길에서 섬 안쪽으로 비켜서 오른다. 땅의 길은 그대로 남아 간선도로의 보도로 이어진다. */
@@ -66,7 +68,17 @@ const over2 = passes.map(([a, , b], i) => {
   const deep = inset(9 + PASS.aside), pts: number[][] = [];
   for (let s = a; s <= b + 0.01; s += 1) { const p = onLap(s), e = nearest(p[0], p[1], deep, true), u = Math.max(0, Math.min(1, Math.min(s - a - 3, b - s - 3) / 32)); pts.push(mix(p, [e.x, e.z], u * u * (3 - 2 * u))); }
   const R = 9, soft = pts.map((_, k) => { const r = Math.min(R, k, pts.length - 1 - k); let x = 0, z = 0; for (let j = -r; j <= r; j++) { x += pts[k + j][0]; z += pts[k + j][1]; } return [x / (2 * r + 1), z / (2 * r + 1)]; });
-  return strip(`pass${i + 1}`, soft, PASS.w, (l) => { const up = PASS.top / PASS.slope; return [[0, GATE], [3, GATE], [3 + up, PASS.top], [l - 3 - up, PASS.top], [l - 3, GATE], [l, GATE]]; }, 3);
+  return strip(`pass${i + 1}`, soft, PASS.w, (l) => { const up = [[0, GATE], [3, GATE], ...FLATS.flatMap(([a, b], k) => [a, b].map((s) => [3 + s, (PASS.top * (k + 1)) / 3])), [3 + UPHILL, PASS.top]]; return [...up, ...up.map(([s, y]) => [l - s, y]).reverse()]; }, 3);
+});
+/** 쉼터마다 섬 안쪽으로 내민 자리. 의자를 두어도 달리는 길과 걷는 길의 폭이 그대로다. */
+export const bays = over2.flatMap((s, i) => {
+  const run = [0]; for (let k = 1; k < s.pts.length; k++) run.push(run[k - 1] + gap(s.pts[k], s.pts[k - 1]));
+  const l = run.at(-1)!;
+  return FLATS.flatMap(([a, b]) => [3 + (a + b) / 2, l - 3 - (a + b) / 2]).map((mid, k) => {
+    const pts = Array.from({ length: 8 }, (_, j) => { const q = mid - 4.55 + (9.1 * j) / 7, h = run.findIndex((r) => r > q), t = (q - run[h - 1]) / (run[h] - run[h - 1]), p = mix(s.pts[h - 1], s.pts[h], t), u = s.pts[Math.min(s.pts.length - 1, h + 2)], v = s.pts[Math.max(0, h - 3)], d = gap(u, v), n = [(u[2] - v[2]) / d, -(u[0] - v[0]) / d];
+      const far = [1, -1].map((e) => [p[0] + n[0] * e * 3.15, s.pts[Math.round(mid / l * (s.pts.length - 1))][1], p[2] + n[1] * e * 3.15]), deep = far.map((c) => nearest(c[0], c[2], ring, true).d); return deep[0] > deep[1] ? far[0] : far[1]; });
+    return { id: `bay${i + 1}${k}`, pts, w: pts.map(() => 2.3) };
+  });
 });
 export const strips: Strip[] = [
   hoop('near', near), hoop('far', far),
@@ -75,7 +87,7 @@ export const strips: Strip[] = [
   strip('gateB', gateB, 4.4, (l) => [[0, GATE], [l - 7, near.y], [l, near.y]], 0.6),
   { ...strip('stairs', stairs, (s, l) => 5.6 + 5 * (s / l) ** 2, (l) => [[0, far.y], [LANDING, far.y], [l, SHORE]], 0.01), steps: true },
   strip('ramp', ramp, 4, (l) => [[0, far.y], [10, far.y], [l - 1, SHORE], [l, SHORE]], 1),
-  ...over2,
+  ...over2, ...bays,
 ];
 const last = strips.find((s) => s.id === 'ramp')!.pts;
 /** 육지 쪽 광장: 두 물가 사이의 뾰족한 땅. 걷는 사람은 여기까지 간다. */
@@ -103,16 +115,26 @@ export function deckAt(x: number, z: number, y = 0): number | null {
 export function keepOnBridge(x: number, z: number, y: number): { x: number; z: number; d: number } | null {
   let best: { x: number; z: number; d: number } | null = null;
   const take = (a: number, b: number) => { const d = Math.hypot(a - x, b - z); if (!best || d < best.d) best = { x: a, z: b, d }; };
+  let lie = 0; // 육교와 쉼터가 겹치는 띠에는 난간이 없다
   for (const s of around(x, z)) {
-    const e = hold(s, x, z), r = e.half / 2 - EDGE; if (Math.abs(e.y - y) > 0.5) continue;
+    const e = hold(s, x, z);
+    if (s.id.startsWith('bay') && Math.abs(e.y - y) <= 0.5) { // 쉼터는 양 끝도 난간이다
+      const a = s.pts[0], b = s.pts.at(-1)!, l = gap(a, b), u = [(b[0] - a[0]) / l, (b[2] - a[2]) / l], t = (x - a[0]) * u[0] + (z - a[2]) * u[1], o = (x - e.p[0]) * -u[1] + (z - e.p[2]) * u[0], h = e.half / 2 - EDGE;
+      if (t >= EDGE && t <= l - EDGE) { if (Math.abs(o) <= h) return { x, z, d: 0 }; if (Math.abs(o) <= e.half / 2) lie++; }
+      const q = onto(s.pts, a[0] + u[0] * Math.max(EDGE, Math.min(l - EDGE, t)), a[2] + u[1] * Math.max(EDGE, Math.min(l - EDGE, t))).p, k = Math.max(-h, Math.min(h, o)); take(q[0] - u[1] * k, q[2] + u[0] * k);
+      continue;
+    }
+    const r = e.half / 2 - EDGE; if (Math.abs(e.y - y) > 0.5) continue;
     if (e.d <= r) return { x, z, d: 0 };
+    if (s.id.startsWith('pass') && e.d <= e.half / 2) lie++;
     take(e.p[0] + ((x - e.p[0]) * r) / e.d, e.p[2] + ((z - e.p[2]) * r) / e.d);
   }
   if (x < -420 && Math.abs(SHORE - y) < 0.5) { if (inside(x, z, quay)) return { x, z, d: 0 }; const e = onto(closed(quay), x, z); take(e.p[0] + (e.p[0] - x) * 0.001, e.p[1] + (e.p[1] - z) * 0.001); }
+  if (lie > 1) return { x, z, d: 0 };
   return best;
 }
 /** atPass는 육교의 자리, atGate는 보도교의 입구가 놓인 자리인지. 물가의 낮은 벽과 난간, 나무를 비운다. */
-export const atPass = (x: number, z: number, pad = 0) => around(x, z).some((s) => s.id.startsWith('pass') && (() => { const e = hold(s, x, z); return e.d < e.half / 2 + pad; })());
+export const atPass = (x: number, z: number, pad = 0) => around(x, z).some((s) => /^(pass|bay)/.test(s.id) && (() => { const e = hold(s, x, z); return e.d < e.half / 2 + pad; })());
 export const atGate = (x: number, z: number, pad = 0) => strips.some((s) => s.id.startsWith('gate') && (() => { const e = hold(s, x, z); return e.d < e.half / 2 + pad; })());
 
 /** 난간의 선 [x, y, z]. 다른 갈래와 이어지는 자리와 땅에 올라온 자리는 비운다. */
@@ -132,11 +154,11 @@ export const rails: number[][][] = strips.flatMap((s) => [1, -1].flatMap((side) 
   }
   flush();
   if (out.length > 1 && gap(out.at(-1)!.at(-1)!, out[0][0]) < 0.5) out[0] = [...out.pop()!, ...out[0]]; // 고리는 시작과 끝이 이어진다
-  return out.filter((l) => l.length > 8);
+  return out.filter((l) => l.length > (s.id.startsWith('bay') ? 3 : 8));
 }));
 /** 육교 비탈에서 밑으로 사람이 지나갈 수 없게 낮은 곳의 난간 자리. 이 구간은 밑을 옹벽으로 막는다. */
 export const SOLID = 3;
-export const lowRails = strips.filter((s) => s.id.startsWith('pass')).flatMap((s) => rails.filter((r) => r[0] && hold(s, r[0][0], r[0][2]).d < PASS.w / 2 + 0.1).flat().filter((p) => p[1] < SOLID));
+export const lowRails = strips.filter((s) => /^(pass|bay)/.test(s.id)).flatMap((s) => rails.filter((r) => r[0] && hold(s, r[0][0], r[0][2]).d < s.w[0] / 2 + 0.1).flat().filter((p) => p[1] < SOLID));
 /** 육교의 기둥 [x, 상판 높이, z, 반지름]. 차도와 보도를 비우고, 중앙분리대에 하나를 세운다. */
 export const piers = strips.filter((s) => s.id.startsWith('pass')).flatMap((s) => {
   const free = s.pts.map((p) => nearest(p[0], p[2], road).d), mid = free.indexOf(Math.min(...free)), out = [mid], hi = (i: number) => s.pts[i] && s.pts[i][1] > SOLID + 0.4;

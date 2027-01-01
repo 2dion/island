@@ -2,7 +2,7 @@
 import site from './site.json' with { type: 'json' };
 import places from './places.json' with { type: 'json' };
 import spots from './rests.json' with { type: 'json' };
-import { deckAt, keepOnBridge, lowRails } from './bridge.ts';
+import { bays, deckAt, keepOnBridge, lowRails } from './bridge.ts';
 import { inPolygon, inset, nearest, offset, outline } from './shape.ts';
 import type { Box, Point } from './plan';
 
@@ -308,8 +308,13 @@ slabs.push(
 
 /** 바깥의 쉴 자리. 걷는 길에는 곧은 의자(A), 정류장 앞마당과 광장 둘레에는 둥근 의자(B)를 놓는다. 모형은 models/rest.py.
  *  rests.json의 한 줄은 [모양, 등받이 가운데의 x, z, 앞이 보는 쪽(도, 남쪽이 0이고 동쪽이 90)]. 가운데 1.2 m는 휠체어 자리로 비어 있다. */
-export interface Rest { kind: 'A' | 'B'; x: number; z: number; yaw: number }
-export const rests: Rest[] = (spots as [string, number, number, number][]).map(([kind, x, z, deg]) => ({ kind: kind as 'A' | 'B', x, z, yaw: (deg * Math.PI) / 180 }));
+export interface Rest { kind: 'A' | 'B'; x: number; z: number; yaw: number; y: number }
+export const rests: Rest[] = (spots as [string, number, number, number][]).map(([kind, x, z, deg]) => ({ kind: kind as 'A' | 'B', x, z, yaw: (deg * Math.PI) / 180, y: 0 }));
+/** 둘레길 육교의 비탈에 둔 평평한 쉼터의 의자. 난간을 등지고 바다 쪽을 본다. */
+export const deckRests: Rest[] = bays.map(({ pts }) => {
+  const [a, b, c] = [pts[0], pts[7], [0, 1, 2].map((k) => (pts[3][k] + pts[4][k]) / 2)], l = Math.hypot(b[0] - a[0], b[2] - a[2]), n = [(b[2] - a[2]) / l, -(b[0] - a[0]) / l], e = nearest(c[0] + n[0], c[2] + n[1], outline, true).d < nearest(c[0] - n[0], c[2] - n[1], outline, true).d ? 1 : -1;
+  return { kind: 'A', x: c[0] - n[0] * e * 0.8, z: c[2] - n[1] * e * 0.8, yaw: Math.atan2(n[0] * e, n[1] * e), y: c[1] };
+});
 const BOW = 3.5; // 둥근 의자의 반지름
 /** 의자를 따라 u, 앞으로 d만큼 간 자리. 둥근 의자는 u를 따라 휜다. */
 export function restSpot(r: Rest, u: number, d: number): number[] {
@@ -324,8 +329,8 @@ export const SIT = { seat: [-2.05, 0.3], wheel: [0, 0.42] };
 export const restPads = rests.map((r) => (r.kind === 'A' ? [[-4, -0.45], [3.8, -0.45], [3.8, 1.9], [-4, 1.9]].map(([u, d]) => restSpot(r, u, d))
   : Array.from({ length: 29 }, (_, i) => { const a = -1.7 + (i / 28) * 3.4, c = Math.cos(r.yaw), s = Math.sin(r.yaw), x = 4.2 * Math.sin(a), z = BOW - 4.2 * Math.cos(a); return [r.x + x * c + z * s, r.z - x * s + z * c]; })));
 slabs.push(...restPads);
-export const restWalls: Box[] = rests.flatMap((r) => {
-  const ends = r.kind === 'A' ? [-3.6, 3.4] : [-3.7, 3.7], out: Box[] = [], block = (u: number, d: number, h: number, y0: number, y1: number) => { const [x, z] = restSpot(r, u, d); out.push({ x0: x - h, x1: x + h, y0, y1, z0: z - h, z1: z + h }); };
+export const restWalls: Box[] = [...rests, ...deckRests].flatMap((r) => {
+  const ends = r.kind === 'A' ? [-3.6, 3.4] : [-3.7, 3.7], out: Box[] = [], block = (u: number, d: number, h: number, y0: number, y1: number) => { const [x, z] = restSpot(r, u, d); out.push({ x0: x - h, x1: x + h, y0: r.y + y0, y1: r.y + y1, z0: z - h, z1: z + h }); };
   for (const [a, b] of [[ends[0], -0.6], [0.6, ends[1]]]) { const n = Math.ceil((b - a - 0.5) / 0.6); for (let i = 0; i <= n; i++) block(a + 0.25 + ((b - a - 0.5) * i) / n, 0.25, 0.25, 0, 0.94); }
   for (const u of [-0.4, 0, 0.4]) block(u, -0.03, 0.05, 0.65, 0.94); // 휠체어 자리 뒤의 등받이
   return out;
