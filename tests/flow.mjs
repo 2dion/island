@@ -307,10 +307,12 @@ async function opening() {
     await page.screenshot({ path: 'shots/opening-phone.jpg', type: 'jpeg', quality: 85 });
     await b.tap(); await stop(page); assert.equal(await page.evaluate(() => localStorage.getItem('island-opened')), '1'); assert.deepEqual(errors, []); await page.close();
     const c = await visit('opening-calm', { ...view, reducedMotion: 'reduce' }, '', true);
-    assert.equal(await c.page.textContent('#where'), '북쪽 정류장'); assert.ok(await c.page.isVisible('#menuButton')); assert.deepEqual(c.errors, []);
+    assert.equal(await c.page.textContent('#where'), '북쪽 정류장'); assert.ok(await c.page.isVisible('#menuButton'));
+    await c.page.click('#menuButton'); await c.page.screenshot({ path: 'shots/opening-menu.jpg', type: 'jpeg', quality: 85 }); await c.page.click('#replay');
+    await c.page.waitForSelector('body.opening[data-ready]', { timeout: 180000 }); assert.deepEqual(c.errors, []);
   };
   await Promise.all([through(), skip()]);
-  console.log('✔ 오프닝: 끝까지 보기, 건너뛰기, 두 번째 방문, 동작 줄이기');
+  console.log('✔ 오프닝: 끝까지 보기, 건너뛰기, 두 번째 방문, 동작 줄이기, 다시 보기');
 }
 
 let failed = false;
