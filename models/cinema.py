@@ -421,12 +421,27 @@ def hall(k):
     W0, W1, back = room['x0'] + T, room['x1'] - T, room['z0'] + T
     a0, a1 = Q['aisle']
     for s in D2['steps']:
-        H.box(s['x0'], s['x1'], s['y0'], s['y1'], s['z0'], s['z1'], 'carpet', 'bsew')
+        lim = Q['narrow'] - .05 if big and s['z1'] <= Q['z0'] + Q['wideFrom'] * Q['depth'] + .01 else 99      # 단의 끝이 옆벽의 바깥 면에 닿으면 벽에 실금이 비친다
+        H.box(max(s['x0'], -lim), min(s['x1'], lim), s['y0'], s['y1'], s['z0'], s['z1'], 'carpet', 'bsew')
         if s.get('half'):     # 세로 계단의 디딤판 옆면과 발밑 조명
             top = s['y1'] + Q['rise'] / 2
             H.rect('x', s['x0'], s['z0'], s['z1'], s['y1'], top, 'carpet', 1); H.rect('x', s['x1'], s['z0'], s['z1'], s['y1'], top, 'carpet', -1)
             H.rect('z', s['z0'] - .004, s['x0'] + .08, s['x1'] - .08, s['y1'] - .06, s['y1'] - .04, 'lamp', -1)
+    for s in (-1, 1):       # 객석 옆의 벽: 단마다 꺾지 않고 앞에서 뒤까지 비탈 하나로 잇는다
+        R = [g for g in D2['guards'] if g.get('rake') and (g['x0'] + g['x1']) * s > 0]
+        if not R: continue
+        x0, x1, za, zb, ya = R[0]['x0'], R[0]['x1'], R[0]['z0'], R[-1]['z1'], R[0]['y1']; yb = ya + (zb - za) / Q['depth'] * Q['rise']
+        def face(f, n, mat): v = [Vector(p) for p in f]; H.quad(f if (v[1] - v[0]).cross(v[2] - v[0]).dot(Vector(n)) > 0 else f[::-1], mat)
+        for x, n in ((x0, -1), (x1, 1)):
+            face([(x, 0, za), (x, 0, zb), (x, yb, zb), (x, ya, za)], (n, 0, 0), 'hallwall')
+            face([(x + n * .02, ya, za - .02), (x + n * .02, yb, zb), (x + n * .02, yb + .04, zb), (x + n * .02, ya + .04, za - .02)], (n, 0, 0), 'oak')
+            face([(x, ya, za), (x + n * .02, ya, za), (x + n * .02, yb, zb), (x, yb, zb)], (0, -1, 0), 'oak')
+        face([(x0, 0, za), (x1, 0, za), (x1, ya, za), (x0, ya, za)], (0, 0, -1), 'hallwall')
+        face([(x0 - .02, ya, za - .02), (x1 + .02, ya, za - .02), (x1 + .02, ya + .04, za - .02), (x0 - .02, ya + .04, za - .02)], (0, 0, -1), 'oak')
+        face([(x0 - .02, ya + .04, za - .02), (x1 + .02, ya + .04, za - .02), (x1 + .02, yb + .04, zb), (x0 - .02, yb + .04, zb)], (0, 1, 0), 'oak')
     for g in D2['guards']:
+        if g.get('rake'): continue
+        if g.get('shaft'): H.box(g['x0'], g['x1'], g['y0'], g['y1'], g['z0'], g['z1'], 'hallwall', 'bt'); continue
         under = g.get('under')      # 뒷줄 밑의 통로 벽
         H.box(g['x0'], g['x1'], g['y0'], g['y1'], g['z0'], g['z1'], 'oak' if under else 'hallwall', 'bt' if under else '' if g['y0'] else 'b')
         if not under and g['y1'] % 1 > .3: H.rbox(g['x0'] - .02, g['x1'] + .02, g['y1'], g['y1'] + .04, g['z0'], g['z1'], 'zinc' if abs(g['y1'] - D['liftTop'] + .02) < .001 else 'oak', .01)      # 승강기 앞 문턱은 금속
@@ -628,15 +643,13 @@ KH.rbox(-.22, .22, .655, .69, -.055, .14, 'white', .012, 2)   # 표를 받는 �
 LF = Mesh('lift')       # 가운데가 원점인 승강기 바닥
 l = plan['lift']; lx, lz = (l['x1'] - l['x0']) / 2 - .02, (l['z1'] - l['z0']) / 2 - .02
 LF.box(-lx, lx, -.05, .006, -lz, lz, 'zinc'); LF.box(-lx, lx, .006, .01, lz - .1, lz - .04, 'tactile', 'b'); LF.box(-lx + .04, -lx + .1, .006, .01, -lz + .06, lz - .1, 'tactile', 'b')
-for y0, y1 in ((1.05, 1.1), (.55, .58), (.1, .13)):      # 통로로 나가는 서쪽과 객석으로 나가는 남쪽이 트인 난간
-    LF.box(-lx, lx, y0, y1, -lz, -lz + .04, 'steel'); LF.box(lx - .04, lx, y0, y1, -lz + .04, lz - .1, 'steel')
-for x, z in ((-lx, -lz), (0, -lz), (lx - .04, -lz), (lx - .04, 0), (lx - .04, lz - .14)): LF.box(x, x + .04, 0, 1.05, z, z + .04, 'steel', 'bt')
+for y0, y1 in ((1.05, 1.1), (.55, .58), (.1, .13)):      # 문이 있는 서쪽만 트인 난간
+    for z in (-lz, lz - .04): LF.box(-lx, lx, y0, y1, z, z + .04, 'steel')
+    LF.box(lx - .04, lx, y0, y1, -lz + .04, lz - .04, 'steel')
+for x, z in ((-lx, -lz), (0, -lz), (lx - .04, -lz), (lx - .04, 0), (lx - .04, lz - .04), (0, lz - .04), (-lx, lz - .04)): LF.box(x, x + .04, 0, 1.05, z, z + .04, 'steel', 'bt')
 LF.box(lx - .12, lx - .04, .82, 1.0, .1, .34, 'white'); LF.box(lx - .125, lx - .12, .88, .94, .19, .25, 'lamp')
-GT, gw = Mesh('gate'), l['x1'] - l['x0']      # 승강기 문. 원점이 돌쩌귀이고 x쪽으로 닫힌다
-for x in (.02, gw - .06): GT.box(x, x + .04, .06, 1.1, -.02, .02, 'steel')
-for y0, y1 in ((.06, .1), (1.05, 1.1)): GT.box(.06, gw - .06, y0, y1, -.02, .02, 'steel')
-for i in range(1, 12): GT.box(.06 + i * (gw - .12) / 12 - .006, .06 + i * (gw - .12) / 12 + .006, .1, 1.05, -.006, .006, 'steel', 'bt')
-GT.box(gw - .2, gw - .08, .9, .94, .02, .06, 'oak')
+GT, gw = Mesh('gate'), l['x1'] - l['x0']      # 승강기 문: 둘레의 낮은 벽과 같은 높이의 나무 판. 원점이 돌쩌귀이고 x쪽으로 닫힌다
+GT.box(.01, gw - .01, .04, .95, -.03, .03, 'oak'); GT.rbox(0, gw, .95, .99, -.045, .045, 'oak', .008)
 def drape(name, folds, deep):      # 폭 1, 높이 1인 막. 사이트가 크기를 정하고 옆으로 걷는다
     c, n = Mesh(name), folds * 8
     f = lambda i: (i / n, deep * (math.sin(i / 8 * math.tau) + .25 * math.sin(i / 8 * math.tau * .37 + 1)))

@@ -135,16 +135,29 @@ test('객석의 옆면으로 떨어지거나 줄을 넘어가지 않는다', () 
   lift.y = 0;
   const r = seats.find((q) => q.rear && q.bay)!; assert.equal(walk(seatStand(r), { x: -14.9, z: -20 }).y, r.y, '승강기가 내려가 있을 때 떨어진다');
   // 문이 잠기면 위에서는 낭떠러지 앞에, 아래에서는 올라간 바닥 밑에 갈 수 없다.
-  const edge = moveWithWalls({ x: -14.9, z: -14.8, y: liftTop }, 0, -4, shutGates()); assert.ok(edge.z > plan.lift.z1 + 0.3, '위층 문이 막지 않는다');
-  lift.y = liftTop; const under = moveWithWalls({ x: -17.2, z: -16.4, y: 0 }, 3, 0, shutGates()); assert.ok(under.x < plan.lift.x0 - 0.3, '아래층 문이 막지 않는다');
-  lift.y = 0; assert.ok(moveWithWalls({ x: -17.2, z: -16.4, y: 0 }, 2.2, 0, shutGates()).x > plan.lift.x0, '승강기가 와 있는데 문이 막는다');
+  const mid = (plan.lift.z0 + plan.lift.z1) / 2, edge = moveWithWalls({ x: -17.2, z: mid, y: liftTop }, 3, 0, shutGates()); assert.ok(edge.x < plan.lift.x0 - 0.3 + 1e-6, '위층 문이 막지 않는다');
+  lift.y = liftTop; const under = moveWithWalls({ x: -17.2, z: mid, y: 0 }, 3, 0, shutGates()); assert.ok(under.x < plan.lift.x0 - 0.3, '아래층 문이 막지 않는다');
+  lift.y = 0; assert.ok(moveWithWalls({ x: -17.2, z: mid, y: 0 }, 2.2, 0, shutGates()).x > plan.lift.x0, '승강기가 와 있는데 문이 막는다');
   // 움직이는 동안에는 칸의 문이 바닥과 함께 올라가, 어느 높이에서 어느 쪽으로 걸어도 떨어지지 않는다.
   lift.going = true;
   for (let y = 0; y <= liftTop; y += 0.1) for (const [dx, dz] of [[3, 0], [-3, 0], [0, 3], [0, -3]]) {
-    lift.y = y; const p = moveWithWalls({ x: -14.9, z: -16.45, y }, dx, dz, shutGates());
+    lift.y = y; const p = moveWithWalls({ x: -14.9, z: mid, y }, dx, dz, shutGates());
     assert.ok(onLift(p), `${y.toFixed(1)} m에서 승강기 밖으로 나간다 (${p.x.toFixed(2)}, ${p.z.toFixed(2)})`);
   }
-  lift.y = 0; assert.ok(moveWithWalls({ x: -17.2, z: -16.4, y: 0 }, 3, 0, shutGates()).x < plan.lift.x0, '문이 닫히는 중에 올라탄다'); lift.going = false;
+  lift.y = 0; assert.ok(moveWithWalls({ x: -17.2, z: mid, y: 0 }, 3, 0, shutGates()).x < plan.lift.x0, '문이 닫히는 중에 올라탄다'); lift.going = false;
+});
+
+test('뒤쪽 휠체어석: 승강기에서 내려 돌 수 있고, 대피 공간까지 0.9 m 넘게 트였고, 가장자리마다 벽이 있다', () => {
+  const l = plan.lift, S = hallOf('hall'), deck = seats.filter((q) => q.rear), { guards } = buildSeating('hall'), end = rowZ(l.row + l.rows) - 0.12;
+  const behind = Math.max(...deck.map((q) => q.z + (q.bay ? 0.43 : 0.28))); assert.ok(end - behind >= 1.5 && l.x0 + S.wide >= 1.5, '승강기 앞에서 휠체어가 돌 수 없다');
+  assert.ok(Math.min(...deck.map((q) => q.x - (q.bay ? 0.47 : 0.3))) + S.wide >= 0.9, '대피 공간으로 가는 길이 좁다');
+  // 위에서 떨어질 수 있는 가장자리를 촘촘히 걸어 본다
+  lift.y = 0;
+  for (let x = -18.4; x < -15.9; x += 0.5) for (const z of [-15.1, -14.1, -12.6]) for (const [dx, dz] of [[6, 0], [-6, 0], [0, 6], [0, -6]]) {
+    if (deck.some((q) => Math.abs(q.x - x) < 0.6 && Math.abs(q.z + 0.2 - z) < 0.55)) continue;
+    const p = walk({ x, z, y: liftTop }, { x: x + dx, z: z + dz }); assert.ok(p.y! >= liftTop - 0.51, `(${x}, ${z})에서 떨어진다 ${p.y}`);
+  }
+  assert.ok(guards.filter((g) => g.front).length === 2);
 });
 
 test('무작위 자리: 맨 앞줄은 빼고 고르고, 휠체어 눈높이에서는 휠체어 자리를 준다', () => {
