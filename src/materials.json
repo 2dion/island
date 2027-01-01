@@ -17,7 +17,6 @@
   "carpet": {"color": "#4a403b", "tex": "cloth", "size": 0.7, "rough": 1},
   "black": {"color": "#161514", "rough": 0.7},
   "bronze": {"color": "#4a423a", "rough": 0.42, "metal": 0.75},
-  "brass": {"color": "#7a7064", "rough": 0.42, "metal": 0.5},
   "steel": {"color": "#b9b7b1", "rough": 0.3, "metal": 0.95},
   "white": {"color": "#eceae4", "rough": 0.35},
   "popcorn": {"color": "#f3dfa6", "rough": 0.9},

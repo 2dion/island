@@ -120,7 +120,7 @@ export class Cinema {
       this.group.add(g);
     }
     put(this.shell, parts.ext, (m) => outside(m), true); this.group.add(this.shell);
-    put(this.shell, parts.inlay ?? [], (m) => outside(m, m === 'brass' ? 3.3 : 3.6)).forEach((m) => { m.renderOrder = m.name === 'brass' ? 0.04 : 0.045; });
+    put(this.shell, parts.inlay, (m) => outside(m, 3.3)).forEach((m) => { m.renderOrder = 0.04; }); // 문 앞 바닥의 틈: 포장보다 위, 점자블록보다 아래
     put(this.group, parts.glass, () => clearGlass()).forEach((m) => { m.renderOrder = 5; });
     this.buildDoors();
     this.buildKiosks(parts);

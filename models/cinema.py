@@ -518,50 +518,16 @@ u = 24.4
 while u < 38.5: fin(u, -18.2, 0, -1, 0, 9.5); fin(u, 4.8, 0, 1, 0 if u > 24.6 else 6.5, 9.5); u += .93
 u = -17.7
 while u < 4.6: fin(38.6, u, 1, 0, over(38.4, u), 9.5); fin(23.8, u, -1, 0, 5 if u < .2 else 6.5, 9.5); u += .93
-def hole(put, u, v):      # 모서리가 둥근 톱니 구멍
-    put(u - .034, u + .034, .0005, .003, v - .012, v + .012, 'black'); put(u - .024, u + .024, .0005, .003, v - .022, v + .022, 'black')
-# 물막이: 바깥으로 난 문마다 문턱에 누워 있다가 물이 차면 일어서는 판과 양옆의 틀, 그 앞의 배수 홈
+# 물막이: 높이 plan['barrier']의 판은 바깥으로 난 문의 문턱 속에 서 있다가 물이 차면 곧게 올라오고, 판이 타는 홈은 문 옆 벽 속에 있다.
+# 평소에는 문 앞에 1.2 cm 폭의 배수 틈만 보인다. 문턱 뚜껑의 이음매는 화면의 점보다 가늘어 점선처럼 깜빡이므로 그리지 않는다. 바닥 포장보다 위에 그려야 해서 따로 묶는다(src/cinema.ts).
 for d in plan['doors']:
     if 'outside' not in (d['from'], d['to']): continue
-    if d['axis'] == 'z': o = 1 if d['at'] > 0 else -1; put = lambda u0, u1, y0, y1, v0, v1, m: X.box(u0, u1, y0, y1, *sorted((d['at'] + o * v0, d['at'] + o * v1)), m, 'b')
-    else: o = 1 if d['at'] > 0 else -1; put = lambda u0, u1, y0, y1, v0, v1, m: X.box(*sorted((d['at'] + o * v0, d['at'] + o * v1)), y0, y1, u0, u1, m, 'b')
-    wall = put; flat = lambda u0, u1, y0, y1, v0, v1, m: (M['inlay'].rect('y', .003, u0, u1, *sorted((d['at'] + o * v0, d['at'] + o * v1)), m) if d['axis'] == 'z' else M['inlay'].rect('y', .003, *sorted((d['at'] + o * v0, d['at'] + o * v1)), u0, u1, m))
-    put = lambda *a: flat(*a) if a[3] <= .003 else wall(*a)
-    c, w, top, main = d['c'], d['w'] / 2, plan['barrier'], d['id'] == 'main'
-    KIND, RISE = os.environ.get('FLOOD', 'A'), 'UP' in os.environ
-    if KIND == 'A':      # 숨김: 판은 문턱 속에서 곧게 올라오고, 바닥에는 뚜껑의 가는 이음매와 실금 같은 배수 틈만 남는다
-        v0, v1 = (.07, .17) if main else (-.14, -.04)
-        put(c - w + .03, c + w - .03, 0, .002, v0, v1, 'bronze')
-        for v in (v0, v1): put(c - w + .03, c + w - .03, 0, .003, v - .002, v + .002, 'black')
-        put(c - w - .3, c + w + .3, 0, .002, T + .03, T + .042, 'black')
-        if RISE and main:
-            put(c - w, c + w, 0, top, v0 + .02, v1 - .02, 'limestone'); put(c - w, c + w, top, top + .03, v0 + .01, v1 - .01, 'bronze')
-    else:      # 필름 문턱: 필름 한 줄을 청동판으로 깔고, 톱니 구멍이 배수구가 된다. 판이 오르내리는 홈은 문을 두르는 틀이 감싼다
-        f, d0, d1 = w + .1, T, T + .2
-        for sg in (-1, 1):
-            put(*sorted((c + sg * (w + .02), c + sg * f)), 0, d['h'] + .1, d0, d1, 'bronze')
-            put(*sorted((c + sg * (w + .02), c + sg * (w + .012))), .05, d['h'], T + .13, T + .16, 'lamp')
-        put(c - w - .02, c + w + .02, d['h'] + .02, d['h'] + .1, d0, d1, 'bronze'); put(c - w, c + w, d['h'] + .012, d['h'] + .019, T + .03, T + .06, 'lamp')
-        e0, e1 = T, T + (1.02 if main else .62)
-        put(c - f, c + f, 0, .002, e0, e1, 'brass')
-        put(c - w, c + w, .0005, .003, T + .06, T + .064, 'black'); put(c - w, c + w, .0005, .003, T + .16, T + .164, 'black')
-        r0, r1 = e0 + .215, e1 - .1
-        n = round(2 * f / .125)
-        for i in range(n):
-            u = c - f + (i + .5) * 2 * f / n
-            for v in (r0, r1): hole(put, u, v)
-        m = round(2 * f / (.5 if main else .4))
-        for i in range(m + 1):
-            u = c - f + .03 + i * (2 * f - .06) / m; put(u - .009, u + .009, .0005, .003, r0 + .09, r1 - .09, 'bronze')
-        for v in (r0 + .09, r1 - .09): put(c - f + .03, c + f - .03, .0005, .003, v - .009, v + .009, 'bronze')
-        if RISE and main:
-            put(c - w - .02, c + w + .02, 0, top, T + .08, T + .14, 'brass')
-            for i in range(n):
-                u = c - f + (i + .5) * 2 * f / n
-                if abs(u - c) < w - .02:
-                    for y in (.09, top - .09): put(u - .03, u + .03, y - .022, y + .022, T + .14, T + .142, 'black')
-            for y in (.18, top - .18): put(c - w, c + w, y - .008, y + .008, T + .14, T + .143, 'bronze')
-            for i in range(1, m): u = c - f + .03 + i * (2 * f - .06) / m; put(u - .008, u + .008, .18, top - .18, T + .14, T + .143, 'bronze')
+    o = 1 if d['at'] > 0 else -1
+    def line(u0, u1, v0, v1):
+        v = sorted((d['at'] + o * v0, d['at'] + o * v1))
+        M['inlay'].rect('y', .003, *((u0, u1, *v) if d['axis'] == 'z' else (*v, u0, u1)), 'black')
+    c, w = d['c'], d['w'] / 2
+    line(c - w - .3, c + w + .3, T + .03, T + .042)
 # 전기와 기계는 물이 닿지 않는 지붕 위에 둔다.
 for a, b, c, d, h in ((8, 11.4, 1.4, 3.8, 1.9), (12.4, 15.8, 1.4, 3.8, 1.9), (8, 15.8, 5, 6.4, 1.2)):
     X.box(a, b, 6.45, 6.45 + h, c, d, 'zinc', 'b')
