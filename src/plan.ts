@@ -326,8 +326,12 @@ export function roomAt(p: Point): RoomId {
   return (r?.id as RoomId) ?? 'outside';
 }
 
-/** 벽에 부딪히면 벽을 따라 미끄러지며 움직인다. 한 걸음에 오르내릴 수 있는 턱은 0.3 m까지다. inside는 걸을 수 있는 땅으로 되돌리는 함수다. */
-export function moveWithWalls(p: Point, dx: number, dz: number, colliders: Box[], inside?: (p: Point) => Point, r = plan.body): Point {
+/** 걷는 사람은 0.3 m 턱까지 오른다. 휠체어는 2 cm 턱과 1/12 비탈까지만 간다(한 걸음 0.15 m에 3.5 cm). */
+export const LIP = { walk: 0.3, wheel: 0.035 };
+export const gait = { lip: LIP.walk };
+
+/** 벽에 부딪히면 벽을 따라 미끄러지며 움직인다. 한 걸음에 오르내릴 수 있는 턱은 lip까지다. inside는 걸을 수 있는 땅으로 되돌리는 함수다. */
+export function moveWithWalls(p: Point, dx: number, dz: number, colliders: Box[], inside?: (p: Point) => Point, r = plan.body, lip = gait.lip): Point {
   const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.15));
   let { x, z } = p, y = p.y ?? 0;
   for (let i = 0; i < n; i++) {
@@ -344,7 +348,7 @@ export function moveWithWalls(p: Point, dx: number, dz: number, colliders: Box[]
       x += best[0]; z += best[1];
     }
     if (inside) ({ x, z } = inside({ x, z, y }));
-    if (Math.abs(floorAt(x, z, y) - y) > 0.3) { x = ox0; z = oz0; }
+    if (Math.abs(floorAt(x, z, y) - y) > lip) { x = ox0; z = oz0; }
     y = floorAt(x, z, y);
   }
   return { x, z, y };

@@ -1,7 +1,7 @@
 import { tactile } from '../src/tactile.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildColliders, doorY, buildHallWalls, buildTactile, buildWalls, buildWindows, drawSeat, floorAt, hallOf, HALLS, isHall, lift, liftTop, lobbyBoxes, moveWithWalls, refugeOut, onLift, plan, restBenches, roomAt, routeOut, routeToSeat, rowZ, seatName, seats, seatsOf, seatStand, shelfSlots, shutGates, swing, type Point } from '../src/plan.ts';
+import { buildColliders, doorY, buildHallWalls, buildTactile, buildWalls, buildWindows, drawSeat, floorAt, gait, LIP, hallOf, HALLS, isHall, lift, liftTop, lobbyBoxes, moveWithWalls, refugeOut, onLift, plan, restBenches, roomAt, routeOut, routeToSeat, rowZ, seatName, seats, seatsOf, seatStand, shelfSlots, shutGates, swing, type Point } from '../src/plan.ts';
 
 import { deckAt, PASS, passes, quay, rails, rings, SHORE, SLOPE, strips } from '../src/bridge.ts';
 import { beside, buildings, CARS, crossing, crossings, down, groundAt, haltCrossings, halts, inPolygon, inSight, junctions, keepOnIsland, keepOutside, kerbs, landing, LANES, lengthOf, loop, medianAt, nearest, northWalk, outdoorWalls, outline, paths, pick, platform, RAIL, road, ROAD, roadY, shuttleStops, slabs, southWalk, spot, square, toTrack, tracks, up } from '../src/ground.ts';
@@ -445,4 +445,20 @@ test('대피 공간: 뒤쪽 휠체어석에서 턱 없이 들어가고, 계단�
   const low = walk({ x: -18.4, z: -15, y: 0 }, { x: -20.5, z: -15 }); assert.equal(roomAt(low), 'hall', '아래 통로에서 벽을 지나간다');
   assert.ok(R.rise <= 0.18 && R.run >= 0.26 && R.rise * R.flight <= 3, '계단의 단이나 참이 기준을 벗어난다'); // 피난·방화구조 규칙 제15조
   assert.ok(Math.abs(R.rise * R.flight * 2 - R.top) < 1e-6); assert.ok(room.x1 - room.x0 - plan.wall >= 1.5);
+});
+
+test('휠체어: 턱과 계단으로 가지 않고도 정류장, 키오스크, 서가, 모든 휠체어석, 여운 길, 보도교 건너편까지 다닌다', () => {
+  lift.y = 0; gait.lip = LIP.wheel;
+  try {
+    const go = (p: Point, route: number[][], why: string) => { for (const [x, z] of route) { p = walk(p, { x, z }); assert.ok(near(p, { x, z }), `${why}: (${x}, ${z}) 앞에서 막힌다`); } return p; };
+    const start = { x: landing.at[0], z: landing.at[1], y: 0.28 };
+    for (const r of [plan.routes.toKiosk, plan.routes.toShelf]) go(start, r, '정류장에서');
+    for (const s of seats.filter((q) => q.bay && !q.rear)) { const p = go({ x: plan.kioskStand.x, z: plan.kioskStand.z, y: 0 }, routeToSeat(s), seatName(s)); go(p, routeOut(s), `${seatName(s)}에서 나오는 길`); }
+    for (const [x, z] of [[50, -20], [-60, -60], [120, -44], [165, 100], [-130, 60]]) { // 안내가 건물과 연석을 돌아간다
+      const way = findWay({ x, z, y: groundAt(x, z) }, plan.routes.toKiosk); assert.ok(way, `(${x}, ${z})에서 길을 찾지 못한다`);
+      let p: Point = { x, z, y: groundAt(x, z) }; for (const q of way) { const n = tryWalk(p, q); assert.ok(n, `(${x}, ${z})에서 가다가 (${q}) 앞에서 막힌다`); p = n; }
+    }
+    const S = hallOf('hall'), aisle = S.cx + (S.aisle[0] + S.aisle[1]) / 2, up = walk({ x: aisle, z: S.z0 - 1, y: 0 }, { x: aisle, z: S.z0 + 6 }); assert.ok(up.y! < 0.05, '휠체어가 객석 계단을 오른다');
+    const c = crossings[0], [a, b] = c.ends, k = (t: number) => ({ x: a[0] + (b[0] - a[0]) * t, z: a[1] + (b[1] - a[1]) * t }), over = walk({ ...k(-0.2), y: groundAt(k(-0.2).x, k(-0.2).z) }, k(1.2)); assert.ok(near(over, k(1.2)), '건널목의 턱에 걸린다');
+  } finally { gait.lip = LIP.walk; }
 });

@@ -35,6 +35,7 @@ npm run deploy      # 검사하고 빌드해서 gh-pages 브랜치에 올린다
 | `src/cinema.ts` | 문, 키오스크, 게시판, 스크린, 화살표, 막과 영사기의 빛, 비상구 표지, 여운 길의 벽 |
 | `src/shelf.ts`, `sound.ts` | 로비 서가(글 한 편이 포스터나 DVD 하나), 그 자리에서 만드는 소리(처음에는 꺼짐) |
 | `src/island.ts`, `sky.ts` | 섬의 바깥, 트램과 셔틀의 움직임, 한국 시간으로 구한 해 |
+| `src/ease.ts` | 사람마다 다른 쓰는 법: 눈높이와 휠체어, 글자 크기, 또렷한 화면, 걷는 빠르기, 화면 단추. 고른 값은 기기에 남는다. 글자 크기를 바꾸면 모두 따라 커지게 `style.css`의 글자는 rem으로 적는다 |
 | `src/scene.ts`, `walker.ts` | 눈(카메라)과 빛, 걷기와 안내 |
 | `src/main.ts`, `posts.ts` | 읽는 흐름. 글은 2dion.com의 `index.island.json`에서 읽고, 다른 주소에서는 `src/feed.json` 사본을 쓴다 |
 | `src/archive.json` | 예전 블로그(티스토리, 워드프레스)에서 옮겨 온 영화와 영상 글. `place` 칸이 글을 둘 건물이다. 이미지는 넣지 않았다 |

@@ -2,8 +2,12 @@ import { keepOutside, outdoorWalls, platform } from './ground';
 import { buildColliders, floorAt, moveWithWalls, shutGates, roomAt, type Box, type Point } from './plan';
 
 const KEYS: Record<string, [number, number]> = {
-  KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0],
+  KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyA: [-1, 0], KeyD: [1, 0],
 };
+/** 고개를 돌리는 키 [왼쪽이 +, 위가 +] */
+const TURNS: Record<string, [number, number]> = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], PageUp: [0, 1], PageDown: [0, -1] };
+/** 글자를 넣거나 고르는 칸에서는 키를 그 칸에 맡긴다. */
+export const typing = (e: KeyboardEvent) => (e.target as HTMLElement).closest?.('input:not([type=checkbox]), select, textarea, article, [role=listbox]') != null;
 const turn = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 
 /** 걷기와 둘러보기. 안내를 받는 동안 직접 움직이면 안내가 멈춘다. */
@@ -44,7 +48,7 @@ export class Walker {
   constructor(el: HTMLElement, stickEl: HTMLElement) {
     this.stickEl = stickEl;
     addEventListener('keydown', (e) => {
-      if (!KEYS[e.code] || e.ctrlKey || e.metaKey || e.altKey || !this.enabled || document.querySelector('dialog[open]')) return;
+      if (!(KEYS[e.code] ?? TURNS[e.code]) || typing(e) || e.ctrlKey || e.metaKey || e.altKey || !this.enabled || document.querySelector('dialog[open]')) return;
       this.held.add(e.code); e.preventDefault();
     });
     addEventListener('keyup', (e) => this.held.delete(e.code));
@@ -83,6 +87,14 @@ export class Walker {
     el.addEventListener('pointerup', up);
     el.addEventListener('pointercancel', up);
   }
+
+  /** 화면 단추. 누르고 있으면 이어서, 짧게 누르거나 키보드로 누르면 한 걸음만 움직인다. */
+  press(code: string) { if (!this.enabled) return; this.held.add(code); this.pressed.set(code, performance.now()); }
+  release(code: string) {
+    const left = 260 - (performance.now() - (this.pressed.get(code) ?? 0)), at = this.pressed.get(code);
+    setTimeout(() => { if (this.pressed.get(code) === at) this.held.delete(code); }, Math.max(0, left));
+  }
+  private pressed = new Map<string, number>();
 
   private push(e: PointerEvent) {
     const dx = (e.clientX - this.stick.x) / 44, dy = (e.clientY - this.stick.y) / 44, far = Math.hypot(dx, dy), m = Math.max(1, far);
@@ -126,15 +138,21 @@ export class Walker {
   }
 
   /** 직접 걷는 빠르기(m/s). 바깥은 넓어서 더 빨리 걷는다. */
-  private get speed() { return roomAt(this.pos) === 'outside' ? 7 : 5; }
+  private get speed() { return (roomAt(this.pos) === 'outside' ? 7 : 5) * this.brisk; }
+  /** 설정에서 고른 걷는 빠르기 */
+  brisk = 1;
 
   update(dt: number): boolean {
     this.foot += ((this.pos.y ?? 0) - this.foot) * Math.min(1, dt * 9);
     if (Math.abs((this.pos.y ?? 0) - this.foot) < 0.002) this.foot = this.pos.y ?? 0;
     if (this.look.id < 0 && (this.glance.rest -= dt) < 0) { const k = 1 - Math.min(1, dt * 2.5); this.glance.yaw *= k; this.glance.pitch *= k; }
+    for (const k of this.held) if (TURNS[k]) { // 앉아 있거나 트램을 타고도 고개는 돌린다
+      const [a, b] = TURNS[k]; if (this.route) { this.glance.yaw = Math.max(-2.6, Math.min(2.6, this.glance.yaw + a * dt * 1.5)); this.glance.rest = 1.2; } else this.yaw += a * dt * 1.5;
+      this.pitch = Math.max(-1.2, Math.min(1.2, this.pitch + b * dt));
+    }
     if (this.rooted) return false;
     let mx = this.stick.dx, my = -this.stick.dy;
-    for (const k of this.held) { mx += KEYS[k][0]; my += KEYS[k][1]; }
+    for (const k of this.held) if (KEYS[k]) { mx += KEYS[k][0]; my += KEYS[k][1]; }
     const m = Math.hypot(mx, my);
     if (m > 0.08) {
       if (this.route) this.finish(false);
@@ -156,7 +174,7 @@ export class Walker {
     const off = turn(this.yaw, Math.atan2(-dx, -dz));
     this.yaw += off * Math.min(1, dt * 6);
     this.pitch *= 1 - Math.min(1, dt * 3);
-    const s = Math.min(d, (roomAt(this.pos) === 'after' ? 3 : this.speed + 0.5) * dt * Math.max(0.15, Math.cos(Math.min(Math.abs(off), 1.5)))) / d;
+    const s = Math.min(d, (roomAt(this.pos) === 'after' ? 3 * Math.min(1, this.brisk) : this.speed + 0.5) * dt * Math.max(0.15, Math.cos(Math.min(Math.abs(off), 1.5)))) / d;
     const before = this.pos;
     this.go(dx * s, dz * s);
     // 벽이나 키오스크에 걸려 제자리면 안내를 끝내고 직접 걷게 한다.
