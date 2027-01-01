@@ -15,6 +15,12 @@ import { fontFor } from './type';
 /** AgX가 눌러 놓은 대비와 색을 조금 되살린다. */
 const punch = (c: any) => { const g = 0.2; return saturation((c.max(0).div(g).pow(vec3(1.22)) as any).mul(g), 1.14) as any; };
 
+/** 아이폰과 아이패드의 Safari는 이 섬을 WebGPU로 여는 도중 장치가 끊긴다(iOS 27.3에서 확인). WebGL로 연다. ?gpu를 붙이면 WebGPU로 시험할 수 있다. */
+const plainGL = () => {
+  const q = new URLSearchParams(location.search), n = navigator;
+  return q.has('gl') || (!q.has('gpu') && (/iPhone|iPad|iPod/.test(n.userAgent) || (/Macintosh/.test(n.userAgent) && n.maxTouchPoints > 1)));
+};
+
 export class Stage {
   readonly scene = new Scene();
   readonly camera = new PerspectiveCamera(66, 1, 0.2, 9000);
@@ -34,10 +40,24 @@ export class Stage {
   private bright = 1;
   private expose = 1;
 
+  /** WebGPU 장치가 끊기면 화면이 빈 채로 남는다. three.js는 이유가 destroyed면 알리지 않으므로 직접 지켜보다가 WebGL로 한 번 다시 연다. */
+  private watchDevice() {
+    const device = (this.renderer.backend as { device?: { lost?: Promise<{ reason: string }> } }).device;
+    let leaving = false;
+    addEventListener('pagehide', () => { leaving = true; });
+    addEventListener('pageshow', () => { leaving = false; });
+    device?.lost?.then(({ reason }) => {
+      console.warn('WebGPU 장치가 끊겨 WebGL로 다시 연다', reason);
+      const u = new URL(location.href); u.searchParams.set('gl', '');
+      if (!leaving) location.replace(u.href);
+    });
+  }
+
   async init(canvas: HTMLCanvasElement) {
     await phase('wake');
-    this.renderer = new WebGPURenderer({ canvas, antialias: true, alpha: false, forceWebGL: new URLSearchParams(location.search).has('gl') });
+    this.renderer = new WebGPURenderer({ canvas, antialias: true, alpha: false, forceWebGL: plainGL() });
     await this.renderer.init();
+    this.watchDevice();
     this.backend = (this.renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'WebGPU' : 'WebGL 2';
     this.renderer.toneMapping = CustomToneMapping;
     (this.renderer as any).library.addToneMapping((c: any, exposure: any) => agxToneMapping(punch(c), exposure), CustomToneMapping);
