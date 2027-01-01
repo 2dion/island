@@ -284,14 +284,14 @@ export function lobbyBoxes(): Box[] {
 
 /**
  * 점자블록. 30 cm 판을 0.3 m 눈금에 맞춰 틈 없이 잇고, 두 장 너비로 깐다. 가는 길은 선형, 꺾이거나 갈라지는 곳과 문, 키오스크, 카운터, 승강기 앞은 점형이다.
- * 물막이판이 누워 있는 정문 앞에서는 판의 뚜껑 위에 이어 깐다.
+ * 물막이 덮개와 배수 홈은 바닥 높이로 묻혀 있으므로 정문 앞에서도 높이가 그대로다.
  */
 export interface Tile { x: number; z: number; y: number; kind: 'dot' | 'x' | 'z' }
 export function buildTactile(): Tile[] {
   const G = 0.3, out = new Map<string, Tile>(), put = (i: number, j: number, kind: Tile['kind']) => {
     const k = `${i},${j}`, z = (j + 0.5) * G, x = (i + 0.5) * G; // i, j는 판의 왼쪽과 북쪽 변의 눈금
     if (z > 13.8 && z < 14.2) return; // 문턱의 쇠판
-    if (kind === 'dot' || !out.has(k)) out.set(k, { x, z, y: z > 14.2 && z < 15.6 ? 0.052 : 0.005, kind });
+    if (kind === 'dot' || !out.has(k)) out.set(k, { x, z, y: 0.005, kind });
   };
   const n = (v: number) => Math.round(v / G);
   for (const [x0, x1, z0, z1] of data.tactile.dots) for (let i = n(x0); i < n(x1); i++) for (let j = n(z0); j < n(z1); j++) put(i, j, 'dot');
