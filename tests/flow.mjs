@@ -152,7 +152,7 @@ async function details() {
   const { height: high } = t.page.viewportSize(), covered = await t.page.evaluate(() => document.querySelector('#card').offsetHeight);
   assert.ok(covered < high * 0.18, `안내 카드가 화면을 너무 가린다(${covered}/${high})`);
   await t.shot('1-idle');
-  await t.press('더 보기'); await t.shot('2-more');
+  assert.deepEqual(await t.page.locator('#cardButtons button:visible').allTextContents(), ['키오스크까지 안내', '여기서 바로 고르기'], '첫 안내의 단추는 둘이다');
   const cdp = await t.page.context().newCDPSession(t.page), touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
   const opacity = () => t.page.evaluate(() => Number(getComputedStyle(document.querySelector('#card')).opacity));
   await touch('touchStart', 90, 400); await touch('touchMove', 90, 370); await touch('touchMove', 95, 310);
@@ -179,24 +179,13 @@ async function details() {
   console.log('✔ 키보드로 정문을 지나 로비까지');
 }
 
-/** 서가에서 포스터를 눌러 1분짜리 글을 고르고, 2관에서 읽고, 퇴장 통로 의자에 앉아 이어 읽을 글의 표를 뽑는다. */
-async function shelf() {
-  const { page, shot, press, errors } = await visit('shelf', { viewport: { width: 900, height: 560 } });
+/** 키오스크에서 1분짜리 글을 골라 2관에서 읽고, 퇴장 통로 의자에 앉아 이어 읽을 글의 표를 뽑는다. */
+async function hall2() {
+  const { page, shot, press, errors } = await visit('hall2', { viewport: { width: 900, height: 560 } });
   await press('바로 내리기'); await page.waitForTimeout(1200);
-  await press('서가까지 안내');
-  await page.getByText(/서가에 글 \d+편이/).waitFor({ timeout: 180000 }); await page.waitForTimeout(800);
-  await shot('1-shelf');
-  await page.mouse.click(450, 238);
-  await page.getByText(/에서 상영해요/).waitFor({ timeout: 10000 }); await page.waitForTimeout(900);
-  await shot('2-book');
-  for (let i = 0; !/2관에서/.test(await page.textContent('#cardText')); i++) {
-    assert.ok(i < 30, '2관의 글이 나오지 않는다');
-    await press('다시 꽂기'); await press('아무 작품이나 꺼내기');
-  }
-  await press('다시 꽂기'); await press('감독별로 꽂기'); await page.waitForTimeout(500); await shot('3-director');
-  await press('연도별로 꽂기');
-  for (let i = 0; i < 40; i++) { await press('아무 작품이나 꺼내기'); if (/2관에서/.test(await page.textContent('#cardText'))) break; await press('다시 꽂기'); }
-  await press('이 글로 표 뽑기'); await shot('4-ticket');
+  await press('키오스크까지 안내');
+  await page.getByText('키오스크에서 읽을 글을 고르세요.').waitFor({ timeout: 180000 }); await page.waitForTimeout(800); await shot('1-kiosk');
+  await press('글 고르기'); await page.locator('#posts button', { hasText: '2관' }).first().click(); await shot('2-ticket');
   await press('자리까지 안내');
   await page.getByText('표에 적힌 자리예요').waitFor({ timeout: 90000 });
   assert.equal(await page.textContent('#where'), '2관'); await shot('5-hall2');
@@ -209,7 +198,7 @@ async function shelf() {
   await page.getByText(/표를 받았어요/).waitFor({ timeout: 30000 });
   assert.equal(await page.textContent('#where'), '로비');
   assert.deepEqual(errors, []);
-  console.log('✔ 서가, 2관, 퇴장 통로 의자, 이어 읽을 글');
+  console.log('✔ 2관, 퇴장 통로 의자, 이어 읽을 글');
 }
 
 /** 표가 없어도 승강기를 쓸 수 있다: 문 앞에서 타기, 안에서 누르기, 위층에서 부르기. 마우스, 키보드, 터치로 한 번씩. */
@@ -300,10 +289,10 @@ async function bench() {
 let failed = false;
 // 소프트웨어로 그려서 느리다. 긴 두 흐름은 함께, 나머지는 그 뒤에 돌린다. 이름을 붙이면 그것만 돌린다: npm run test:flow -- details
 const runs = {
-  pc: () => whole('pc', { viewport: { width: 1280, height: 720 } }), phone: () => whole('phone', { ...phone, deviceScaleFactor: 1 }), details, shelf, lift, ride, ease, bench,
+  pc: () => whole('pc', { viewport: { width: 1280, height: 720 } }), phone: () => whole('phone', { ...phone, deviceScaleFactor: 1 }), details, hall2, lift, ride, ease, bench,
 };
 const only = process.argv.slice(2);
-for (const group of [['pc', 'phone'], ['shelf', 'lift'], ['details', 'ease'], ['bench', 'ride']]) {
+for (const group of [['pc', 'phone'], ['hall2', 'lift'], ['details', 'ease'], ['bench', 'ride']]) {
   // 다 본 화면을 열어 두면 뒤의 화면이 그 그리기에 밀려 끝내 뜨지 못한다.
   for (const c of browser.contexts()) await c.close();
   for (const r of await Promise.allSettled(group.filter((n) => !only.length || only.includes(n)).map((n) => runs[n]())))

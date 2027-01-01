@@ -38,7 +38,7 @@ function nodes(): Node[] {
   for (const h of halts) for (const p of [h.east, h.west]) for (const e of [-22, 22]) add([[p.x + e * Math.sin(p.yaw), p.z + e * Math.cos(p.yaw)]]);
   for (const b of buildings) for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) add([[b.at[0] + u * (b.half[0] + 4), b.at[1] + v * (b.half[1] + 4)]]);
   for (const d of plan.doors) if (!d.emergency) add([-1.4, 1.4].map((o) => (d.axis === 'z' ? [d.c, d.at + o] : [d.at + o, through(d)])));
-  add([[0, 17.5], [0, 11], [0, 5.7], [-6, 5.35], [-12.6, 5.7], [4, 4.6], [11.4, 3], [19, 2.4], [18.6, 4.2]]);
+  add([[0, 17.5], [0, 11], [0, 5.7], [0, 1.8], [-6, 5.35], [-12.6, 5.7], [4, 4.6], [11.4, 3], [19, 2.4], [18.6, 4.2]]);
   { const S = hallOf('hall'), T = hallOf('hall2'); add([[-S.side[0], -3.5]]); for (const x of [-S.side[0], S.side[1]]) add([[x, S.z0 - 1.5]]); for (const z of [2.9, T.z0 - 1.5]) add([[T.cx - T.side[0], z]]); add([[21.4, -32], [21.4, -12.5], [21.5, -1.5], [21.5, 1.6]]); }
   return fixed = out.filter((n) => roomAt(n) !== 'outside' || inPolygon(n.x, n.z, outline));
 }

@@ -75,7 +75,10 @@ for w in walls:
             r = where(p)
             mat = FIN[r]
             if r == 'ext' and w['y1'] > 8: mat = 'zinc'
-            if ax == 'x': M[r].rect('x', at, w['z0'], w['z1'], y0, y1, mat, s)
+            if ax == 'x' and s < 0 and r == 'ext' and mat == 'limestone' and abs(at + 19 + T) < .01 and w['z0'] < T:      # 1관의 주름 외벽은 땅까지 내려와 남쪽 면에서 끝나고, 로비의 돌벽은 거기서 시작한다
+                M[r].rect('x', at, w['z0'], min(w['z1'], T - .04), y0, y1, 'zinc', s)
+                if w['z1'] > T: M[r].rect('x', at, T - .04, w['z1'], y0, y1, mat, s)
+            elif ax == 'x': M[r].rect('x', at, w['z0'], w['z1'], y0, y1, mat, s)
             elif ax == 'y': M[r].rect('y', at, w['x0'], w['x1'], w['z0'], w['z1'], mat, s)
             else: M[r].rect('z', at, w['x0'], w['x1'], y0, y1, mat, s)
 
@@ -134,7 +137,7 @@ for h0, h1 in IN:
     for a, b, c, d in ((h0 - .18, h0, 0, 2.58), (h1, h1 + .18, 0, 2.58), (h0, h1, 2.4, 2.58)): L.box(a, b, c, d, north, north + .16, 'bronze', 'n')
 L.box(B['x0'] - .06, B['x1'] + .06, B['y0'] - .06, B['y1'] + .06, north, north + .08, 'black', 'n')
 for x in P['x']: L.box(x - P['w'] / 2 - .06, x + P['w'] / 2 + .06, P['y0'] - .06, P['y1'] + .06, north, north + .09, 'black', 'n')
-W = plan['boards']['wall']      # 서가 위에 걸린 큰 포스터의 틀. 루버 앞에 건다.
+W = plan['boards']['wall']      # 눈높이에 건 포스터의 틀. 루버 앞에 건다.
 for x in W['x']: L.box(x - W['w'] / 2 - .04, x + W['w'] / 2 + .04, W['y0'] - .04, W['y1'] + .04, north + .07, north + .11, 'black', 'n')
 # 걸레받이, 천장의 긴 조명 홈
 for a, b in ((-18.8, -1.6), (1.6, 23.8)): L.box(a, b, 0, .1, south - .02, south, 'bronze', 's')
@@ -151,18 +154,7 @@ def bench(m, b):
         if lx > lz: m.box(b['x0'] + lx * t - .02, b['x0'] + lx * t + .02, 0, .36, b['z0'] + .05, b['z1'] - .05, 'bronze', 't')
         else: m.box(b['x0'] + .05, b['x1'] - .05, 0, .36, b['z0'] + lz * t - .02, b['z0'] + lz * t + .02, 'bronze', 't')
 for b in plan['benches']: bench(M['lobby'] if b['x0'] < 19 else M['after'], b)
-# 서가: 알루미늄 기둥에 얇은 철판 선반을 건다. 포스터와 DVD는 사이트가 글에 맞춰 꽂는다.
-F = plan['shelf']; bw = (F['x1'] - F['x0']) / F['bays']
-for i in range(F['bays'] + 1):
-    x = F['x0'] + i * bw
-    L.box(x - .02, x + .02, .06, 2.32, F['z0'] - .02, F['z0'] + .03, 'steel')
-    L.box(x - .02, x + .02, .06, .1, F['z0'] + .03, F['z1'], 'steel', 'n')
-for i in range(F['bays']):
-    a, b = F['x0'] + i * bw + .025, F['x0'] + (i + 1) * bw - .025
-    for y in (q['y'] for q in F['rows']):
-        L.box(a, b, y - .03, y - .012, F['z0'] + .03, F['z1'] - .01, 'white'); L.box(a, b, y - .03, y + .03, F['z1'] - .01, F['z1'], 'white')
-    L.box(a, b, 2.24, 2.26, F['z0'] + .03, F['z1'] - .06, 'white')
-# ---- 영화 소품: 서가 가운데 줄과 그 옆의 영사기. 상표도 글자도 없는 지어낸 물건이다. 굽지 않고 방의 평균 빛으로 비춘다. ----
+# ---- 영화 소품: 영사기와 촬영 현장의 물건. 상표도 글자도 없는 지어낸 물건이다. 굽지 않고 방의 평균 빛으로 비춘다. ----
 FP = Mesh('filmprops')
 def turned(ax, c, mat, r0, r1, w0, w1, n=20):
     """ax(x, y, z)를 따라 놓인 고리나 원판."""
@@ -191,11 +183,6 @@ def reel(ax, c, R, w, mat='steel', full=.75):
                 FP.quad([tuple(v) for v in (quad if (quad[1] - quad[0]).cross(quad[2] - quad[0]).dot(n * f) > 0 else quad[::-1])], mat)
 def can(x, y, z, R, h=.034, mat='steel'):
     turned('y', (x, y, z), mat, 0, R, 0, h, 28); turned('y', (x, y, z), mat, 0, R + .004, h * .45, h + .003, 28)
-def spines(x, y, z, n):
-    """등이 보이게 꽂은 DVD"""
-    for i in range(n):
-        hash_ = (i * 7 + int(x * 13)) % 9; m = ('black', 'case1', 'case2', 'case3', 'black', 'case4', 'case2', 'black', 'case1')[hash_]
-        FP.box(x + i * .0215, x + i * .0215 + .019, y, y + .27, z - .19, z, m, 'b'); FP.rect('z', z + .0005, x + i * .0215 + .005, x + i * .0215 + .014, y + .19 - (hash_ % 3) * .03, y + .235, 'white')
 def clapper(x, y, z):
     FP.box(x - .15, x + .15, y, y + .2, z - .012, z, 'black'); up = .3
     for yy in (.06, .115, .165): FP.rect('z', z + .001, x - .135, x + .135, y + yy, y + yy + .004, 'white')
@@ -208,32 +195,7 @@ def clapper(x, y, z):
             FP.quad([q(f(u0, 0), 0, z + .002), q(f(u1, 0), 0, z + .002), q(f(u1, .03), .03, z + .002), q(f(u0, .03), .03, z + .002)], 'white' if a % 2 else 'black')
         FP.quad([q(0, .03, z + .002), q(.3, .03, z + .002), q(.3, .03, z - .014), q(0, .03, z - .014)], 'black'); FP.quad([q(.3, 0, z + .002), q(.3, 0, z - .014), q(.3, .03, z - .014), q(.3, .03, z + .002)], 'black')
         FP.quad([q(.3, 0, z - .014), q(0, 0, z - .014), q(0, .03, z - .014), q(.3, .03, z - .014)], 'black')
-def cine8(x, y, z):
-    """손에 드는 작은 필름 카메라"""
-    FP.rbox(x - .13, x + .06, y + .08, y + .23, z - .05, z + .03, 'zinc', .012, 2); FP.box(x - .125, x + .055, y + .12, y + .19, z + .03, z + .034, 'black', 'n')
-    turned('x', (x + .06, y + .165, z - .01), 'black', 0, .036, 0, .05, 18); turned('x', (x + .11, y + .165, z - .01), 'steel', .026, .042, 0, .045, 18); turned('x', (x + .11, y + .165, z - .01), 'tramglass', 0, .026, 0, .02, 18)
-    FP.rbox(x - .1, x + .05, y + .23, y + .262, z - .03, z + .005, 'black', .006); FP.rbox(x - .06, x - .015, y, y + .09, z - .035, z + .015, 'black', .008)
-    turned('y', (x - .038, y, z - .01), 'steel', 0, .06, 0, .008, 20); turned('z', (x - .06, y + .155, z + .034), 'steel', 0, .022, 0, .008, 14)
-def horn(x, y, z):
-    """감독이 쓰는 확성기. 넓은 쪽이 바닥에 닿게 세운다."""
-    FP.tube(x, z, y, y + .02, .115, .112, 'black', 24, False); FP.tube(x, z, y + .02, y + .27, .11, .032, 'case1', 24, False); FP.tube(x, z, y + .27, y + .3, .034, .038, 'black', 16)
-F = plan['shelf']; row = F['rows'][1]; zf = F['z1'] - .05; zm = (F['z0'] + F['z1']) / 2 + .02
-for i in range(F['bays']):
-    a = F['x0'] + i * bw + .06 + (bw - .12) * row['wide'] + .06; y = row['y'] - .012
-    if i == 0:
-        for j in range(4): can(a + .16 + .008 * (j % 2), y + j * .037, zm, .135, mat='zinc' if j == 1 else 'steel')
-        reel('z', (a + .56, y + .172, zm), .168, .03); spines(a + .82, y, zf, 16)
-    elif i == 1: clapper(a + .2, y, zf); spines(a + .44, y, zf, 24); can(a + 1.1, y, zm, .11); can(a + 1.1, y + .037, zm, .11, mat='zinc')
-    elif i == 2:
-        spines(a, y, zf, 14); cine8(a + .56, y, zm)
-        for j in range(3): turned('y', (a + .78 + j * .075, y, zm + .04 * (j % 2)), ('case4', 'black', 'case1')[j], 0, .027, 0, .055, 14)
-        reel('z', (a + 1.1, y + .125, zm), .12, .02, 'zinc', .6)
-    elif i == 3: horn(a + .15, y, zm); reel('z', (a + .5, y + .172, zm), .168, .03, 'zinc', .55); spines(a + .76, y, zf, 20)
-    else:
-        spines(a, y, zf, 18)
-        for j in range(3): can(a + .6, y + j * .037, zm, .135)
-        clapper(a + .98, y, zf)
-# 서가 옆에 전시한 35 mm 영사기. 렌즈는 동쪽을 보고, 두 릴은 로비에서 둥글게 보인다.
+# 북쪽 벽 앞에 전시한 35 mm 영사기. 렌즈는 동쪽을 보고, 두 릴은 로비에서 둥글게 보인다.
 J = plan['projector']; jx, jz, q = J['x'], J['z'], J['half']
 FP.rbox(jx - q, jx + q, 0, .1, jz - q, jz + q, 'oak', .01)
 FP.rbox(jx - .2, jx + .16, .1, .16, jz - .2, jz + .2, 'black', .015); FP.rbox(jx - .13, jx + .09, .15, .92, jz - .13, jz + .11, 'zinc', .02, 2)
@@ -253,7 +215,7 @@ Q = plan['lobby']; rot = lambda x, z, a: (x * math.cos(a) + z * math.sin(a), -x 
 def turn(m, start, x, z, a, y=0):
     """start 뒤에 만든 점을 a만큼 돌려 (x, y, z)에 놓는다."""
     for i in range(start, len(m.v)): p = m.v[i]; u, w = rot(p[0], p[2], a); m.v[i] = (u + x, p[1] + y, w + z)
-def easy(x, z, a, mat='seat2'):      # 카페 의자: 가는 쇠다리와 천을 씌운 자리
+def easy(x, z, a, mat='seat2'):      # 카페 의자: 가는 쇠다리와 천을 씌운 자리. 등받이는 +z에 있고 앞은 -z다
     s = len(FP.v)
     FP.rbox(-.22, .22, .42, .47, -.22, .22, mat, .02, 2); FP.rbox(-.21, .21, .62, .86, .2, .24, mat, .018, 2, ('X', .14, (0, .6, .2)))
     for u in (-.19, .19):
@@ -261,7 +223,7 @@ def easy(x, z, a, mat='seat2'):      # 카페 의자: 가는 쇠다리와 천을
     turn(FP, s, x, z, a)
 for i, (x, z) in enumerate(Q['tables']):
     FP.tube(x, z, .72, .75, .38, .38, 'oak', 32); FP.tube(x, z, .02, .72, .028, .028, 'black', 12, False); FP.tube(x, z, 0, .02, .24, .23, 'black', 24)
-    easy(x - .74, z, math.pi / 2 + .12 * (-1) ** i, ('seat2', 'seat')[i % 2]); easy(x + .74, z, -math.pi / 2 + .2 * (-1) ** i, ('seat2', 'seat')[i % 2])
+    easy(x - .74, z, -math.pi / 2 + .12 * (-1) ** i, ('seat2', 'seat')[i % 2]); easy(x + .74, z, math.pi / 2 + .2 * (-1) ** i, ('seat2', 'seat')[i % 2])
     if i % 3 != 2:      # 종이컵과 팝콘 통
         FP.tube(x + .1, z - .08, .75, .86, .03, .04, 'white', 14); FP.tube(x + .1, z - .08, .86, .87, .043, .04, 'case1', 14)
     if i % 2 == 0:
@@ -543,6 +505,7 @@ u = -18.6
 while u < 18.7: fin(u, .2, 0, 1, 6.5); fin(u, -42.2, 0, -1, 0); u += .93
 u = -41.6
 while u < 0: fin(-19.2, u, -1, 0, over(-19, u)); fin(19.2, u, 1, 0, 5 if u > -36.2 else 0); u += .93
+X.box(-19.36, -19.2, 0, 26.5, .1, .2, 'zinc', 'be')      # 돌벽과 만나는 모서리의 마감재. 돌벽의 끝 4 cm가 이 뒤로 들어가 틈이 없다
 u = 24.4
 while u < 38.5: fin(u, -18.2, 0, -1, 0, 9.5); fin(u, 4.8, 0, 1, 0 if u > 24.6 else 6.5, 9.5); u += .93
 u = -17.7
