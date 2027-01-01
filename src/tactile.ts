@@ -1,0 +1,83 @@
+// 바깥의 점자블록. 시네마테크 정문에서 온 길을 광장, 승강장, 건널목, 보도교 앞까지 끊김 없이 잇는다.
+// 선형(tactx)은 가는 쪽을, 점형(tactile)은 꺾이는 곳, 갈라지는 곳, 멈출 곳을 알린다. 판은 30 cm라 폭과 길이를 그 배수로 맞춘다.
+import { beside, crossing, crossings, groundAt, halts, kerbs, LANES, nearest, PLAT, platform, type Platform } from './ground.ts';
+import { offset, outline } from './shape.ts';
+import { strips } from './bridge.ts';
+
+type Pt = number[];
+export interface Strip { mat: 'tactile' | 'tactx'; line: Pt[]; w: number }
+const G = 0.3, W = 2 * G, len = (a: Pt, b: Pt) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+const unit = (a: Pt, b: Pt) => { const l = len(a, b); return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
+const go = (p: Pt, u: Pt, d: number) => [p[0] + u[0] * d, p[1] + u[1] * d];
+export const tactile: Strip[] = [];
+/** p를 가운데로 u 쪽으로 길게 놓은 점형 한 줄. 길이는 판의 배수로 올린다. */
+const row = (p: Pt, u: Pt, long: number) => { const h = (Math.ceil(long / G - 0.01) * G) / 2; tactile.push({ mat: 'tactile', line: [go(p, u, -h), go(p, u, h)], w: W }); };
+/** 점들을 선형으로 잇는다. 크게 꺾이는 곳에는 점형을 놓는다. from, to는 양 끝에서 비우는 길이 */
+function guide(pts: Pt[], from = 0, to = 0) {
+  let cur = [go(pts[0], unit(pts[0], pts[1]), from)];
+  for (let i = 1; i < pts.length; i++) {
+    const u = unit(pts[i - 1], pts[i]), v = pts[i + 1] && unit(pts[i], pts[i + 1]);
+    if (!v) cur.push(go(pts[i], u, -to));
+    else if (u[0] * v[0] + u[1] * v[1] > Math.cos(0.32)) cur.push(pts[i]);
+    else { cur.push(go(pts[i], u, -G * 0.8)); tactile.push({ mat: 'tactx', line: cur, w: W }); row(pts[i], u, W); cur = [go(pts[i], v, G * 0.8)]; }
+  }
+  tactile.push({ mat: 'tactx', line: cur, w: W });
+}
+
+// 승강장: a는 선로에서 멀어지는 쪽, l은 선로를 따르는 쪽
+const on = (p: Platform, a: number, l: number) => { const c = Math.cos(p.yaw), s = Math.sin(p.yaw); return [p.x + a * c + l * s, p.z - a * s + l * c]; };
+const FRONT = -PLAT.half + 0.72, WALK = -0.2, cut = 26.2; // 앞 경고 줄의 가운데, 승강장을 따라 걷는 줄, 건널목까지의 거리
+for (const h of halts) for (const [p, way] of [[h.east, h.end], [h.west, -h.end]] as const) {
+  const along = unit(on(p, 0, 0), on(p, 0, way)), mid = on(p, WALK, 0), end = on(p, WALK, way * cut);
+  row(on(p, FRONT, 0), along, PLAT.long * 2);                       // 승강장 끝의 경고
+  row(mid, along, W); row(end, along, W);
+  guide([mid, end], G, G);
+  row(on(p, WALK - W, way * cut), along, 4.8);                      // 선로 앞의 경고
+}
+// 시네마테크 정문에서 광장을 지나 보도교 건널목까지. 두 선로의 앞에는 경고 줄을 둔다.
+const DOOR = [0, 21.15], WAY = -30, PAIR = LANES.up - LANES.down, before = beside(crossing.track, PAIR + 2.4), after = beside(crossing.track, -2.4), rails = unit(beside(crossing.track - 1, 0), beside(crossing.track, 0));
+row([0, 107.4], [0, 1], W); row(before, rails, 4.8); row(after, rails, 4.8); row(DOOR, [0, 1], W);
+guide([[0, 107.4], [0, 118], [-27, 118], [-60, 126], before], G, G);
+/** 북쪽 정류장과 시네마테크 사이에서 안쪽 도로를 건너는 건널목 */
+const home = crossings.findIndex((c) => c.on === 'loop' && c.ends.every(([x]) => Math.abs(x - WAY) < 2));
+
+/** 연석 위의 점에서 가장 가까운 연석과, 차도에서 멀어지는 쪽 */
+function kerbAt(x: number, z: number) {
+  const e = kerbs.map(({ line, closed }) => ({ ...nearest(x, z, line, closed), line })).reduce((a, b) => (b.d < a.d ? b : a)), u = unit(e.line[e.i], e.line[(e.i + 1) % e.line.length]);
+  return { p: [e.x, e.z], u, out: [-u[1], u[0]] }; // 왼쪽이 차도다
+}
+// 건널목 끝마다: 연석 앞의 경고 줄과, 보도 안쪽에서 그 줄로 이끄는 선
+crossings.forEach((c, i) => c.ends.forEach(([x, z], k) => {
+  const { p, u, out } = kerbAt(x, z), edge = go(p, out, 0.9);
+  row(go(p, out, 0.6), u, c.half * 2);
+  const h = i > 0 && i <= halts.length ? halts[i - 1] : null;
+  if (h && !k) guide([edge, on(h.west, WALK, -h.end * cut)], 0, G);   // 도로를 건너 남행 승강장으로
+  else if (i === home) guide(z < -71.6 ? [edge, [WAY, -98], on(platform, 7, 0), on(platform, WALK, 0)] : [edge, [WAY, DOOR[1]], DOOR], 0, G);
+  else if (i) guide([edge, go(edge, out, 3)]);
+  else if (!k) guide([edge, after], 0, G);
+  else { // 도로를 건너 보도교의 두 입구까지
+    const fork = [-243.4, 146], gate = (id: string) => { const s = strips.find((q) => q.id === id)!.pts, a = [s[0][0], s[0][2]]; return go(a, unit(a, [s[1][0], s[1][2]]), 0.5); };
+    guide([edge, go(edge, out, 3.3), [-152, 133.5], [-190, 145], fork, gate('gateA')]); guide([fork, gate('gateB')], G);
+  }
+}));
+// 육교의 비탈이 시작하는 곳: 걷는 쪽 반에만 놓아 달리는 길은 비워 둔다.
+for (const s of strips.filter((q) => q.id.startsWith('pass'))) for (const [a, b] of [[s.pts[0], s.pts[1]], [s.pts.at(-1)!, s.pts.at(-2)!]]) {
+  const p = [a[0], a[2]], u = unit(p, [b[0], b[2]]), n = [u[1], -u[0]], e = nearest(p[0], p[1], outline, true), inland = n[0] * (p[0] - e.x) + n[1] * (p[1] - e.z) > 0 ? 1 : -1;
+  row(go(go(p, u, -0.6), n, inland * 1.35), n, 2.1);
+}
+
+/** 그릴 삼각형. 땅의 높낮이를 따라가고, uv는 m로 잰 (가는 쪽, 옆) 자리다. */
+export function tactileMesh(mat: Strip['mat'] | 'tactedge') {
+  const edge = mat === 'tactedge', seam = edge ? 0.014 : 0, high = edge ? 0.005 : 0.006; // tactedge는 띠보다 조금 넓게 깔아 둘레의 줄눈이 된다
+  const pos: number[] = [], uv: number[] = [];
+  for (const q of tactile) if (edge || q.mat === mat) {
+    const s = { ...q, w: q.w + seam * 2, line: q.line.map((p): Pt => [...p]) }, last = s.line.length - 1;
+    if (edge) for (const [i, j] of [[0, 1], [last, last - 1]]) s.line[i] = go(q.line[i], [(q.line[i][0] - q.line[j][0]) / len(q.line[i], q.line[j]), (q.line[i][1] - q.line[j][1]) / len(q.line[i], q.line[j])], seam);
+    const all = s.line.reduce((t, p, i) => (i ? t + len(p, s.line[i - 1]) : 0), 0), n = Math.max(1, Math.round(all / G)), k = (n * G) / all, L = offset(s.line, s.w / 2), R = offset(s.line, -s.w / 2);
+    let run = 0; const pts: Pt[] = []; // [왼쪽 x, z, 오른쪽 x, z, u]
+    s.line.forEach((p, i) => { if (!i) { pts.push([...L[0], ...R[0], 0]); return; } const d = len(p, s.line[i - 1]), m = Math.max(1, Math.round(d / G)); for (let j = 1; j <= m; j++) { const t = j / m, f = (a: Pt[], q: number) => a[i - 1][q] + (a[i][q] - a[i - 1][q]) * t; pts.push([f(L, 0), f(L, 1), f(R, 0), f(R, 1), (run + d * t) * k]); } run += d; });
+    const at = pts.map(([a, b, c, d, u]) => [[a, groundAt(a, b) + high, b, u, s.w], [c, groundAt(c, d) + high, d, u, 0]]);
+    for (let i = 1; i < at.length; i++) for (const q of [at[i - 1][0], at[i - 1][1], at[i][0], at[i - 1][1], at[i][1], at[i][0]]) { pos.push(q[0], q[1], q[2]); uv.push(q[3], q[4]); }
+  }
+  return { pos: new Float32Array(pos), uv: new Float32Array(uv) };
+}

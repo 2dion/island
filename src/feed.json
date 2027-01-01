@@ -1,0 +1,21 @@
+{
+  "generatedAt": "2026-12-28T17:46:05Z",
+  "posts": [
+    {
+      "id": "blog-hello-world",
+      "title": "새 블로그를 시작합니다",
+      "date": "2026-12-06",
+      "summary": "워드프레스를 떠나 Hugo와 Cloudflare로 블로그를 새로 만들었습니다.\n글 원본은 비공개 GitHub 저장소에 있고 Cloudflare가 빌드한 결과물만 공개됩니다.",
+      "tags": [
+        "블로그",
+        "hugo"
+      ],
+      "readingTime": 1,
+      "place": "",
+      "permalink": "https://2dion.com/posts/hello-world/",
+      "rawContent": "\n워드프레스를 떠나 Hugo와 Cloudflare로 블로그를 새로 만들었습니다.\n\n- 글 원본은 비공개 GitHub 저장소에 있고\n- Cloudflare가 빌드한 결과물만 공개됩니다.\n"
+    }
+  ],
+  "schemaVersion": 1,
+  "site": "2dion"
+}
