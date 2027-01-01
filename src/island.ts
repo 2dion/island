@@ -139,7 +139,7 @@ export class Island {
         const under = dark.clone(); under.scale.z = long / 7.3; under.renderOrder = 0.04;
         g.add(body, under); set.group.add(g); set.cars.push(g);
       });
-      this.trams.push(set); this.group.add(set.group);
+      set.idle(0); this.trams.push(set); this.group.add(set.group);
     }
   }
 
