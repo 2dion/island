@@ -1,6 +1,7 @@
 // 섬의 바깥: 땅과 길, 바다, 하늘, 산, 육지의 집, 나무와 등, 일곱 건물의 외형, 트램.
 import { tactileMesh } from './tactile.ts';
 import {
+  InstancedMesh,
   BufferAttribute, BufferGeometry, CanvasTexture, Group, Matrix4, Mesh, MeshBasicNodeMaterial,
   Path, PlaneGeometry, Quaternion, Shape, ShapeGeometry, ShapeUtils, SphereGeometry, SRGBColorSpace, Vector2, Vector3, type Material
 } from 'three/webgpu';
@@ -113,6 +114,8 @@ export class Island {
   readonly sky = new Mesh(new SphereGeometry(5000, 32, 20), skyMaterial());
   private trams: Tram[] = [];
   private shuttle: Shuttle | null = null;
+  private iron: { meshes: InstancedMesh[]; parts: Part[]; all: { x: number; z: number; m: Matrix4 }[] }[] = [];
+  private ironAt = new Vector3(1e6, 0, 0);
   private green!: Green;
 
   build(town: Record<string, Part[]>, props: Record<string, Part[]>, tram: Record<string, Part[]>, bridge: Record<string, Part[]>) {
@@ -440,7 +443,8 @@ export class Island {
     for (const h of halts) for (const [parts, q] of [[props.stop, h.east], [props.side, h.west]] as const) put(this.group, parts.map((p) => ({ ...p, at: at(q.x, 0, q.z, q.yaw).multiply(p.at) })), look, true);
     for (const k of ['A', 'B'] as const) scatter(this.group, props[`rest${k}`], rests.filter((r) => r.kind === k).map((r) => at(r.x, 0, r.z, r.yaw)), look, true);
     const set = (p: { x: number; y: number; z: number; side: number[]; on: number[] }) => { const X = new Vector3(...p.side).normalize(), Z = new Vector3(...p.on), Y = Z.clone().cross(X); if (Y.y < 0) { Y.negate(); Z.negate(); } return new Matrix4().makeBasis(X, Y, Z).setPosition(p.x, p.y, p.z); };
-    const iron = [irons('road'), irons('loop')]; scatter(this.group, props.inlet, iron.flatMap((i) => i.inlets.map(set)), look); scatter(this.group, props.manhole, iron.flatMap((i) => i.lids.map(set)), look);
+    const iron = [irons('road'), irons('loop')];
+    if (level !== 'low') for (const [parts, all] of [[props.inlet, iron.flatMap((i) => i.inlets)], [props.manhole, iron.flatMap((i) => i.lids)]] as const) this.iron.push({ meshes: scatter(this.group, parts, all.map(set), look), parts, all: all.map((p) => ({ x: p.x, z: p.z, m: set(p) })) });
     this.buildSigns(props.sign);
   }
   /** 가로수 띠를 따라 step마다 한 자리씩 */
@@ -529,7 +533,16 @@ export class Island {
     // 셔틀은 멀리 있어 첫 장면이 열린 뒤에 받는다.
     this.shuttle = new Shuttle(await readParts(await (await fetch(asset('./model/shuttle.glb'))).arrayBuffer()), this.board([['여객 터미널 셔틀', 240, 46]], '#ffb347', 480, 64)); this.group.add(this.shuttle.group);
   }
-  around(p: Vector3) { this.green.around(p); }
+  around(p: Vector3) { this.green.around(p); this.nearIron(p); }
+  /** 맨홀과 빗물받이는 눈에서 60 m 안에 있는 것만 그린다. */
+  private nearIron(p: Vector3) {
+    if (Math.hypot(p.x - this.ironAt.x, p.z - this.ironAt.z) < 6) return;
+    this.ironAt.copy(p); const m4 = new Matrix4();
+    for (const { meshes, parts, all } of this.iron) {
+      const near = all.filter((q) => Math.hypot(q.x - p.x, q.z - p.z) < 60);
+      meshes.forEach((m, k) => { near.forEach((q, i) => m.setMatrixAt(i, m4.multiplyMatrices(q.m, parts[k].at))); m.count = near.length; m.visible = near.length > 0; m.instanceMatrix.needsUpdate = true; });
+    }
+  }
 }
 
 /** 한 선로를 달리는 다섯 칸 트램. 정류장에 섰다가 끝까지 가서 사라지고, 다시 처음에서 들어온다. */

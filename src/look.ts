@@ -324,7 +324,11 @@ export function roadMaterial(o: Street | null) {
     const mc = floor(s.div(46).add(0.31)), mz = fract(s.div(46).add(0.31)).sub(0.5).mul(46), mr = vec2(x.sub(main ? select(fract(mc.mul(0.5)).greaterThan(0.25), 6.875, -3.625) : float(1.5)), mz).length(), lidAt = float(1).sub(within(o.solid));
     const hole = max(step(gz, 0.518).mul(step(gx, 0.218)).mul(pitAt), step(mr, 0.37).mul(lidAt));
     const joint = max(step(gz, 0.528).mul(step(gx, 0.228)).mul(pitAt), smoothstep(0.392, 0.38, mr).mul(lidAt));
-    m.maskNode = hole.lessThan(0.5); col = col.mul(joint.mul(-0.6).add(1));
+    // 모형은 가까이에만 둔다(island.ts의 nearIron). 멀리서는 쇠의 색만, '가벼움' 화질에서는 늘 살과 테두리를 그림으로 칠한다(구멍을 뚫으면 느려진다).
+    const far = fine ? step(40, positionWorld.sub(cameraPosition).length()) : float(1);
+    if (fine) m.maskNode = hole.mul(float(1).sub(far)).lessThan(0.5);
+    const bars = fine ? float(1) : mix(step(0.3, fract(gz.div(0.034))), smoothstep(0.012, 0.004, abs(mr.sub(0.325))).mul(-0.5).add(1), step(mr, 0.37).mul(lidAt));
+    col = mix(col.mul(joint.mul(-0.6).add(1)), color('#45423f').mul(bars.mul(0.7).add(0.3)), hole.mul(far));
     paint = max(white, yellow);
   }
   m.colorNode = col;

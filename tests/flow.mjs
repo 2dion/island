@@ -293,10 +293,10 @@ async function opening() {
   const stop = (page) => page.waitForFunction(() => document.querySelector('#where').textContent === '북쪽 정류장' && !document.body.matches('.opening, .riding'), null, { timeout: 150000 });
   const view = { viewport: { width: 640, height: 400 } }, phones = { ...phone, deviceScaleFactor: 1 };
   const through = async () => {
-    const { page, press, errors } = await visit('opening', view, '', true);
+    const { page, press, errors } = await visit('opening', view, '', true, () => new MutationObserver(() => { if (document.querySelector('#melt')) window.melted = true; }).observe(document, { childList: true, subtree: true })); // 겹치는 장면은 짧아, 그림을 찍는 사이에 지나갈 수 있다
     assert.ok(await page.isHidden('#menuButton')); assert.ok(await page.isHidden('#mapButton'));
     await page.waitForSelector('#title.on', { timeout: 90000 }); await page.screenshot({ path: 'shots/opening-title.jpg', type: 'jpeg', quality: 85 });
-    await page.waitForSelector('#melt', { timeout: 60000, state: 'attached' });
+    await page.waitForFunction(() => window.melted, null, { timeout: 60000 });
     await page.waitForFunction(() => document.body.matches('.riding:not(.opening)')); await page.screenshot({ path: 'shots/opening-cabin.jpg', type: 'jpeg', quality: 85 });
     await stop(page); await page.waitForSelector('#melt', { state: 'detached' }); await page.screenshot({ path: 'shots/opening-stop.jpg', type: 'jpeg', quality: 85 });
     await press('키오스크까지 안내'); await press('멈추기');
