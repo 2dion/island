@@ -31,7 +31,6 @@ export const sound = {
   step(room: string) { if (!on) return; if (room.startsWith('hall')) puff(180, 0.8, 0.10, 0.01, 0.11); else { puff(room === 'outside' ? 900 : 1500, 1.2, room === 'outside' ? 0.05 : 0.07, 0.003, 0.05); puff(220, 1, 0.12, 0.004, 0.08); } },
   door() { if (on) puff(420, 0.9, 0.07, 0.25, 0.8, 180); },
   ticket() { if (on) { tone(880, 0, 0.06, 0.25); tone(1320, 0.09, 0.05, 0.35); } },
-  book() { if (on) puff(2400, 0.7, 0.05, 0.05, 0.16, 1200); },
   /** 상영이 시작될 때의 세 음과 막이 걷히는 소리 */
   begin() { if (on) { [392, 494, 587].forEach((f, i) => tone(f, i * 0.42, 0.08, 1.6)); puff(700, 0.5, 0.05, 1.2, 2.2, 400); } },
   lift() { if (on) { tone(96, 0, 0.09, 5); tone(143, 0, 0.03, 5); } },

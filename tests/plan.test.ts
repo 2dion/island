@@ -1,7 +1,7 @@
 import { tactile } from '../src/tactile.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildColliders, split, POST, through, buildSeating, doorY, buildHallWalls, buildTactile, buildWalls, buildWindows, drawSeat, floorAt, gait, LIP, hallOf, HALLS, isHall, lift, liftTop, lobbyBoxes, moveWithWalls, refugeOut, onLift, plan, ramp, restBenches, roomAt, routeOut, routeToSeat, rowZ, seatName, seats, seatsOf, seatStand, shelfSlots, shutGates, swing, type Point } from '../src/plan.ts';
+import { buildColliders, split, POST, through, buildSeating, doorY, buildHallWalls, buildTactile, buildWalls, buildWindows, drawSeat, floorAt, gait, LIP, hallOf, HALLS, isHall, lift, liftTop, lobbyBoxes, moveWithWalls, refugeOut, onLift, plan, ramp, restBenches, roomAt, routeOut, routeToSeat, rowZ, seatName, seats, seatsOf, seatStand, shutGates, swing, type Point } from '../src/plan.ts';
 
 import { deckAt, PASS, passes, quay, rails, rings, SHORE, SLOPE, strips } from '../src/bridge.ts';
 import { beside, buildings, CARS, crossing, crossings, down, groundAt, haltCrossings, halts, inPolygon, inSight, junctions, keepOnIsland, keepOutside, kerbs, landing, LANES, loop, medianAt, nearest, outdoorWalls, outline, paths, pick, platform, RAIL, restPads, rests, restSpot, road, ROAD, roadY, SIT, shuttleStops, slabs, spot, square, toTrack, tracks, up } from '../src/ground.ts';
@@ -60,7 +60,7 @@ test('벽끼리 겹치지 않는다', () => {
   }
 });
 
-test('문과 창 앞에 조명, 패널, 처마, 서가, 벤치가 겹치지 않는다', () => {
+test('문과 창 앞에 조명, 패널, 처마, 벤치가 겹치지 않는다', () => {
   for (const h of HALLS) {
     const { panels, lights } = buildHallWalls(h), r = plan.rooms.find((q) => q.id === h)!, w = hallOf(h).panel.w / 2;
     for (const d of plan.doors) if (d.axis === 'x' && (d.from === h || d.to === h)) {
@@ -73,7 +73,7 @@ test('문과 창 앞에 조명, 패널, 처마, 서가, 벤치가 겹치지 않�
   for (const c of plan.canopies) for (const w of buildWindows()) if (w.z0 === w.z1)
     assert.ok(w.x1 < c.x0 - 0.3 || w.x0 > c.x1 + 0.3 || w.y1 < c.y0 || w.y0 > c.y1 || c.z0 < 0, `처마가 창(${w.x0})을 가로지른다`);
   for (const w of buildWindows()) for (const d of plan.doors) if (w.z0 === w.z1 && d.axis === 'z' && d.at === w.z0) assert.ok(w.x1 < d.c - d.w / 2 || w.x0 > d.c + d.w / 2, '창과 문이 겹친다');
-  const boxes = [...plan.benches, ...lobbyBoxes(), plan.shelf, ...plan.kiosks.map((k) => ({ x0: k.x - 0.22, x1: k.x + 0.22, z0: k.z - 0.23, z1: k.z + 0.23 }))];
+  const boxes = [...plan.benches, ...lobbyBoxes(), ...plan.kiosks.map((k) => ({ x0: k.x - 0.22, x1: k.x + 0.22, z0: k.z - 0.23, z1: k.z + 0.23 }))];
   for (const d of plan.doors) for (const b of boxes) {
     const [x, z] = d.axis === 'z' ? [d.c, d.at] : [d.at, d.c], u = d.axis === 'z' ? [b.x0 - x, b.x1 - x] : [b.z0 - z, b.z1 - z], v = d.axis === 'z' ? [b.z0 - z, b.z1 - z] : [b.x0 - x, b.x1 - x];
     assert.ok(u[1] < -d.w / 2 || u[0] > d.w / 2 || v[1] < -1.1 || v[0] > 1.1, `${d.name} 앞에 가구가 있다`);
@@ -113,14 +113,13 @@ function go(p: Point, list: number[][], what: string): Point {
   }
   return p;
 }
-test('키오스크와 서가에서 어느 자리든 걸어가 앉고, 퇴장 통로로 걸어 나온다', () => {
+test('키오스크에서 어느 자리든 걸어가 앉고, 퇴장 통로로 걸어 나온다', () => {
   for (const s of seats) {
     if (!s.bay && s.hall === 'hall' && (s.n + s.row) % 7) continue; // 큰 상영관은 일곱에 하나꼴로 걸어 본다
-    for (const from of [plan.kioskStand, plan.shelfStand]) {
+    for (const from of [plan.kioskStand]) {
       lift.y = 0;
       const p = go({ ...from, y: 0 }, routeToSeat(s, [from.x, from.z]).slice(1), seatName(s));
       assert.ok(near(p, seatStand(s)) && Math.abs(p.y! - s.y) < 1e-6, `${seatName(s)}: 높이가 다르다 ${p.y}`);
-      if (from === plan.shelfStand) continue;
       const q = go(p, routeOut(s), `${seatName(s)}에서 나올 때`);
       assert.equal(roomAt(q), 'lobby'); assert.equal(lift.y, 0);
     }
@@ -169,13 +168,18 @@ test('무작위 자리: 맨 앞줄은 빼고 고르고, 휠체어 눈높이에�
   }
 });
 
+test('키오스크가 오늘의 상영 바로 아래에 있고, 올라와도 화면을 가리지 않는다', () => {
+  const b = plan.boards.schedule;
+  for (const k of plan.kiosks) { assert.ok(k.x - 0.22 > b.x0 && k.x + 0.22 < b.x1); assert.ok(1.42 + 0.35 < b.y0 - 0.3); // 몸통 1.42 m에 0.35 m 올라온다
+    for (const q of [...lobbyBoxes(), ...plan.benches, { x0: plan.projector.x - 0.42, x1: 5.1, z0: 0, z1: 1.5 }]) assert.ok(q.x0 > k.x + 0.75 || q.x1 < k.x - 0.75 || q.z0 > k.z + 2.2 || q.z1 < 0, '휠체어로 다가갈 자리가 좁다'); }
+});
+
 test('안내 길의 끝과 다음 시작이 이어진다', () => {
   assert.deepEqual(plan.routes.toKiosk.at(-1), routeToSeat(seats[100])[0]);
-  assert.deepEqual(plan.routes.toShelf.at(-1), [plan.shelfStand.x, plan.shelfStand.z]);
 });
 
 test('점자블록이 끊기지 않고, 가구에 막히지 않고, 문과 키오스크와 카운터 앞에 점형이 있다', () => {
-  const tiles = buildTactile(), fixed = [...plan.benches, ...lobbyBoxes(), plan.shelf], key = (x: number, z: number) => `${Math.round(x * 100)},${Math.round(z * 100)}`, all = new Map(tiles.map((t) => [key(t.x, t.z), t]));
+  const tiles = buildTactile(), fixed = [...plan.benches, ...lobbyBoxes()], key = (x: number, z: number) => `${Math.round(x * 100)},${Math.round(z * 100)}`, all = new Map(tiles.map((t) => [key(t.x, t.z), t]));
   for (const { x, z, kind } of tiles) {
     assert.ok(!fixed.some((b) => x > b.x0 - 0.42 && x < b.x1 + 0.42 && z > b.z0 - 0.42 && z < b.z1 + 0.42), `(${x}, ${z})의 점자블록 옆이 막혔다`);
     if (kind === 'dot') continue;
@@ -193,9 +197,7 @@ test('점자블록이 끊기지 않고, 가구에 막히지 않고, 문과 키�
   for (const t of tiles) if (roomAt(t) === 'lobby') assert.ok(seen.has(key(t.x, t.z)), `(${t.x}, ${t.z})의 점자블록이 정문과 이어지지 않는다`);
 });
 
-test('서가의 칸이 글보다 많고, 벤치 맞은편에 퇴장 통로 벽이 있다', () => {
-  assert.equal(new Set(shelfSlots.map((s) => `${s.x.toFixed(2)},${s.y}`)).size, 95);
-  assert.ok(shelfSlots.every((s) => s.x >= plan.shelf.x0 && s.x + s.w <= plan.shelf.x1 && s.y + s.h <= 2.1));
+test('벤치 맞은편에 퇴장 통로 벽이 있다', () => {
   restBenches.forEach((b, i) => assert.ok(Math.abs(b.z - plan.boards.echo.z[i]) < 0.5));
   for (const d of plan.doors) if (!d.emergency && (d.from === 'outside' || d.to === 'outside')) for (const w of plan.windows) assert.ok(w.y0 >= plan.barrier, '창 턱이 물막이보다 낮다');
   assert.ok(!isHall('lobby'));
@@ -233,7 +235,7 @@ test('모든 건물 앞까지 길을 따라 걸어갈 수 있다', () => {
 });
 
 test('어디에서 안내를 받아도 건물을 돌아 걸어간다. 비상구로는 들어가지 않는다', () => {
-  const exits = plan.doors.filter((d) => d.emergency), ends = [plan.routes.toKiosk, plan.routes.toShelf];
+  const exits = plan.doors.filter((d) => d.emergency), ends = [plan.routes.toKiosk];
   const starts: number[][] = buildings.map((b) => b.front).concat([[50, -20], [0, -60], [-60, -60], [120, -44], [165, 100], [240, 60], [-26, -44], [56, -175], [-130, 60], [-65, -135], [60, 250], [21, -20], [26, -10]]);
   for (let x = -195; x < 190; x += 55) for (let z = -160; z < 205; z += 55) starts.push([x, z]);
   for (const [x, z] of starts) for (const route of ends) {
@@ -435,7 +437,7 @@ test('점자블록: 정문에서 승강장, 건널목, 보도교까지 끊기지
 });
 
 test('상영관 문은 모두 나가는 쪽으로 열리고, 열린 문짝이 가구나 벽에 부딪히지 않는다', () => {
-  const boxes = [...plan.benches, ...lobbyBoxes(), plan.shelf];
+  const boxes = [...plan.benches, ...lobbyBoxes()];
   for (const d of plan.doors) if (d.id !== 'main') {
     const s = swing(d), v = d.at + s * (plan.wall / 2 + d.w / 4), w = d.w / 4;
     const to = roomAt(d.axis === 'z' ? { x: d.c, z: v } : { x: v, z: d.c }); assert.ok(!isHall(to), `${d.name}이 상영관 안으로 열린다`);
@@ -472,12 +474,12 @@ test('대피 공간: 뒤쪽 휠체어석에서 턱 없이 들어가고, 휠체�
   assert.ok(room.x1 - room.x0 - plan.wall >= 1.5);
 });
 
-test('휠체어: 턱과 계단으로 가지 않고도 정류장, 키오스크, 서가, 모든 휠체어석, 퇴장 통로, 보도교 건너편까지 다닌다', () => {
+test('휠체어: 턱과 계단으로 가지 않고도 정류장, 키오스크, 모든 휠체어석, 퇴장 통로, 보도교 건너편까지 다닌다', () => {
   lift.y = 0; gait.lip = LIP.wheel;
   try {
     const go = (p: Point, route: number[][], why: string) => { for (const [x, z] of route) { p = walk(p, { x, z }); assert.ok(near(p, { x, z }), `${why}: (${x}, ${z}) 앞에서 막힌다`); } return p; };
     const start = { x: landing.at[0], z: landing.at[1], y: 0.28 };
-    for (const r of [plan.routes.toKiosk, plan.routes.toShelf]) go(start, r, '정류장에서');
+    for (const r of [plan.routes.toKiosk]) go(start, r, '정류장에서');
     for (const s of seats.filter((q) => q.bay && !q.rear)) { const p = go({ x: plan.kioskStand.x, z: plan.kioskStand.z, y: 0 }, routeToSeat(s), seatName(s)); go(p, routeOut(s), `${seatName(s)}에서 나오는 길`); }
     for (const [x, z] of [[50, -20], [-60, -60], [120, -44], [165, 100], [-130, 60]]) { // 안내가 건물과 연석을 돌아간다
       const way = findWay({ x, z, y: groundAt(x, z) }, plan.routes.toKiosk); assert.ok(way, `(${x}, ${z})에서 길을 찾지 못한다`);

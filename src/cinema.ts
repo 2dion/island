@@ -10,7 +10,6 @@ import { put, scatter, type Part } from './models';
 import { doorY, buildSeating, buildTactile, buildWindows, floorAt, hallOf, HALLS, isHall, lift, LIFT, liftGates, onLift, plan, roomAt, split, POST, swing, type HallId, type Point, type RoomId } from './plan';
 import { poster } from './poster';
 import { firstLines, meta, type nextOf, type Post } from './posts';
-import { Shelf } from './shelf';
 import { FONT } from './type';
 
 type Draw = (c: CanvasRenderingContext2D, w: number, h: number) => void;
@@ -91,13 +90,12 @@ export class Cinema {
   private playing: HallId | null = null;
   private liftParts: Object3D | null = null;
   private gates: { q: Object3D; car: Object3D; wide: number; y: number; open: number; x: number; z: number }[] = [];
-  readonly shelf = new Shelf();
   /** 문이 움직이기 시작할 때 알린다. */
   onDoor: () => void = () => {};
   private kiosk = new Panel(512, 788, false);
   private schedule = new Panel(1280, 440);
   private posters = plan.boards.posters.x.map(() => new Panel(420, 600));
-  private wall = plan.boards.wall.x.map(() => new Panel(384, 550));
+  private wall = plan.boards.wall.x.map(() => new Panel(512, 734));
   private stills = plan.lobby.stills.x.map(() => new Panel(256, 366));
   private menu = new Panel(1488, 197);
   private echo = plan.boards.echo.z.map(() => new Panel(1056, 528));
@@ -127,8 +125,7 @@ export class Cinema {
     for (const h of HALLS) scatter(this.rooms[h], parts.chair, buildSeating(h).chairs.map(([x, y, z]) => new Matrix4().makeTranslation(x, y, z)), (m) => probe(h, h === 'hall2' && m === 'seat' ? 'seat2' : m));
     this.buildStages(parts);
     if (plan.tactile.shown) this.layTactile(parts);
-    this.rooms.lobby.add(this.shelf.mesh);
-    for (const to of [this.rooms.lobby, this.rooms.lobby.userData.mirror as Group]) put(to, parts.filmprops, (m) => probe('lobby', m)); // 서가와 그 옆의 영화 소품
+    for (const to of [this.rooms.lobby, this.rooms.lobby.userData.mirror as Group]) put(to, parts.filmprops, (m) => probe('lobby', m)); // 영화 소품과 로비의 작은 가구
     this.buildBoards();
   }
 
@@ -479,7 +476,6 @@ export class Cinema {
       h.up = next;
       for (const g of h.group) g.position.y = ease(next) * this.rise;
     }
-    if (this.shelf.update(dt, calm)) moved = true;
     if (this.liftParts && this.liftParts.position.y !== lift.y) { this.liftParts.position.y = lift.y; moved = true; }
     for (const [i, g] of this.gates.entries()) {
       const near = !lift.going && Math.abs(lift.y - g.y) < 0.02 && Math.abs((p.y ?? 0) - g.y) < 0.4 && Math.hypot(p.x - g.x, p.z - g.z) < 2.6, next = step(g.open, near ? 1 : 0, 2);
