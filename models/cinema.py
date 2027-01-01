@@ -49,10 +49,18 @@ def covered(w, ax, s, y0, y1):
 
 # ---- 껍데기: 벽의 면마다 바로 앞이 어느 방인지 보고 그 방의 재질을 입힌다 ----
 levels = sorted({r['h'] for r in rooms.values()})
-for w in walls:
+def faces(w):
     ys = [w['y0'], *[h for h in levels if w['y0'] < h < w['y1']], w['y1']]
     for y0, y1 in zip(ys, ys[1:]):
         for ax, at, s in (('x', w['x1'], 1), ('x', w['x0'], -1), ('z', w['z1'], 1), ('z', w['z0'], -1), ('y', y1, 1), ('y', y0, -1)):
+            cut = [y0, y1]
+            if ax != 'y':      # 창이나 문에 닿은 벽 끝은 그 구멍의 위아래에서도 나눈다. 나누지 않으면 구멍 모서리의 옆면이 빠진다
+                u = 'z' if ax == 'x' else 'x'
+                cut = sorted({y0, y1, *[o[k] for o in walls for k in ('y0', 'y1') if o is not w and y0 < o[k] < y1 and abs(o[ax + ('0' if s > 0 else '1')] - at) < .001 and o[u + '0'] < w[u + '1'] and o[u + '1'] > w[u + '0']]})
+            yield from ((a, b, ax, at, s) for a, b in zip(cut, cut[1:]))
+for w in walls:
+    if True:
+        for y0, y1, ax, at, s in faces(w):
             if ax == 'y' and (at != w['y1'] if s > 0 else (at != w['y0'] or at == 0)): continue
             cx, cy, cz = (w['x0'] + w['x1']) / 2, (y0 + y1) / 2, (w['z0'] + w['z1']) / 2
             e = s * .05
@@ -390,11 +398,15 @@ for w in D['windows']:
     out = 1 if at > 0 else -1
     G.rect(ax, at + out * .02, a, b, w['y0'], w['y1'], 'glass', out)
     n = 2 if b - a < 2 else 4
-    bars = [(a, a + .05, w['y0'], w['y1']), (b - .05, b, w['y0'], w['y1']), (a, b, w['y0'], w['y0'] + .05), (a, b, w['y1'] - .05, w['y1'])]
-    bars += [(a + (b - a) * i / n - .02, a + (b - a) * i / n + .02, w['y0'], w['y1']) for i in range(1, n)]
-    for u0, u1, y0, y1 in bars:
+    ups = [(a, a + .05)] + [(a + (b - a) * i / n - .02, a + (b - a) * i / n + .02) for i in range(1, n)] + [(b - .05, b)]      # 세로대는 끝까지, 가로대는 세로대 사이에만. 겹치면 구운 빛이 까매진다
+    bars = [(*u, w['y0'], w['y1'], i) for i, u in enumerate(ups)] + [(p[1], q[0], *y, -1) for p, q in zip(ups, ups[1:]) for y in ((w['y0'], w['y0'] + .05), (w['y1'] - .05, w['y1']))]
+    for u0, u1, y0, y1, i in bars:
         for mesh, s in ((M[k], -out), (M['ext'], out)):
+            lo, hi = sorted((at + out * .02, at + s * .045)); side = [(u0, -1)] * (i > 0) + [(u1, 1)] * (0 <= i < len(ups) - 1)
             mesh.rect(ax, at + s * .045, u0, u1, y0, y1, 'bronze', s)
+            other = 'x' if ax == 'z' else 'z'
+            for u, d in side: mesh.rect(other, u, *((lo, hi, y0, y1)), 'bronze', d)
+            if i < 0: y, d = (y1, 1) if y0 == w['y0'] else (y0, -1); mesh.rect('y', y, *((u0, u1, lo, hi) if ax == 'z' else (lo, hi, u0, u1)), 'bronze', d)
 
 # ---- 상영관 둘 ----
 def hall(k):
@@ -409,6 +421,7 @@ def hall(k):
             H.rect('x', s['x0'], s['z0'], s['z1'], s['y1'], top, 'carpet', 1); H.rect('x', s['x1'], s['z0'], s['z1'], s['y1'], top, 'carpet', -1)
             H.rect('z', s['z0'] - .004, s['x0'] + .08, s['x1'] - .08, s['y1'] - .06, s['y1'] - .04, 'lamp', -1)
     for g in D2['guards']:
+        if g.get('rail'): continue      # 살 난간은 승강기 문과 함께 따로 만든다
         under = g.get('under')      # 뒷줄 밑의 통로 벽
         H.box(g['x0'], g['x1'], g['y0'], g['y1'], g['z0'], g['z1'], 'oak' if under else 'hallwall', 'bt' if under else '' if g['y0'] else 'b')
         if not under and g['y1'] % 1 > .3: H.rbox(g['x0'] - .02, g['x1'] + .02, g['y1'], g['y1'] + .04, g['z0'], g['z1'], 'zinc' if abs(g['y1'] - D['liftTop'] + .02) < .001 else 'oak', .01)      # 승강기 앞 문턱은 금속
@@ -491,8 +504,8 @@ for z in (b['z0'] + .2, b['z1'] - .24): V.box(b['x0'], b['x1'] - .06, vy, vy + .
 z = Q['phone']      # 인터폰: 앉아서도 서서도 닿는 높이의 붉은 단추, 말하는 구멍, 켜진 불
 V.rbox(vx1 - .05, vx1, vy + .88, vy + 1.36, z - .12, z + .12, 'steel', .008); V.box(vx1 - .066, vx1 - .05, vy + .94, vy + 1.05, z - .055, z + .055, 'case1', 'e'); V.box(vx1 - .053, vx1 - .05, vy + 1.29, vy + 1.31, z - .06, z + .06, 'lamp', 'e')
 for i in range(5): V.box(vx1 - .052, vx1 - .05, vy + 1.1 + i * .03, vy + 1.112 + i * .03, z - .07, z + .07, 'black', 'e')
-z = Q['chair']      # 계단 옆에 걸어 둔 대피 의자와, 문 옆의 소화기 둘
-zy = vy - 1.05; V.rbox(vx1 - .16, vx1 - .02, zy + .75, zy + 1.75, z - .26, z + .26, 'case4', .04, 2); V.rbox(vx1 - .175, vx1 - .16, zy + 1.3, zy + 1.45, z - .16, z + .16, 'white', .004)
+z = Q['chair']      # 손잡이를 가리지 않게 기다리는 곳의 벽에 걸어 둔 대피 의자와, 문 옆의 소화기 둘
+zy = vy - .4; V.rbox(vx1 - .16, vx1 - .02, zy + .75, zy + 1.75, z - .26, z + .26, 'case4', .04, 2); V.rbox(vx1 - .175, vx1 - .16, zy + 1.3, zy + 1.45, z - .16, z + .16, 'white', .004)
 for zz in (-.22, .22): V.beam((vx1 - .09, zy + .5, z + zz), (vx1 - .09, zy + 1.9, z + zz), .025, .025, 'steel')
 for zz in (-12.55, -12.3): V.tube(vx1 - .16, zz, vy + .04, vy + .46, .075, .075, 'case1', 18); V.tube(vx1 - .16, zz, vy + .46, vy + .54, .035, .02, 'black', 12); V.beam((vx1 - .16, vy + .53, zz), (vx1 - .28, vy + .56, zz), .02, .015, 'black')
 V.rbox(-21.6, -19.4, 5.94, 6, -14.6, -14.44, 'bronze', .01); V.rect('y', 5.938, -21.55, -19.45, -14.58, -14.46, 'lamp', -1); LAMPS['refuge'].append((-20.5, 5.92, -14.52, 2.1, .12, 60, (1, .95, .87)))
@@ -570,6 +583,12 @@ for x in (.02, gw - .06): GT.box(x, x + .04, .06, 1.1, -.02, .02, 'steel')
 for y0, y1 in ((.06, .1), (1.05, 1.1)): GT.box(.06, gw - .06, y0, y1, -.02, .02, 'steel')
 for i in range(1, 12): GT.box(.06 + i * (gw - .12) / 12 - .006, .06 + i * (gw - .12) / 12 + .006, .1, 1.05, -.006, .006, 'steel', 'bt')
 GT.box(gw - .2, gw - .08, .9, .94, .02, .06, 'oak')
+RL = Mesh('rail')      # 높은 단 앞의 살 난간: 단의 옆면에 붙인 기둥, 10 cm보다 촘촘한 살, 나무 손잡이
+for g in (g for h in D['halls'].values() for g in h['guards'] if g.get('rail')):
+    a, b, y0, y1, z0, z1 = (g[k] for k in ('x0', 'x1', 'y0', 'y1', 'z0', 'z1')); zc = (z0 + z1) / 2; n = math.ceil((b - a) / .1); posts = math.ceil((b - a) / 1.2)
+    RL.rbox(a, b, y1 - .04, y1, zc - .03, zc + .03, 'oak', .012); RL.box(a, b, y1 - .07, y1 - .04, zc - .015, zc + .015, 'steel'); RL.box(a, b, y0 + .05, y0 + .08, zc - .015, zc + .015, 'steel')
+    for i in range(1, n): x = a + (b - a) * i / n; RL.box(x - .006, x + .006, y0 + .08, y1 - .07, zc - .006, zc + .006, 'steel', 'bt')
+    for i in range(posts + 1): x = a + .03 + (b - a - .06) * i / posts; RL.box(x - .02, x + .02, y0 - .22, y1 - .07, zc - .02, z1 + .02, 'steel', 't')
 def drape(name, folds, deep):      # 폭 1, 높이 1인 막. 사이트가 크기를 정하고 옆으로 걷는다
     c, n = Mesh(name), folds * 8
     f = lambda i: (i / n, deep * (math.sin(i / 8 * math.tau) + .25 * math.sin(i / 8 * math.tau * .37 + 1)))
@@ -579,8 +598,8 @@ def drape(name, folds, deep):      # 폭 1, 높이 1인 막. 사이트가 크기
     return c
 CA, CB = drape('curtain', 34, .16), drape('curtain2', 16, .09)
 meshes = {k: m.make() for k, m in M.items()}
-glass, chair, kb, kh, slats, *extra = [m.make() for m in (G, C, KB, KH, SL, LF, GT, FP, CA, CB)]
-for o in extra[3:]:      # 막의 주름은 부드럽게
+glass, chair, kb, kh, slats, *extra = [m.make() for m in (G, C, KB, KH, SL, LF, GT, RL, FP, CA, CB)]
+for o in extra[4:]:      # 막의 주름은 부드럽게
     for p in o.data.polygons: p.use_smooth = True
     o.data.validate(); bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active = o
     bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.mesh.remove_doubles(threshold=1e-5); bpy.ops.object.mode_set(mode='OBJECT')

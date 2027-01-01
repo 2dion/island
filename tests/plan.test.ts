@@ -1,7 +1,7 @@
 import { tactile } from '../src/tactile.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildColliders, doorY, buildHallWalls, buildTactile, buildWalls, buildWindows, drawSeat, floorAt, gait, LIP, hallOf, HALLS, isHall, lift, liftTop, lobbyBoxes, moveWithWalls, refugeOut, onLift, plan, restBenches, roomAt, routeOut, routeToSeat, rowZ, seatName, seats, seatsOf, seatStand, shelfSlots, shutGates, swing, type Point } from '../src/plan.ts';
+import { buildColliders, buildSeating, doorY, buildHallWalls, buildTactile, buildWalls, buildWindows, drawSeat, floorAt, gait, LIP, hallOf, HALLS, isHall, lift, liftTop, lobbyBoxes, moveWithWalls, refugeOut, onLift, plan, restBenches, roomAt, routeOut, routeToSeat, rowZ, seatName, seats, seatsOf, seatStand, shelfSlots, shutGates, swing, type Point } from '../src/plan.ts';
 
 import { deckAt, PASS, passes, quay, rails, rings, SHORE, SLOPE, strips } from '../src/bridge.ts';
 import { beside, buildings, CARS, crossing, crossings, down, groundAt, haltCrossings, halts, inPolygon, inSight, junctions, keepOnIsland, keepOutside, kerbs, landing, LANES, lengthOf, loop, medianAt, nearest, northWalk, outdoorWalls, outline, paths, pick, platform, RAIL, road, ROAD, roadY, shuttleStops, southWalk, spot, square, toTrack, tracks, up } from '../src/ground.ts';
@@ -439,4 +439,21 @@ test('휠체어: 턱과 계단으로 가지 않고도 정류장, 키오스크, �
     const S = hallOf('hall'), aisle = S.cx + (S.aisle[0] + S.aisle[1]) / 2, up = walk({ x: aisle, z: S.z0 - 1, y: 0 }, { x: aisle, z: S.z0 + 6 }); assert.ok(up.y! < 0.05, '휠체어가 객석 계단을 오른다');
     const c = crossings[0], [a, b] = c.ends, k = (t: number) => ({ x: a[0] + (b[0] - a[0]) * t, z: a[1] + (b[1] - a[1]) * t }), over = walk({ ...k(-0.2), y: groundAt(k(-0.2).x, k(-0.2).z) }, k(1.2)); assert.ok(near(over, k(1.2)), '건널목의 턱에 걸린다');
   } finally { gait.lip = LIP.walk; }
+});
+
+test('상영관에서 두 단 넘게 떨어지는 가장자리마다 난간이 있고, 난간이 앉은 눈에서 화면을 가리지 않는다', () => {
+  const was = lift.y; lift.y = liftTop;
+  for (const h of HALLS) {
+    const S = hallOf(h), { guards } = buildSeating(h), blocked = (x: number, z: number, y: number) => guards.some((g) => x > g.x0 - 0.13 && x < g.x1 + 0.13 && z > g.z0 - 0.13 && z < g.z1 + 0.13 && g.y1 >= y + 0.9);
+    for (let x = S.cx - S.wide + 0.3; x < S.cx + S.wide - 0.2; x += 0.1) for (let z = S.z0; z < S.rear - 0.1; z += 0.1) {
+      const l = plan.lift; if (h === 'hall' && x > l.x0 - 0.2 && x < l.x1 + 0.2 && z > l.z0 - 0.2 && z < l.z1 + 0.2) continue; // 승강기는 제 문과 난간이 막는다
+      const y = floorAt(x, z, 99);
+      for (const [a, b] of [[0.1, 0], [0, 0.1], [0, -0.1]]) if (y - floorAt(x + a, z + b, y) > S.rise + 0.01 && z + b < S.rear) assert.ok(blocked(x, z, y) || blocked(x + a, z + b, y), `${h} (${x.toFixed(1)}, ${z.toFixed(1)}) ${y} m에 난간이 없다`);
+    }
+    for (const g of guards.filter((q) => q.rail)) for (const s of seatsOf(h).filter((q) => q.y === g.y0 && q.x > g.x0 && q.x < g.x1)) {
+      const k = (s.z - g.z0) / (s.z - S.screen.z), eye = s.y + S.eye;
+      assert.ok(eye + (S.screen.y - eye) * k > g.y1 + 0.05, `${seatName(s)}에서 난간이 화면을 가린다`);
+    }
+  }
+  lift.y = was;
 });
