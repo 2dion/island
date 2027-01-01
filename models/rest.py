@@ -1,4 +1,4 @@
-"""바깥의 쉴 자리. 두 안의 시험 모형(확인 전)이라 섬에서는 아직 불러오지 않는다.
+"""바깥의 쉴 자리. 걷는 길의 곧은 의자(restA)와 정류장 앞마당, 광장 둘레의 둥근 의자(restB). 놓는 자리는 src/rests.json.
 쓰는 법: python3.11 models/rest.py && node tools/pack.mjs rest
 치수: 앉는 높이 42, 48, 58 cm(380~580 사이에서 고르게), 팔걸이는 자리 위 20 cm, 등받이는 자리 위 30 cm 이상,
 휠체어 자리 너비 1.2 m, 그 옆 자리는 팔걸이 없이 옮겨 앉는다.
@@ -61,18 +61,5 @@ def line(name, R, left, right):
 out = [line('restA', None, [[3.0, .48, [.95, 1.95, 2.92]]], [[1.5, .42, [1.42]], [1.3, .58, [1.22]]]),
        line('restB', 3.5, [[3.1, .48, [.98, 2.02, 3.02]]], [[1.7, .42, [1.62]], [1.4, .58, [1.32]]])]
 
-# 그림에만 놓는 휠체어. 섬에는 놓지 않는다.
-m = Mesh('chair')
-def ring(x, y, z, r, t, mat, n=40, k=6):
-    P = lambda i, j: (x + t * math.sin(j * math.tau / k), y + (r + t * math.cos(j * math.tau / k)) * math.sin(i * math.tau / n), z + (r + t * math.cos(j * math.tau / k)) * math.cos(i * math.tau / n))
-    for i in range(n):
-        for j in range(k): m.quad([P(i, j), P(i, j + 1), P(i + 1, j + 1), P(i + 1, j)], mat); m.quad([P(i + 1, j), P(i + 1, j + 1), P(i, j + 1), P(i, j)], mat)
-for e in (-1, 1):
-    ring(e * .27, .3, .3, .29, .012, 'black'); ring(e * .31, .3, .3, .25, .007, 'steel'); m.beam((e * .25, .3, .3), (e * .32, .3, .3), .05, .05, 'steel')
-    for i in range(14): a = i * math.tau / 14; m.beam((e * .27, .3, .3), (e * .27, .3 + .285 * math.sin(a), .3 + .285 * math.cos(a)), .003, .003, 'steel')
-    ring(e * .2, .07, .78, .055, .015, 'black', 20)
-    m.beam((e * .2, .07, .78), (e * .2, .3, .72), .02, .02, 'steel'); m.beam((e * .21, .46, .22), (e * .21, .46, .68), .025, .025, 'tramskirt'); m.beam((e * .21, .46, .68), (e * .17, .1, .92), .025, .025, 'tramskirt')
-    m.beam((e * .21, .3, .3), (e * .21, .88, .2), .025, .025, 'tramskirt'); m.beam((e * .21, .88, .2), (e * .21, .9, .1), .03, .03, 'black'); m.beam((e * .21, .3, .3), (e * .21, .3, .74), .022, .022, 'tramskirt')
-m.rbox(-.2, .2, .46, .51, .24, .68, 'case2', .015); m.rbox(-.2, .2, .54, .86, .2, .23, 'case2', .01); m.rbox(-.17, .17, .09, .105, .88, 1.02, 'tramskirt', .004)
-out.append(m)
 export(os.path.join(ROOT, 'build/rest.glb'), [o.make() for o in out])
+for o in out: print(o.name, sum(len(f) - 2 for f in o.f))

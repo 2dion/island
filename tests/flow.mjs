@@ -257,13 +257,27 @@ async function ease() {
   console.log('✔ 키보드, 화면 단추, 큰 글자, 휠체어');
 }
 
+/** 바깥의 쉴 자리: 길에서 다가가 앉고 일어서고, 휠체어로는 가운데에 멈춘다. 앉은 채 다른 곳으로 가도 몸이 묶이지 않는다. */
+async function bench() {
+  const { page, press, shot, errors } = await visit('bench', { viewport: { width: 720, height: 480 }, reducedMotion: 'reduce' });
+  const go = async () => { await press('섬 지도'); await page.locator('#places button', { hasText: '전망대' }).first().click(); await page.waitForFunction(() => document.querySelector('#where').textContent === '전망대 앞'); await page.waitForTimeout(500); };
+  const near = async () => { await page.keyboard.press('KeyA', { delay: 350 }); await page.keyboard.down('KeyS'); await page.getByText(/^쉴 자리예요/).waitFor({ timeout: 40000 }); await page.keyboard.up('KeyS'); };
+  await go(); await near(); await shot('1-near'); await press('의자에 앉기'); await page.getByText('앉아 쉬고 있어요').waitFor(); await shot('2-sit');
+  await press('일어서기'); await page.getByText(/^쉴 자리예요/).waitFor(); await press('의자에 앉기');
+  await press('설정'); await page.locator('#height').selectOption('wheel'); await page.keyboard.press('Escape'); // 앉은 채 눈높이를 바꾸면 먼저 일어선다
+  await press('휠체어 자리에 멈추기'); await page.getByText('멈춰 쉬고 있어요').waitFor(); await shot('3-wheel');
+  await go(); await near(); // 쉬던 자리를 떠나 다른 곳으로 가서 다시 걷는다
+  assert.deepEqual(errors, []);
+  console.log('✔ 바깥의 쉴 자리');
+}
+
 let failed = false;
 // 소프트웨어로 그려서 느리다. 긴 두 흐름은 함께, 나머지는 그 뒤에 돌린다. 이름을 붙이면 그것만 돌린다: npm run test:flow -- details
 const runs = {
-  pc: () => whole('pc', { viewport: { width: 1280, height: 720 } }), phone: () => whole('phone', { ...phone, deviceScaleFactor: 1 }), details, shelf, lift, ease,
+  pc: () => whole('pc', { viewport: { width: 1280, height: 720 } }), phone: () => whole('phone', { ...phone, deviceScaleFactor: 1 }), details, shelf, lift, ease, bench,
 };
 const only = process.argv.slice(2);
-for (const group of [['pc', 'phone'], ['shelf', 'lift'], ['details', 'ease']]) {
+for (const group of [['pc', 'phone'], ['shelf', 'lift'], ['details', 'ease'], ['bench']]) {
   // 다 본 화면을 열어 두면 뒤의 화면이 그 그리기에 밀려 끝내 뜨지 못한다.
   for (const c of browser.contexts()) await c.close();
   for (const r of await Promise.allSettled(group.filter((n) => !only.length || only.includes(n)).map((n) => runs[n]())))

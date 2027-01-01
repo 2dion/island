@@ -9,7 +9,7 @@ import { color, mix, texture } from 'three/tsl';
 import { write } from './cinema';
 import {
   buildings, CARS, corners, crossing, crossings, dipAt, down, haltCrossings, halts, haltZones, inPolygon, inset, inSight, lengthOf, junctions, kerbs, LANES, loop, loopLength, loopY, medianAt, medians, nearest, offset, outline, parkedWalls, paths, pick, northWalk, PLAT, plaza, pockets, RAIL, ROAD, road, roadY,
-  shuttleStops, slabs, southWalk, spot, square, toTrack, tracks, up, walkY, type Platform, type Track,
+  BRIDGEHEAD, rests, shuttleStops, slabs, southWalk, spot, square, toTrack, tracks, up, walkY, type Platform, type Track,
 } from './ground';
 import { atGate, atPass, green as park, passes, SHORE } from './bridge';
 import { inward } from './shape';
@@ -352,7 +352,7 @@ export class Island {
 
   private buildProps(props: Record<string, Part[]>) {
     const look = (m: string) => outside(m) as Material;
-    const busy = (x: number, z: number, pad: number) => !inPolygon(x, z, outline) || nearest(x, z, outline, true).d < 13 || nearest(x, z, road).d < 14.6 || nearest(x, z, loop).d < 9.2 || toTrack(x, z) < 5.5 || atGate(x, z, 2 + pad) || atPass(x, z, 2.4 + pad) || inPolygon(x, z, slabs.at(-1)!)
+    const busy = (x: number, z: number, pad: number) => !inPolygon(x, z, outline) || nearest(x, z, outline, true).d < 13 || nearest(x, z, road).d < 14.6 || nearest(x, z, loop).d < 9.2 || toTrack(x, z) < 5.5 || atGate(x, z, 2 + pad) || atPass(x, z, 2.4 + pad) || inPolygon(x, z, BRIDGEHEAD)
       || inPolygon(x, z, plaza) || Math.hypot(x - square.x, z - square.z) < square.r + 2 + pad || halts.some((h) => Math.hypot(x - h.east.x, z - h.east.z) < 32 && toTrack(x, z) < 11 + pad) || paths.some(([p, w]) => nearest(x, z, p).d < w / 2 + pad) || buildings.some((b) => Math.abs(x - b.at[0]) < b.half[0] + 8 + pad && Math.abs(z - b.at[1]) < b.half[1] + 8 + pad);
     const plants: Plant[] = [], spots: number[][] = [];
     const paved = [...slabs, ...buildings.map((b) => { const [w, d] = [b.half[0] + 9, b.half[1] + 9]; return [[-w, -d], [w, -d], [w, d], [-w, d]].map(([x, z]) => [b.at[0] + x, b.at[1] + z]); })];
@@ -386,6 +386,7 @@ export class Island {
 
     for (const h of halts) for (const [parts, q] of [[props.stop, h.east], [props.side, h.west]] as const) put(this.group, parts.map((p) => ({ ...p, at: at(q.x, 0, q.z, q.yaw).multiply(p.at) })), look, true);
     this.buildRoof(props.frame);
+    for (const k of ['A', 'B'] as const) scatter(this.group, props[`rest${k}`], rests.filter((r) => r.kind === k).map((r) => at(r.x, 0, r.z, r.yaw)), look, true);
     this.buildSigns(props.sign);
   }
   /** 북쪽 정류장에서 여객 터미널까지 가는 길의 지붕. 찻길을 건너는 자리와 양 끝은 비운다. */

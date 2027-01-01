@@ -2,7 +2,7 @@ import './font.css';
 import './style.css';
 import { deckAt, quay, strips } from './bridge';
 import { findWay } from './way';
-import { buildings, halts, inPolygon, landing, northWalk, outline, loop, road, southWalk, square } from './ground';
+import { buildings, halts, inPolygon, landing, northWalk, outline, loop, restFace, rests, restSpot, road, SIT, southWalk, square, type Rest } from './ground';
 import { Minimap } from './minimap';
 import { phase, ready } from './progress';
 import { U } from './look';
@@ -40,6 +40,7 @@ let picked: Post | null = null;   // 서가에서 꺼내 든 포스터나 DVD
 let next: ReturnType<typeof nextOf> = null; // 여운 길에 걸린 이어 읽을 글
 const read = new Set<string>();
 let bench = -1;       // 앉아 있는 여운 길의 의자
+let perch: Rest | null = null; // 앉아 있는 바깥의 쉴 자리
 let liftTo = 0, riding = false;
 let looking = false;  // 앉아서 글 대신 상영관을 둘러보는 동안
 let dirty = true;
@@ -99,7 +100,10 @@ function updateCard() {
   if (guiding && !riding && near >= 0) return card('여운 길을 걷고 있어요. 의자에 앉아 쉴 수 있어요.', ['의자에 앉기', () => rest(near)], ['멈추기', () => walker.stop()]);
   if (guiding && !riding) return card(['안내를 따라 걷고 있어요. 직접 움직이면 안내가 멈춥니다.', '안내를 따라 걷고 있어요.'], ['멈추기', () => walker.stop()]);
   if (step === 'ride') return card(['무인 수소트램이 북쪽 정류장으로 가고 있어요. 끌어서 둘러볼 수 있어요.', '북쪽 정류장으로 가고 있어요.'], ['바로 내리기', getOff]);
+  if (perch) return card(wheels() ? '쉴 자리 가운데에 멈춰 쉬고 있어요.' : '바깥 의자에 앉아 쉬고 있어요.', [wheels() ? '다시 가기' : '일어서기', getUp], ['섬 지도', openMap]);
   if (step === 'arrive' || step === 'done') {
+    const r = roomAt(walker.pos) === 'outside' && nearRest();
+    if (r) return card(wheels() ? ['쉴 자리예요. 가운데가 휠체어 자리로 비어 있어요.', '가운데가 휠체어 자리예요.'] : ['쉴 자리예요. 앉아서 둘러볼 수 있어요.', '쉴 자리예요.'], [wheels() ? '휠체어 자리에 멈추기' : '의자에 앉기', () => settle(r)], ['섬 지도', openMap]);
     const b = buildings.find((q) => q.id !== 'cinema' && Math.abs(walker.pos.x - q.at[0]) < q.half[0] + 26 && Math.abs(walker.pos.z - q.at[1]) < q.half[1] + 26);
     const n = b ? postsAt(posts, b.id).length : 0;
     if (b && n) return card([`${b.name}에 ${b.topic} 글이 ${n}편 있어요. 아직 안에는 들어갈 수 없어 문 앞에서 읽습니다.`, `${b.name}에 ${b.topic} 글이 ${n}편 있어요.`], ['글 고르기', () => openKiosk(b.id)], ['섬 지도', openMap]);
@@ -159,7 +163,20 @@ function rest(i: number) {
   if (calm()) down = 1;
   dirty = true; updateCard();
 }
+/** 바깥의 쉴 자리에 앉는다. 휠체어로는 비어 있는 가운데에 선다. */
+const nearRest = () => rests.find((r) => { const [x, z] = restSpot(r, 0, 1); return dist(x, z) < 3.4; });
+function settle(r: Rest) {
+  const [u, d] = wheels() ? SIT.wheel : SIT.seat, [x, z] = restSpot(r, u, d);
+  walker.stop(); walker.place([x, z], restFace(r, u)); perch = r; walker.rooted = true; sitting = !wheels();
+  if (calm() && sitting) down = 1;
+  dirty = true; updateCard();
+}
 function getUp() {
+  if (perch) {
+    const r = perch, [u] = wheels() ? SIT.wheel : SIT.seat, [x, z] = restSpot(r, u, 1.1); perch = null; sitting = walker.rooted = false; walker.place([x, z], walker.yaw);
+    if (calm()) down = 0;
+    dirty = true; return updateCard();
+  }
   if (bench < 0) return;
   const b = restBenches[bench]; bench = -1; sitting = walker.rooted = false; walker.place([b.x - 1.1, b.z], walker.yaw);
   if (calm()) down = 0;
@@ -211,6 +228,7 @@ async function walkWay(route: number[][], yaw: number, tilt = 0, y = 0): Promise
   return true;
 }
 async function guide(route: number[][], yaw: number, tilt = 0, y = 0) {
+  if (perch) getUp();
   if (calm()) { if (y > liftTop - 0.1 && seat.rear) lift.y = liftTo = liftTop; walker.place(route.at(-1)!, yaw, y); walker.pitch = tilt; dirty = true; return updateCard(); }
   guiding = true; document.body.classList.add('steered'); updateCard();
   // 뒤쪽 휠체어석은 승강기까지 걸어가 타고, 내려서 마저 걷는다.
@@ -444,6 +462,7 @@ $('places').replaceChildren(...buildings.map((b) => {
   return li;
 }));
 async function jump(id: string) {
+  if (perch) getUp();
   const b = buildings.find((q) => q.id === id)!;
   $<HTMLDialogElement>('map').close();
   await veil(true);
@@ -485,6 +504,7 @@ when.onchange = async () => { await stage.setTime(when.value as When); dirty = t
 const stature = () => { tall = eased.height === 'stand' ? 1.6 : 1.2; gait.lip = wheels() ? LIP.wheel : LIP.walk; stage.cinema.rise = tall > 1.4 ? 0.35 : 0; dirty = true; };
 height.value = eased.height; stature();
 height.onchange = () => {
+  if (perch) getUp();
   walker.stop(); eased.set('height', height.value as typeof eased.height); stature();
   if (!wheels()) return;
   // 계단으로만 닿는 자리에 있었으면 평평한 통로로 옮기고, 받은 표는 휠체어석으로 바꾼다.

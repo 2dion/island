@@ -8,7 +8,7 @@ import { readFileSync, statSync } from 'node:fs';
 const table = JSON.parse(readFileSync('src/materials.json', 'utf8'));
 await MeshoptEncoder.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder });
-for (const name of process.argv.length > 2 ? process.argv.slice(2) : ['cinema', 'town', 'props', 'tram', 'bridge', 'shuttle']) {
+for (const name of process.argv.length > 2 ? process.argv.slice(2) : ['cinema', 'town', 'props', 'tram', 'bridge', 'shuttle', 'rest']) {
   const doc = await io.read(`build/${name}.glb`);
   doc.setLogger(new Logger(Logger.Verbosity.ERROR));
   // 트램은 사진을 입히지 않는 재질이 많아 쓰지 않는 무늬 좌표를 버린다.
