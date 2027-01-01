@@ -489,6 +489,14 @@ export function hillMaterial() {
   return m;
 }
 
+/** 돝섬의 땅과 시설: 자리마다 정한 색에 잔 얼룩을 얹고, 물가는 젖은 바위로 어둡게 한다. */
+export function isleMaterial() {
+  const m = new MeshStandardNodeMaterial({ metalness: 0, roughness: 1 }), p = positionWorld;
+  const grain = texture(noise, p.xz.mul(0.02)).a.mul(0.5).add(texture(noise, p.xz.mul(0.11)).a.mul(0.5)).add(0.5);
+  m.colorNode = attribute('tint', 'vec3').mul(grain).mul(smoothstep(-5.2, -3.2, p.y).mul(0.6).add(0.4));
+  return m;
+}
+
 // ---- 실내 ----
 export type Room = 'lobby' | 'hall' | 'hall2' | 'after' | 'refuge';
 export const ROOMS: Room[] = ['lobby', 'hall', 'after', 'hall2', 'refuge'];

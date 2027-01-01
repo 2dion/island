@@ -9,10 +9,11 @@ import { color, mix, texture } from 'three/tsl';
 import { write } from './cinema';
 import {
   along, buildings, CARS, corners, crossing, crossings, dipAt, down, haltCrossings, halts, haltZones, inPolygon, inset, inSight, junctions, kerbs, LANES, loop, loopLength, loopY, medianAt, medians, nearest, offset, outline, parkedWalls, paths, pick, PLAT, plaza, pockets, RAIL, ROAD, road, roadY,
-  BRIDGEHEAD, restPads, rests, shuttleStops, slabs, spot, square, toTrack, tracks, up, walkY, type Platform, type Track,
+  BRIDGEHEAD, restPads, rests, seesIsle, shuttleStops, slabs, spot, square, toTrack, tracks, up, walkY, type Platform, type Track,
 } from './ground';
 import { atGate, atPass, green as park, passes, SHORE } from './bridge';
 import { inward } from './shape';
+import { dotseom } from './dotseom';
 import { Green, lawn, type Kind, type Plant } from './green';
 import { GROUND, grassMaterial, groundMap, hillMaterial, outside, railMaterial, roadMaterial, shadeMaterial, seaMaterial, skyMaterial, townMaterial, U } from './look';
 import table from './materials.json';
@@ -353,6 +354,7 @@ export class Island {
     const hill = hillMaterial();
     this.group.add(new Mesh(g, hill));
     for (const l of site.land) this.group.add(new Mesh(flat(l as Line, [], -2.4), hill));
+    this.group.add(dotseom());
     this.buildQuay();
 
     // 육지의 건물: 실제 윤곽을 세운 것과 길가의 이름 없는 집
@@ -443,7 +445,7 @@ export class Island {
     }
     this.kerbside(9, (x, z, _u, _v, i) => { if (i % 3) add(x, z, 'ash', 0.72 + rnd() * 0.14); });
     for (const [a, b] of medians) for (let s = a + 3; s < b - 3; s += 3.2) { const e = medianAt(s); if (e && e[1] - e[0] > 2.6) { const p = spot(road, s, (rnd() - 0.5) * 0.5); if (inPolygon(p.x, p.z, inset(6))) add(p.x, p.z, 'shrub', 0.42 + rnd() * 0.12); } }
-    this.green = new Green(plants); this.group.add(this.green.group);
+    this.green = new Green(plants.filter((p) => p.kind === 'shrub' || !seesIsle(p.x, p.z))); this.group.add(this.green.group);
 
     this.signals(props, look);
 

@@ -30,6 +30,7 @@ npm run deploy      # 검사하고 빌드해서 gh-pages 브랜치에 올린다
 | `src/bridge.ts` | 보도교와 둘레길 육교 둘. 상판의 선과 높이, 난간, 다리 위에서 걷는 자리. 모형(`models/bridge.py`)도 이 자료를 읽는다 |
 | `src/progress.ts` | 처음 불러올 때의 진행 막대 |
 | `src/site.json` | 실제 섬 윤곽, 도로, 해안선, 육지 건물, 산 (`tools/site/`가 만든다) |
+| `src/dotseom.json`, `dotseom.ts` | 광장에서 마창대교 왼쪽에 보이는 돝섬. 물가와 땅 높이는 `tools/site/dotseom.py`가 만들고, 숲과 선착장과 지붕은 `dotseom.ts`가 세운다. 걸어갈 수 없다 |
 | `src/materials.json`, `look.ts` | 재질과 하늘, 바다, 유리, 구운 방에 비치는 빛 |
 | `src/quality.ts` | 화질 셋과 기기에 맞춘 처음 값 |
 | `src/green.ts` | 나무(가까우면 잎 판, 멀면 열여섯 방향 그림)와 잔디 |
@@ -74,7 +75,7 @@ python3 -I tools/trees.py 모형폴더 && node tools/trees.mjs
 
 ## 자료 출처
 
-- 섬 윤곽, 도로, 해안선, 육지 건물: © OpenStreetMap contributors, [ODbL](https://www.openstreetmap.org/copyright). `src/site.json`도 ODbL을 따른다.
+- 섬 윤곽, 도로, 해안선, 육지 건물: © OpenStreetMap contributors, [ODbL](https://www.openstreetmap.org/copyright). `src/site.json`과 `src/dotseom.json`도 ODbL을 따른다.
 - 산: Copernicus DEM GLO-30, © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved.
 - 재질 사진: [Poly Haven](https://polyhaven.com), [ambientCG](https://ambientcg.com) (CC0)
 - 하늘 사진과 나무, 풀 모형: [Poly Haven](https://polyhaven.com) (CC0). 나무는 jacaranda_tree, tree_small_02, pine_tree_01, searsia_lucida, 풀은 grass_bermuda_01, grass_medium_01을 줄이고 다시 색을 입혔다

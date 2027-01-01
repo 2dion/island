@@ -1,5 +1,5 @@
 // 나무와 풀. 가까운 나무는 진짜 잎을 찍은 판 백마흔네 장과 줄기로, 먼 나무는 열여섯 방향에서 찍은 그림 한 장으로 그린다.
-import { BufferAttribute, CircleGeometry, Group, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, MeshBasicNodeMaterial, MeshStandardNodeMaterial, MeshPhysicalNodeMaterial, PlaneGeometry, RepeatWrapping, Texture, Vector3, type BufferGeometry } from 'three/webgpu';
+import { BufferAttribute, CircleGeometry, Group, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, MeshBasicNodeMaterial, MeshStandardNodeMaterial, MeshPhysicalNodeMaterial, PlaneGeometry, RepeatWrapping, Sphere, Texture, Vector3, type BufferGeometry } from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { image, lawnTint, noise, U } from './look';
 import { SHORE } from './bridge';
@@ -22,6 +22,17 @@ const unfold = (e: any) => { const o = e.xy.mul(2).sub(1), y = float(1).sub(abs(
 /** 뿌리의 높이. 보도교 건너 육지는 섬보다 낮다. */
 const soil = select(root.x.lessThan(-370), SHORE, 0) as any;
 const sway = (h: any) => sin(time.mul(1.1).add(root.x.mul(0.13)).add(root.y.mul(0.09))).mul(h).mul(h).mul(0.0011).mul(float(1).sub(U.calm));
+
+/** 먼 나무 한 장의 자리와, 보는 쪽에서 찍은 그림의 칸 */
+function farLook(kind: Kind, base: any) {
+  const { r, h } = sizes[kind], to = cameraPosition.xz.sub(root.xy), face = atan(to.x, to.y), size = root.w;
+  const px = positionLocal.x.mul(r).mul(size), place = vec3(root.x.add(cos(face).mul(px)), positionLocal.y.mul(h).mul(size).add(base), root.y.sub(sin(face).mul(px)));
+  const shot = vertexStage(floor(fract(face.sub(root.z).div(Math.PI * 2).add(2)).mul(16).add(0.5)).mod(16) as any) as any, row = floor(shot.add(0.5).div(8));
+  const at = vec2(floor(shot.add(0.5)).sub(row.mul(8)).add(clamp(uv().x, 0.01, 0.99)).div(8), row.add(clamp(float(1).sub(uv().y), 0.01, 0.99)).div(2));
+  return leafMaterial(`${kind}-far`, at, place);
+}
+const card = () => new PlaneGeometry(2, 1).translate(0, 0.5, 0);
+const tintAt = (x: number, z: number) => Math.abs(Math.sin(x * 12.9 + z * 78.2) * 43758.5) % 1;
 
 function leafMaterial(map: string, at: any, position: any) {
   const close = !map.endsWith('-far');
@@ -62,14 +73,10 @@ export class Green {
 
   constructor(plants: Plant[]) {
     for (const kind of Object.keys(sizes) as Kind[]) {
-      const all = plants.filter((p) => p.kind === kind).map((p) => ({ ...p, tint: Math.abs(Math.sin(p.x * 12.9 + p.z * 78.2) * 43758.5) % 1 }));
+      const all = plants.filter((p) => p.kind === kind).map((p) => ({ ...p, tint: tintAt(p.x, p.z) }));
       if (!all.length) continue;
-      const { r, h } = sizes[kind], far = instanced(new PlaneGeometry(2, 1).translate(0, 0.5, 0), all.length);
-      const to = cameraPosition.xz.sub(root.xy), face = atan(to.x, to.y), size = root.w;
-      const px = positionLocal.x.mul(r).mul(size), place = vec3(root.x.add(cos(face).mul(px)), positionLocal.y.mul(h).mul(size).add(soil), root.y.sub(sin(face).mul(px)));
-      const shot = vertexStage(floor(fract(face.sub(root.z).div(Math.PI * 2).add(2)).mul(16).add(0.5)).mod(16) as any) as any, row = floor(shot.add(0.5).div(8));
-      const at = vec2(floor(shot.add(0.5)).sub(row.mul(8)).add(clamp(uv().x, 0.01, 0.99)).div(8), row.add(clamp(float(1).sub(uv().y), 0.01, 0.99)).div(2));
-      const mesh = new Mesh(far.g, leafMaterial(`${kind}-far`, at, place)); mesh.frustumCulled = false; mesh.receiveShadow = false;
+      const { r, h } = sizes[kind], far = instanced(card(), all.length);
+      const mesh = new Mesh(far.g, farLook(kind, soil)); mesh.frustumCulled = false; mesh.receiveShadow = false;
       this.group.add(mesh);
       this.group.add(this.shade(far, r, h));
       this.sets.push({ kind, all, far, near: [] });
@@ -130,6 +137,19 @@ export class Green {
     }
   }
   lighten() { this.near = 0; this.at.x = 1e6; }
+}
+
+/** 걸어갈 수 없는 먼 숲. 언덕의 높이마다 그림 나무를 세워 두고 다시 나누지 않는다. */
+export function grove(plants: (Plant & { y: number })[], around: Sphere) {
+  const group = new Group();
+  for (const kind of Object.keys(sizes) as Kind[]) {
+    const all = plants.filter((p) => p.kind === kind); if (!all.length) continue;
+    const { g, a, b } = instanced(card(), all.length), base = new InstancedBufferAttribute(new Float32Array(all.map((p) => p.y)), 1);
+    all.forEach((p, i) => { a.setXYZW(i, p.x, p.z, p.turn, p.size); b.setX(i, tintAt(p.x, p.z)); });
+    g.setAttribute('base', base); g.instanceCount = all.length; g.boundingSphere = around;
+    group.add(new Mesh(g, farLook(kind, attribute('base', 'float'))));
+  }
+  return group;
 }
 
 /** 걷는 사람 둘레의 풀포기. 자리는 그래픽 카드가 계산하고, 사람이 움직이면 뒤로 간 풀이 앞에서 다시 돋는다. */
