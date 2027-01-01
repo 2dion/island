@@ -277,7 +277,7 @@ async function ease() {
 async function bench() {
   const { page, press, shot, errors } = await visit('bench', { viewport: { width: 720, height: 480 }, reducedMotion: 'reduce' });
   const go = async () => { await press('섬 지도'); await page.locator('#places button', { hasText: '전망대' }).first().click(); await page.waitForFunction(() => document.querySelector('#where').textContent === '전망대 앞'); await page.waitForTimeout(500); };
-  const near = async () => { await page.keyboard.press('KeyA', { delay: 350 }); await page.keyboard.down('KeyS'); await page.getByText(/^쉴 자리예요/).waitFor({ timeout: 40000 }); await page.keyboard.up('KeyS'); };
+  const near = async () => { await page.keyboard.press('KeyA', { delay: 350 }); const r = page.getByText(/^쉴 자리예요/); for (let i = 0; i < 60 && !(await r.isVisible()); i++) { await page.keyboard.press('KeyS', { delay: 60 }); await page.waitForTimeout(250); } await r.waitFor({ timeout: 5000 }); }; // 짧게 끊어 걸어야 그리는 빠르기에 따라 의자를 지나치지 않는다
   await go(); await near(); await shot('1-near'); await press('의자에 앉기'); await page.getByText('앉아 쉬고 있어요').waitFor(); await shot('2-sit');
   await press('일어서기'); await page.getByText(/^쉴 자리예요/).waitFor(); await press('의자에 앉기');
   await press('설정'); await page.locator('#height').selectOption('wheel'); await press('설정'); // 앉은 채 눈높이를 바꾸면 먼저 일어선다
