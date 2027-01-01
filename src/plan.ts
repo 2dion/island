@@ -284,7 +284,7 @@ export function lobbyBoxes(): Box[] {
 
 /**
  * 점자블록. 30 cm 판을 0.3 m 눈금에 맞춰 틈 없이 잇고, 두 장 너비로 깐다. 가는 길은 선형, 꺾이거나 갈라지는 곳과 문, 키오스크, 카운터, 승강기 앞은 점형이다.
- * 물막이판이 누워 있는 정문 앞에서는 판의 뚜껑 위에 이어 깐다.
+ * 물막이 덮개와 배수 홈은 바닥 높이로 묻혀 있으므로 정문 앞에서도 높이가 그대로다.
  */
 export interface Tile { x: number; z: number; y: number; kind: 'dot' | 'x' | 'z' }
 export function buildTactile(): Tile[] {

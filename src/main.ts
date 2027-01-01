@@ -1,6 +1,7 @@
 import './font.css';
 import './style.css';
 import { deckAt, quay, strips } from './bridge';
+import { findWay } from './way';
 import { buildings, halts, inPolygon, landing, northWalk, outline, loop, road, southWalk, square } from './ground';
 import { Minimap } from './minimap';
 import { phase, ready } from './progress';
@@ -201,17 +202,23 @@ const facing = (): [number, number] => {
 };
 const atSeat = () => { const s = seatStand(seat); return dist(s.x, s.z) < 1.1 && Math.abs((walker.pos.y ?? 0) - seat.y) < 0.4; };
 
+/** 벽과 건물을 돌아 안내 길을 따라 걷는다. 걸어서 닿을 수 없는 자리에 있으면 안내 길의 끝으로 옮겨 준다. */
+async function walkWay(route: number[][], yaw: number, tilt = 0, y = 0): Promise<boolean> {
+  const way = findWay(walker.pos, route); if (way) return walker.follow([[walker.pos.x, walker.pos.z], ...way], yaw, tilt);
+  walker.stop(); await veil(true); walker.place(route.at(-1)!, yaw, y); walker.pitch = tilt; dirty = true; await veil(false);
+  return true;
+}
 async function guide(route: number[][], yaw: number, tilt = 0, y = 0) {
   if (calm()) { if (y > liftTop - 0.1 && seat.rear) lift.y = liftTo = liftTop; walker.place(route.at(-1)!, yaw, y); walker.pitch = tilt; dirty = true; return updateCard(); }
   guiding = true; document.body.classList.add('steered'); updateCard();
   // 뒤쪽 휠체어석은 승강기까지 걸어가 타고, 내려서 마저 걷는다.
   const at = route.findIndex((p) => p === LIFT), up = y > 1;
   if (at >= 0 && (up ? (walker.pos.y ?? 0) < 1 : (walker.pos.y ?? 0) > 1)) {
-    const there = await walker.follow(route.slice(0, at + 1), up ? Math.PI : 0);
+    const there = await walkWay(route.slice(0, at + 1), up ? Math.PI : 0);
     if (!there || !onLift(walker.pos)) { guiding = false; return updateCard(); }
     await ride2(up ? liftTop : 0);
     await walker.follow([[walker.pos.x, walker.pos.z], ...route.slice(at + 1)], yaw, tilt);
-  } else await walker.follow(route, yaw, tilt);
+  } else await walkWay(route, yaw, tilt, y);
   guiding = false; updateCard();
 }
 

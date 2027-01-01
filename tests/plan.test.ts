@@ -5,6 +5,7 @@ import { buildColliders, doorY, buildHallWalls, buildTactile, buildWalls, buildW
 
 import { deckAt, PASS, passes, quay, rails, rings, SHORE, SLOPE, strips } from '../src/bridge.ts';
 import { beside, buildings, CARS, crossing, crossings, down, groundAt, haltCrossings, halts, inPolygon, inSight, junctions, keepOnIsland, keepOutside, kerbs, landing, LANES, lengthOf, loop, medianAt, nearest, northWalk, outdoorWalls, outline, paths, pick, platform, RAIL, road, ROAD, roadY, shuttleStops, southWalk, spot, square, toTrack, tracks, up } from '../src/ground.ts';
+import { findWay, tryWalk } from '../src/way.ts';
 import site from '../src/site.json' with { type: 'json' };
 import { sunAt } from '../src/sky.ts';
 
@@ -215,6 +216,23 @@ test('모든 건물 앞까지 길을 따라 걸어갈 수 있다', () => {
       p = q;
     }
   }
+});
+
+test('어디에서 안내를 받아도 건물을 돌아 걸어간다. 비상구로는 들어가지 않는다', () => {
+  const exits = plan.doors.filter((d) => d.emergency), ends = [plan.routes.toKiosk, plan.routes.toShelf];
+  const starts: number[][] = buildings.map((b) => b.front).concat([[50, -20], [0, -60], [-60, -60], [120, -44], [165, 100], [240, 60], [-26, -44], [56, -175], [-130, 60], [-65, -135], [60, 250], [21, -20], [26, -10]]);
+  for (let x = -195; x < 190; x += 55) for (let z = -160; z < 205; z += 55) starts.push([x, z]);
+  for (const [x, z] of starts) for (const route of ends) {
+    if (Math.hypot(x, z - 20) > 190 || !inPolygon(x, z, outline) || solids.some((b) => x > b.x0 - 0.5 && x < b.x1 + 0.5 && z > b.z0 - 0.5 && z < b.z1 + 0.5)) continue;
+    const way = findWay({ x, z, y: 0 }, route); assert.ok(way, `(${x}, ${z})에서 길을 찾지 못한다`);
+    let p: Point = { x, z, y: 0 };
+    for (const q of way) {
+      for (const d of exits) { const c = d.axis === 'z' ? [[d.c, d.at - 0.2], [d.c, d.at + 0.2]] : [[d.at - 0.2, d.c], [d.at + 0.2, d.c]]; for (const e of c) assert.ok(nearest(e[0], e[1], [[p.x, p.z], q]).d > 0.5, `(${x}, ${z})에서 비상구로 지나간다`); }
+      const n = tryWalk(p, q); assert.ok(n, `(${x}, ${z})에서 가다가 (${q}) 앞에서 막힌다`); p = n;
+    }
+    assert.ok(near(p, { x: route.at(-1)![0], z: route.at(-1)![1] }));
+  }
+  for (const s of [seats[40], seats[500]]) { const back = routeToSeat(s); assert.ok(findWay({ x: 50, z: -20, y: 0 }, back)?.at(-1) === back.at(-1), '바깥에서 자리까지 길이 없다'); }
 });
 
 test('물가에서 섬 밖으로 나가지 않는다', () => {

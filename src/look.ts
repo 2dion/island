@@ -226,10 +226,11 @@ function paneMaterial(name: string) {
   return m;
 }
 
-export type Tact = 'dot' | 'x' | 'z';
+export type Tact = 'dot' | 'x' | 'z' | 'edge';
 /** 점자블록: 30 cm 도자기 판. 점형은 윗면이 평평한 돌기 서른여섯, 선형은 끝이 둥근 막대 넷(x나 z로 뻗는다). uv는 m로 잰 자리다.
  *  돌기의 옆면은 기울기로, 밑동은 틈의 그늘로, 윗면은 밟혀 닳은 색으로 그리고, 판 사이의 줄눈에는 때가 낀다. */
 function tactile(kind: Tact) {
+  if (kind === 'edge') return { a: color(entry('tactedge').color).mul(texture(noise, positionWorld.xz.mul(1.7)).a.mul(0.4).add(0.75)) as any, normal: vec3(0, 1, 0) as any, rough: float(0.95) as any }; // 블록을 바닥에 묻고 채운 둘레의 줄눈
   const p = uv(), t = p.div(0.3), cell = floor(t).add(500), g = fract(t).mul(0.3), px = max(fwidth(p.x), fwidth(p.y)), near = smoothstep(0.022, 0.006, px);
   let d: any, dir: any, r1: number, r0: number;   // 돌기 가운데에서 잰 거리와 방향, 윗면과 밑동의 반지름
   if (kind === 'dot') { const c = fract(g.div(0.05)).sub(0.5).mul(0.05); d = c.length(); dir = c.div(max(d, 0.0001)); r1 = 0.0105; r0 = 0.0165; }
@@ -408,7 +409,7 @@ export function outside(name: string, layer = 0) {
     // 벽 아래에 3.3 m마다 놓인 등이 위로 퍼지며 비춘다.
     const y = max(q.y, 0), off = abs(fract(along.div(3.3)).sub(0.5)).mul(3.3), cone = smoothstep(y.mul(0.42).add(0.5), 0, off).mul(exp(y.mul(-0.27))).mul(1.5).add(exp(y.mul(-0.2)).mul(0.16));
     if (!UNLIT.has(name)) s.emissiveNode = a.mul(color('#ffc890')).mul(U.night).mul(wall).mul(cone).mul(0.62);
-    if (name.startsWith('tact')) { const d = tactile(name === 'tactx' ? 'x' : name === 'tactz' ? 'z' : 'dot'); s.colorNode = d.a; s.roughnessNode = d.rough; s.normalNode = transformNormalToView(turned(d.normal)); }
+    if (name.startsWith('tact')) { const d = tactile(name === 'tactedge' ? 'edge' : name === 'tactx' ? 'x' : name === 'tactz' ? 'z' : 'dot'); s.colorNode = d.a; s.roughnessNode = d.rough; s.normalNode = transformNormalToView(name === 'tactedge' ? d.normal : turned(d.normal)); }
     if (layer) { m.polygonOffset = true; m.polygonOffsetFactor = -layer; m.polygonOffsetUnits = -layer * 4; }
   }
   m.shadowSide = 2;

@@ -120,7 +120,7 @@ export class Cinema {
       this.group.add(g);
     }
     put(this.shell, parts.ext, (m) => outside(m), true); this.group.add(this.shell);
-    put(this.shell, parts.inlay, (m) => outside(m, m === 'brass' ? 3.3 : 3.6)).forEach((m) => { m.renderOrder = m.name === 'brass' ? 0.04 : 0.045; });
+    put(this.shell, parts.inlay ?? [], (m) => outside(m, m === 'brass' ? 3.3 : 3.6)).forEach((m) => { m.renderOrder = m.name === 'brass' ? 0.04 : 0.045; });
     put(this.group, parts.glass, () => clearGlass()).forEach((m) => { m.renderOrder = 5; });
     this.buildDoors();
     this.buildKiosks(parts);
@@ -134,14 +134,18 @@ export class Cinema {
 
   /** 점자블록을 방마다, 결마다 한 덩어리로 깐다. */
   private layTactile(parts: Record<string, Part[]>) {
-    const tiles = buildTactile();
-    for (const room of ['outside', ...ROOMS] as const) for (const kind of ['dot', 'x', 'z'] as const) {
-      const list = tiles.filter((t) => t.kind === kind && roomAt({ x: t.x, z: t.z }) === room);
+    const tiles = buildTactile(), key = (x: number, z: number) => `${Math.round(x * 100)},${Math.round(z * 100)}`, laid = new Set(tiles.map((t) => key(t.x, t.z))), seam = 0.014;
+    // 이웃한 판이 없는 변마다 줄눈을 둘러, 바닥을 따내고 묻은 것처럼 보이게 한다.
+    const edges = tiles.flatMap((t) => ([[1, 0], [-1, 0], [0, 1], [0, -1]] as const).filter(([a, b]) => !laid.has(key(t.x + a * 0.3, t.z + b * 0.3)))
+      .map(([a, b]) => ({ x: t.x + a * (0.15 + seam / 2), z: t.z + b * (0.15 + seam / 2), y: 0.004, kind: 'edge' as const, hx: a ? seam / 2 : 0.15 + seam, hz: b ? seam / 2 : 0.15 + seam })));
+    const all = [...tiles.map((t) => ({ ...t, hx: 0.15, hz: 0.15 })), ...edges];
+    for (const room of ['outside', ...ROOMS] as const) for (const kind of ['edge', 'dot', 'x', 'z'] as const) {
+      const list = all.filter((t) => t.kind === kind && roomAt({ x: t.x, z: t.z }) === room);
       if (!list.length) continue;
       const pos: number[] = [], at: number[] = [], index: number[] = [];
-      for (const { x, z, y } of list) { const o = pos.length / 3; for (const [a, b] of [[-1, -1], [-1, 1], [1, 1], [1, -1]]) { const u = x + a * 0.15, v = z + b * 0.15; pos.push(u, y, v); at.push(u + 300, v + 300); } index.push(o, o + 1, o + 2, o, o + 2, o + 3); }
+      for (const { x, z, y, hx, hz } of list) { const o = pos.length / 3; for (const [a, b] of [[-1, -1], [-1, 1], [1, 1], [1, -1]]) { const u = x + a * hx, v = z + b * hz; pos.push(u, y, v); at.push(u + 300, v + 300); } index.push(o, o + 1, o + 2, o, o + 2, o + 3); }
       const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3)); g.setAttribute('uv', new BufferAttribute(new Float32Array(at), 2)); g.setIndex(index); g.computeVertexNormals();
-      const m = new Mesh(g, (room === 'outside' ? outside({ dot: 'tactile', x: 'tactx', z: 'tactz' }[kind], 4) : tactileFloor(room, kind, floorLight(parts[room], isHall(room) ? 'carpet' : 'terrazzo', list[0]))) as Material);
+      const m = new Mesh(g, (room === 'outside' ? outside({ edge: 'tactedge', dot: 'tactile', x: 'tactx', z: 'tactz' }[kind], kind === 'edge' ? 3.5 : 4) : tactileFloor(room, kind, floorLight(parts[room], isHall(room) ? 'carpet' : 'terrazzo', list[0]))) as Material);
       m.receiveShadow = true; m.renderOrder = room === 'outside' ? 0.05 : 3; (room === 'outside' ? this.shell : this.rooms[room]).add(m);
     }
   }
