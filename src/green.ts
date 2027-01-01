@@ -122,6 +122,8 @@ export class Green {
     this.at.x = 1e6;
   }
 
+  count(x: number, z: number, r: number) { return this.sets.reduce((n, s) => n + (s.kind === 'shrub' ? 0 : s.all.reduce((m, t) => m + +(Math.hypot(t.x - x, t.z - z) < r), 0)), 0); }
+
   /** 걷는 사람이 자리를 옮기면 가까운 나무와 먼 나무를 다시 나눈다. */
   around(p: Vector3) {
     if (Math.hypot(p.x - this.at.x, p.z - this.at.z) < 5) return;

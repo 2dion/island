@@ -3,6 +3,7 @@ import { tactile } from '../src/tactile.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildColliders, split, POST, through, buildSeating, doorY, buildHallWalls, buildTactile, buildWalls, buildWindows, drawSeat, floorAt, gait, LIP, hallOf, HALLS, isHall, lift, liftTop, lobbyBoxes, moveWithWalls, refugeOut, onLift, plan, ramp, restBenches, roomAt, routeOut, routeToSeat, rowZ, seatName, seats, seatsOf, seatStand, shutGates, swing, type Point } from '../src/plan.ts';
+import { dB, floorOf, scene, type Place } from '../src/place.ts';
 
 import { deckAt, PASS, passes, quay, rails, rings, SHORE, SLOPE, strips } from '../src/bridge.ts';
 import { beside, buildings, CARS, crossing, crossings, down, groundAt, haltCrossings, halts, inPolygon, inSight, junctions, keepOnIsland, keepOutside, kerbs, landing, LANES, loop, medianAt, nearest, outdoorWalls, outline, paths, pick, platform, RAIL, restPads, rests, restSpot, road, ROAD, roadY, SIT, shuttleStops, slabs, spot, square, toTrack, tracks, up } from '../src/ground.ts';
@@ -546,4 +547,29 @@ test('오프닝의 카메라는 아무것에도 부딪히지 않고 부드럽게
       was = p; yaw = now;
     }
   }
+});
+
+test('자리마다 들리는 소리의 종류나 크기가 다르다', () => {
+  const at = (x: number, z: number, room = 'outside', more: Partial<Place> = {}): Place => ({ x, y: 0, z, room, reading: false, riding: -1, tram: null, trees: 0, night: 0, ...more });
+  const shore = outline.reduce((a, p) => (p[1] > a[1] ? p : a)), span = strips.find((s) => s.id === 'near')!.pts, mid = span[span.length >> 1];
+  const spots: Record<string, Place> = {
+    광장: at(square.x, square.z), '나무 밑': at(150, 200, 'outside', { trees: 9 }), '나무 밑의 밤': at(150, 200, 'outside', { trees: 9, night: 1 }), 물가: at(shore[0], shore[1] - 6), 다리: { ...at(mid[0], mid[2]), y: mid[1] }, 정류장: at(halts[0].east.x, halts[0].east.z, 'outside', { tram: { d: 4, v: 0 } }),
+    '트램 안': at(0, 0, 'outside', { riding: 12 }), 로비: at(-8, 7, 'lobby'), '로비 문 앞': at(0, 12.5, 'lobby'), 카페: at(17, 10.5, 'lobby'), '1관': at(0, -20, 'hall'), '2관': at(30, -5, 'hall2'), '퇴장 통로': at(21, -20, 'after'), '대피 공간': at(-20, -14, 'refuge'),
+  };
+  const heard = Object.entries(spots).map(([name, p]) => {
+    const s = scene(p), on = Object.entries(s.beds).map(([b, v]) => [b, v! * (['sea', 'wind', 'birds', 'crickets', 'tram'].includes(b) ? s.outer : 1)] as const).filter(([, v]) => v > 0.012).sort((a, b) => b[1] - a[1]);
+    if (process.env.SHOW) console.log(name, on.map(([b, v]) => `${b} ${Math.round(20 * Math.log10(v))}`).join(', '));
+    assert.ok(on.length, `${name}: 아무 소리도 없다`); for (const [b, v] of on) assert.ok(v <= dB(-2), `${name}: ${b}이 너무 크다`);
+    return [name, new Map(on)] as const;
+  });
+  for (const [i, [a, p]] of heard.entries()) for (const [b, q] of heard.slice(0, i)) {
+    const gap = Math.max(...[...p.keys(), ...q.keys()].map((k) => Math.abs(20 * Math.log10((p.get(k) ?? 0.004) / (q.get(k) ?? 0.004)))));
+    assert.ok(gap >= 6, `${a}와 ${b}의 소리가 비슷하다(${gap.toFixed(1)} dB)`);
+  }
+  assert.equal(Object.keys(scene(at(0, -20, 'hall', { reading: true })).beds).length, 0);
+  // 바깥 소리는 안으로 갈수록 작고 둔해지고, 상영관에서는 들리지 않는다
+  const [front, deep, hall] = [spots['로비 문 앞'], at(-17, 2, 'lobby'), spots['1관']].map(scene); assert.ok(front.outer < 0.5 && deep.outer < front.outer / 4 && deep.cut < front.cut && hall.outer === 0);
+  // 바닥
+  const rug = plan.lobby.rug, bench = rests[0];
+  for (const [want, x, y, z, room] of [['carpet', 0, 0, -20, 'hall'], ['carpet', (rug.x0 + rug.x1) / 2, 0, (rug.z0 + rug.z1) / 2, 'lobby'], ['stone', 4, 0, 7, 'lobby'], ['stone', 21, 0, -20, 'after'], ['paving', -20, 0, -14, 'refuge'], ['paving', square.x, 0, square.z, 'outside'], ['paving', bench.x, 0, bench.z, 'outside'], ['deck', mid[0], mid[1], mid[2], 'outside'], ['grass', -486, -2.3, 88, 'outside']] as const) assert.equal(floorOf(x, y, z, room), want, `${x}, ${z}의 바닥`);
 });
