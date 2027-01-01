@@ -69,6 +69,23 @@ const runs = (line: Line, keep: (x: number, z: number) => boolean, closed = fals
 };
 const plain = (g: BufferGeometry) => { const f = g.index ? g.toNonIndexed() : g; for (const k of Object.keys(f.attributes)) if (!['position', 'normal'].includes(k)) f.deleteAttribute(k); return f; };
 
+/** 너비가 2w인 길에서 free가 0보다 큰 곳만 남긴다. 보도에 비스듬히 닿아도 길의 양쪽 모서리가 보도의 가장자리까지 꽉 찬다. */
+function clipped(line: Line, w: number, free: (x: number, z: number) => number, closed = false): BufferGeometry {
+  const L = offset(line, w, closed), R = offset(line, -w, closed), mid = line.map(([x, z]) => free(x, z)), pos: number[] = [], far = w + 6, n = line.length;
+  const put1 = (q: number[][]) => { for (let k = 1; k + 1 < q.length; k++) for (const p of [q[0], q[k], q[k + 1]]) pos.push(p[0], 0, p[1]); };
+  const at2 = (i: number, t: number, o: number) => { const j = (i + 1) % n, e = (k: number) => [0, 1].map((a) => L[k][a] + (R[k][a] - L[k][a]) * o), a = e(i), b = e(j); return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; };
+  for (let i = 0; i < (closed ? n : n - 1); i++) {
+    if (Math.min(mid[i], mid[(i + 1) % n]) > far) { put1([at2(i, 0, 0), at2(i, 0, 1), at2(i, 1, 1), at2(i, 1, 0)]); continue; }
+    if (Math.max(mid[i], mid[(i + 1) % n]) < -far) continue;
+    for (let a = 0; a < 4; a++) for (let b = 0; b < 6; b++) {
+      const q = [[a, b], [a, b + 1], [a + 1, b + 1], [a + 1, b]].map(([t, o]) => at2(i, t / 4, o / 6)), f = q.map(([x, z]) => free(x, z)), out: number[][] = [];
+      q.forEach((p, k) => { const m = (k + 1) % 4; if (f[k] > 0) out.push(p); if (f[k] > 0 !== f[m] > 0) { const t = f[k] / (f[k] - f[m]); out.push([0, 1].map((c) => p[c] + (q[m][c] - p[c]) * t)); } });
+      put1(out);
+    }
+  }
+  const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3)); g.computeVertexNormals(); return g;
+}
+
 let seed = 20;
 const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 const at = (x: number, y: number, z: number, turn = 0, s = 1) => new Matrix4().compose(new Vector3(x, y, z), new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), turn), new Vector3(s, s, s));
@@ -145,7 +162,7 @@ export class Island {
   }
 
   /** 두 선로 사이를 돌로 덮는 구간: 정류장 둘과 보도교 건널목 */
-  private stopZones = [...haltZones, [crossing.track - 2.4, crossing.track + 2.4]].map(([a, b]) => pick(down.line, a, b, 6));
+  private stopZones = [...haltZones, [crossing.track - 3.6, crossing.track + 3.6]].map(([a, b]) => pick(down.line, a, b, 6));
   /** 땅의 지도. R은 풀이 돋는 자리, G는 풀밭이 있는 자리(차도와 낮춘 보도는 뚫는다). */
   private mask(box: number[], foot: Line) {
     const k = 1.55, el = document.createElement('canvas'); el.width = box[2] * k; el.height = box[3] * k;
@@ -226,14 +243,16 @@ export class Island {
     }
     this.arrows();
     // 섬 밖으로 나가는 다리의 옆면과 난간
-    const deck = line.filter(([x, z]) => !inPolygon(x, z, inset(6)));
-    for (const part of [deck.filter((p) => p[1] < 0), deck.filter((p) => p[1] > 0)]) if (part.length > 1)
-      this.lay([ribbon(part, 13.25, 13.25, 1, -1.6), ribbon(part, -13.25, -13.25, -1.6, 1), ribbon(part, 12.95, 12.95, -1.6, 1), ribbon(part, -12.95, -12.95, 1, -1.6), ribbon(part, 13.25, 12.95, 1, 1), ribbon(part, -12.95, -13.25, 1, 1)], 'concrete', 0);
+    // 트램 선로도 같은 다리로 건너간다. 동쪽 가장자리를 선로 너머까지 넓혔다.
+    const off = (x: number, z: number) => !inPolygon(x, z, inset(6)), B = ROAD.half + W, E = LANES.up + RAIL.wide + 1.2;
+    const curb = (o: number) => runs(offset(road, o), off).flatMap((l) => [ribbon(l, 0, 0, 1, -1.6), ribbon(l, -0.3, -0.3, -1.6, 1), ribbon(l, 0, -0.3, 1, 1)]);
+    this.lay([...curb(E), ...curb(-B + 0.3)], 'concrete', 0);
+    this.lay(runs(offset(road, (E + B) / 2), off).map((l) => ribbon(l, (E - B) / 2, (B - E) / 2)), 'concrete', 1);
 
     // 잔디 선로: 홈이 있는 레일을 콘크리트 띠에 묻고 그 사이는 풀밭이다. 정류장과 건널목에서는 돌로 덮는다.
     for (const z of this.stopZones) this.sweep(z, () => [[PAIR + RAIL.wide, 0], [-RAIL.wide, 0]], slab, { size: 1.6 });
     const rail = railMaterial() as Material;
-    for (const t of tracks) for (const e of [1, -1]) this.sweep(cut(t.line, 6), () => [[e * RAIL.at + RAIL.band, 0], [e * RAIL.at - RAIL.band, 0]], rail, { layer: 2 });
+    for (const t of tracks) for (const e of [1, -1]) this.sweep(t.line, () => [[e * RAIL.at + RAIL.band, 0], [e * RAIL.at - RAIL.band, 0]], rail, { layer: 3.5 }); // 길을 건너는 자리에서도 돌 위에 보인다
     if (plan.tactile.shown) for (const [mat, layer] of [['tactedge', 5.5], ['tactx', 6], ['tactile', 7]] as const) {
       const { pos, uv } = tactileMesh(mat), g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(pos, 3)); g.setAttribute('uv', new BufferAttribute(uv, 2)); g.computeVertexNormals();
       const m = new Mesh(g, outside(mat, layer) as Material); m.receiveShadow = true; m.renderOrder = layer * 0.01; this.group.add(m);
@@ -243,8 +262,8 @@ export class Island {
       const [x, z] = b.at, [w, d] = [b.half[0] + 9, b.half[1] + 9];
       return flat([[x - w, z - d], [x + w, z - d], [x + w, z + d], [x - w, z + d]]);
     });
-    const walk = inset(9), dry = (x: number, z: number) => nearest(x, z, road).d > H + W - 0.4 && nearest(x, z, loop).d > I + W - 0.4;
-    this.lay([...slabs.map((s) => flat(s)), ...paths.flatMap(([p, w]) => runs(p, dry).map((l) => ribbon(l, w / 2, -w / 2))), ...aprons, ...runs(walk, dry, true).map((l) => ribbon(l, 3, -3))], 'paving', 3);
+    const walk = inset(9), free = (x: number, z: number) => Math.min(nearest(x, z, road).d - H, nearest(x, z, loop).d - I) - W + 0.4;
+    this.lay([...slabs.map((s) => flat(s)), ...paths.map(([p, w]) => clipped(cut(p, 4), w / 2, free)), ...aprons, clipped(cut(walk, 4, true), 3, free, true)], 'paving', 3);
 
     { // 둘레길의 물가 쪽 반은 달리는 길이다. 간선도로 앞에서는 육교가 이어받는다.
       const laps = cut(walk, 1, true), step = laps.length, dash = (l: Line, a: number, b: number, y = 0) => ribbon(l, -inward * (inward > 0 ? a : b), -inward * (inward > 0 ? b : a), y, y), parts: Line[] = [];
@@ -264,7 +283,7 @@ export class Island {
     const edge = cut(outline, 1, true).filter(([x, z], i) => i % 6 === 0 || atGate(x, z, 8) || outline.some(([a, b]) => Math.hypot(a - x, b - z) < 0.01)), pieces: Line[] = [];
     let cur: Line = [];
     for (const p of [...edge, edge[0]]) {
-      if (nearest(p[0], p[1], road).d < 16 || atGate(p[0], p[1], 0.3)) { if (cur.length > 1) pieces.push(cur); cur = []; } else cur.push(p);
+      if (nearest(p[0], p[1], road).d < 13.4 || toTrack(p[0], p[1]) < 3.1 || atGate(p[0], p[1], 0.3)) { if (cur.length > 1) pieces.push(cur); cur = []; } else cur.push(p);
     }
     if (cur.length > 1) pieces.push(cur);
     const band = (l: Line, a: number, b: number, ya: number, yb: number) => (side > 0 ? ribbon(l, a, b, ya, yb) : ribbon(l, -b, -a, yb, ya));
@@ -305,6 +324,7 @@ export class Island {
     };
     for (const [base, h, ...q] of site.town) { const l: Line = []; for (let i = 0; i < q.length; i += 2) l.push([q[i], q[i + 1]]); block(l, base, h, h < 20); }
     for (const [x, z, deg, w, d, h, base] of site.homes) {
+      if (Math.min(toTrack(x, z), nearest(x, z, road).d - ROAD.half) < Math.hypot(w, d) / 2 + 2.5) continue; // 섬으로 들어오는 길과 선로 위에는 집이 없다
       const c = Math.cos((deg * Math.PI) / 180), s = Math.sin((deg * Math.PI) / 180);
       block([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => [x + (c * u * w - s * v * d) / 2, z + (s * u * w + c * v * d) / 2]), base, h, true);
     }
