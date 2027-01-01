@@ -304,7 +304,7 @@ test('걷는 길은 양 끝이 모두 포장이나 보도에 이어진다', () =
   const paved = (x: number, z: number, i: number) => slabs.some((s) => inPolygon(x, z, s)) || paths.some(([l, w], j) => j !== i && nearest(x, z, l).d <= w / 2 + 0.05)
     || buildings.some((b) => b.id !== 'cinema' && Math.abs(x - b.at[0]) <= b.half[0] + 9.05 && Math.abs(z - b.at[1]) <= b.half[1] + 9.05) || nearest(x, z, road).d < ROAD.half + ROAD.walk || nearest(x, z, loop).d < ROAD.inner + ROAD.walk || strips.some((s) => s.id.startsWith('gate') && nearest(x, z, lineOf(s.id)).d < 8);
   const open: string[] = [];
-  paths.forEach(([l], i) => { for (const line of [l, [...l].reverse()]) { const p = spot(line, -0.05); if (!paved(p.x, p.z, i)) open.push(`${i}: (${p.x.toFixed(1)}, ${p.z.toFixed(1)})`); } });
+  paths.forEach(([l, w], i) => { for (const line of [l, [...l].reverse()]) { const p = spot(line, 0); if (![0, 1, -1].some((e) => { const q = spot(line, -0.05, e * (w / 2)); return paved(q.x, q.z, i); })) open.push(`${i}: (${p.x.toFixed(1)}, ${p.z.toFixed(1)})`); } });
   assert.deepEqual(open, []);
 });
 

@@ -126,7 +126,7 @@ export class Cinema {
     this.buildKiosks(parts);
     for (const h of HALLS) scatter(this.rooms[h], parts.chair, buildSeating(h).chairs.map(([x, y, z]) => new Matrix4().makeTranslation(x, y, z)), (m) => probe(h, h === 'hall2' && m === 'seat' ? 'seat2' : m));
     this.buildStages(parts);
-    this.layTactile(parts);
+    if (plan.tactile.shown) this.layTactile(parts);
     this.rooms.lobby.add(this.shelf.mesh);
     for (const to of [this.rooms.lobby, this.rooms.lobby.userData.mirror as Group]) put(to, parts.filmprops, (m) => probe('lobby', m)); // 서가와 그 옆의 영화 소품
     this.buildBoards();

@@ -110,7 +110,7 @@ export class Island {
       put(g, town[b.id], look, true); this.group.add(g);
     }
     this.buildProps(props);
-    put(this.group, bridge.bridge, look, true);
+    put(this.group, bridge.bridge.filter((p) => plan.tactile.shown || p.mat !== 'tactile'), look, true);
     const sign = this.board([['2dion Island', 240, 46]], '#ffb347', 480, 64), infos = halts.map((h) => this.board([['다음', 60, 30], [h.name, 230, 46], [h.en, 490, 36]], '#8fdcff', 640, 72)), dark = new Mesh(new PlaneGeometry(3.7, 8.1).rotateX(-Math.PI / 2).translate(0, 0.02, 0), shadeMaterial());
     for (const t of tracks) {
       const set = new Tram(t), info = infos[t === up ? 0 : 1];
@@ -253,7 +253,7 @@ export class Island {
     for (const z of this.stopZones) this.sweep(z, () => [[PAIR + RAIL.wide, 0], [-RAIL.wide, 0]], slab, { size: 1.6 });
     const rail = railMaterial() as Material;
     for (const t of tracks) for (const e of [1, -1]) this.sweep(t.line, () => [[e * RAIL.at + RAIL.band, 0], [e * RAIL.at - RAIL.band, 0]], rail, { layer: 3.5 }); // 길을 건너는 자리에서도 돌 위에 보인다
-    for (const [mat, layer] of [['tactedge', 5.5], ['tactx', 6], ['tactile', 7]] as const) {
+    if (plan.tactile.shown) for (const [mat, layer] of [['tactedge', 5.5], ['tactx', 6], ['tactile', 7]] as const) {
       const { pos, uv } = tactileMesh(mat), g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(pos, 3)); g.setAttribute('uv', new BufferAttribute(uv, 2)); g.computeVertexNormals();
       const m = new Mesh(g, outside(mat, layer) as Material); m.receiveShadow = true; m.renderOrder = layer * 0.01; this.group.add(m);
     }
