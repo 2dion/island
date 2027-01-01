@@ -1,6 +1,6 @@
 // 화질. 기기에 맞춰 고르고, 설정에서 바꿀 수 있다.
 //  low  가벼움: 작은 재질 사진, 먼 나무 그림만, 후처리 없음
-//  mid  보통: 실사 재질과 요철, 가까운 나무와 풀
+//  mid  보통: 실사 재질과 요철, 가까운 나무
 //  high 높음: 여기에 틈의 그늘(GTAO)과 빛 번짐
 export type Level = 'low' | 'mid' | 'high';
 const KEY = 'island-quality', levels = ['low', 'mid', 'high'];

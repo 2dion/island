@@ -79,7 +79,7 @@ python3 -I tools/trees.py 모형폴더 && node tools/trees.mjs
 - 섬 윤곽, 도로, 해안선, 육지 건물: © OpenStreetMap contributors, [ODbL](https://www.openstreetmap.org/copyright). `src/site.json`과 `src/dotseom.json`도 ODbL을 따른다.
 - 산: Copernicus DEM GLO-30, © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved.
 - 재질 사진: [Poly Haven](https://polyhaven.com), [ambientCG](https://ambientcg.com) (CC0)
-- 하늘 사진과 나무, 풀 모형: [Poly Haven](https://polyhaven.com) (CC0). 나무는 jacaranda_tree, tree_small_02, pine_tree_01, searsia_lucida, 풀은 grass_bermuda_01, grass_medium_01을 줄이고 다시 색을 입혔다
+- 하늘 사진과 나무 모형: [Poly Haven](https://polyhaven.com) (CC0). 나무는 jacaranda_tree, tree_small_02, pine_tree_01, searsia_lucida를 줄이고 다시 색을 입혔다
 - 글자: [IBM Plex Sans KR, IBM Plex Mono](https://github.com/IBM/plex) (OFL 1.1, `public/font/OFL.txt`). 섬에 쓰인 글자만 남긴 고친 폰트라서 Island Sans, Island Mono라고 부른다
 - 소리: Joseph SARDIN, [BigSoundBank.com](https://bigsoundbank.com/licenses.html) (CC0). 쓴 녹음은 0165, 0278, 0410, 0514, 0606, 0904, 0957, 1157, 1253, 1448, 1470, 1711, 1845, 1859, 2435, 2446, 2562, 2573, 3525, 3598이다. 음악과 알림음은 `tools/sound.py`가 만든다
 - [three.js](https://threejs.org), [marked](https://marked.js.org) (MIT)

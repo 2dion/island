@@ -272,6 +272,26 @@ export function loopY(off: number, s: number) {
   return y * (1 - k);
 }
 
+/** 빗물받이(길가 물길에 20 m마다)와 맨홀(차로 가운데에 46 m마다)의 자리. 건널목, 교차로, 선로 위에는 두지 않는다.
+ *  노면 재질(look.ts)이 같은 간격으로 구멍을 뚫으므로, 비우는 자리는 dry와 solid로 함께 알려 준다. */
+export function irons(on: 'road' | 'loop') {
+  const main = on === 'road', len = main ? lengthOf(road) : loopLength, half = main ? ROAD.half : ROAD.inner, Y = (d: number, s: number) => (main ? roadY(d) : loopY(d, s));
+  const shut = crossings.filter((c) => c.on === on).map((c) => [c.s - c.half - 3, c.s + c.half + 3]); if (!main) shut.push([0, 27], [len - 27, len]);
+  const arms = main ? junctions.map((j) => [j - ROAD.inner - ROAD.turn - 1, j + ROAD.inner + ROAD.turn + 1]) : [], hit = (l: number[][], s: number) => l.some(([a, b]) => s > a && s < b);
+  const dry: number[][] = [], solid: number[][] = [], inlets: number[][] = [], lids: number[][] = [];
+  for (let s = 10; s < len; s += 20) { if (hit(shut, s) || hit(arms, s)) dry.push([s - 1, s + 1]); else for (const e of [1, -1]) inlets.push([s, e * (half - 0.25)]); }
+  for (let k = 0, s; (s = (k + 0.19) * 46) < len; k++) { if (hit(shut, s) || hit(arms, s)) solid.push([s - 1, s + 1]); else lids.push([s, main ? (k % 2 ? 6.875 : -3.625) : 1.5]); }
+  // 차도 면(island.ts의 sweep)과 같은 세모 위에 놓아야 굽은 길에서도 구멍과 모형이 맞는다.
+  const mid = main ? pick(road, 0, len, 8) : pick(loop, half, len - half, 3), rim = [half, -half].map((o) => offset(mid, o)), run = [main ? 0 : half]; for (let i = 1; i < mid.length; i++) run.push(run[i - 1] + Math.hypot(mid[i][0] - mid[i - 1][0], mid[i][1] - mid[i - 1][1]));
+  const at = (s: number, d: number) => {
+    let i = 1; while (i < mid.length - 1 && run[i] < s) i++;
+    const u = (s - run[i - 1]) / (run[i] - run[i - 1]), [a, b] = d > 0 ? [rim[0], mid] : [mid, rim[1]], v = d > 0 ? 1 - d / half : -d / half, [o, q, r, t] = [a[i - 1], b[i - 1], a[i], b[i]];
+    return [0, 1].map((k) => (u + v <= 1 ? o[k] + u * (r[k] - o[k]) + v * (q[k] - o[k]) : t[k] + (1 - u) * (q[k] - t[k]) + (1 - v) * (r[k] - t[k])));
+  };
+  const place = ([s, d]: number[]) => { const p = at(s, d), a = at(s, d + 0.1), b = at(s, d - 0.1), c = at(s + 0.1, d), l = Math.hypot(c[0] - p[0], c[1] - p[1]); return { x: p[0], y: Y(d, s), z: p[1], side: [a[0] - b[0], Y(d + 0.1, s) - Y(d - 0.1, s), a[1] - b[1]], on: [(c[0] - p[0]) / l, 0, (c[1] - p[1]) / l] }; };
+  return { dry, solid, inlets: inlets.map(place), lids: lids.map(place) };
+}
+
 export const PLAT = { half: 1.75, long: 20, top: 0.34, slope: 4.1 };
 /** 승강장의 높이. a는 선로에서 멀어지는 쪽, l은 선로를 따르는 쪽. 뒤와 양 끝은 1/12 비탈이라 휠체어로 오르내린다. */
 export const platformY = (a: number, l: number, back: boolean) => (a < -PLAT.half || (!back && a > PLAT.half) ? 0 : PLAT.top * Math.max(0, Math.min(1, 1 - (a - PLAT.half) / PLAT.slope, 1 - (Math.abs(l) - PLAT.long) / PLAT.slope)));

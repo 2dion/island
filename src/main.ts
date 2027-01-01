@@ -6,7 +6,7 @@ import { buildings, halts, inPolygon, landing, outline, loop, restFace, rests, r
 import { Minimap } from './minimap';
 import { phase, ready } from './progress';
 import { U } from './look';
-import { drawSeat, gait, LIP, hallOf, isHall, LIFT, lift, liftTop, onLift, plan, refugeOut, restBenches, roomAt, routeOut, routeToSeat, seatName, seatStand, type HallId, type Seat } from './plan';
+import { lobbySeats, type LobbySeat, drawSeat, gait, LIP, hallOf, isHall, LIFT, lift, liftTop, onLift, plan, refugeOut, restBenches, roomAt, routeOut, routeToSeat, seatName, seatStand, type HallId, type Seat } from './plan';
 import { hallFor, loadPosts, meta, nextOf, postsAt, renderPost, search, type Post } from './posts';
 import { ease as eased } from './ease';
 import { melt, Opening, seen } from './opening';
@@ -43,7 +43,7 @@ let down = 0;         // 0 섬, 1 앉음
 let next: ReturnType<typeof nextOf> = null; // 퇴장 통로에 걸린 이어 읽을 글
 const read = new Set<string>();
 let bench = -1;       // 앉아 있는 퇴장 통로의 의자
-let perch: Rest | null = null; // 앉아 있는 바깥의 쉴 자리
+let perch: { x: number; z: number; yaw: number; out: number[]; inside: boolean } | null = null; // 앉아 있는 바깥의 쉴 자리나 로비의 의자
 let liftTo = 0, riding = false;
 let looking = false;  // 앉아서 글 대신 상영관을 둘러보는 동안
 let dirty = true;
@@ -105,7 +105,7 @@ function updateCard() {
   if (guiding && !riding && near >= 0) return card('퇴장 통로를 걷고 있어요. 의자에 앉아 쉴 수 있어요.', ['의자에 앉기', () => rest(near)], ['멈추기', () => walker.stop()]);
   if (guiding && !riding) return card(['안내를 따라 걷고 있어요. 직접 움직이면 안내가 멈춥니다.', '안내를 따라 걷고 있어요.'], ['멈추기', () => walker.stop()]);
   if (step === 'ride') return card([`무인 수소트램이 ${halts[0].name} 정류장으로 가고 있어요. 끌어서 둘러볼 수 있어요.`, `${halts[0].name} 정류장으로 가고 있어요.`], ['바로 내리기', getOff]);
-  if (perch) return card(wheels() ? '쉴 자리 가운데에 멈춰 쉬고 있어요.' : '바깥 의자에 앉아 쉬고 있어요.', [wheels() ? '다시 가기' : '일어서기', getUp], ['섬 지도', openMap]);
+  if (perch) return card(perch.inside ? (wheels() ? '탁자 앞에서 쉬고 있어요.' : '로비 의자에 앉아 쉬고 있어요.') : wheels() ? '쉴 자리 가운데에 멈춰 쉬고 있어요.' : '바깥 의자에 앉아 쉬고 있어요.', [wheels() ? '다시 가기' : '일어서기', getUp], perch.inside && (step === 'arrive' || step === 'done') ? ['글 고르기', () => { getUp(); openKiosk(); }] : ['섬 지도', openMap]);
   if (riding) return card(liftTo ? '승강기로 뒤쪽 휠체어석에 올라가고 있어요.' : '승강기로 내려가고 있어요.');
   // 승강기와 대피 공간의 단추는 글을 골랐는지와 상관없이 늘 나온다
   if (step !== 'seated' && bench < 0) {
@@ -124,6 +124,8 @@ function updateCard() {
     if (b && n) return card([`${b.name}에 ${b.topic} 글이 ${n}편 있어요. 아직 안에는 들어갈 수 없어 문 앞에서 읽습니다.`, `${b.name}에 ${b.topic} 글이 ${n}편 있어요.`], ['글 고르기', () => openKiosk(b.id)], ['섬 지도', openMap]);
     if (b) return card([`${b.name}, ${b.topic} 글이 놓일 건물이에요. 지금은 바깥만 볼 수 있어요.`, `${b.name} 앞이에요. 지금은 바깥만 볼 수 있어요.`], ['시네마테크로 가기', () => jump('cinema')], ['섬 지도', openMap]);
   }
+  const chair = bench < 0 && ['arrive', 'done', 'ticket'].includes(step) ? nearChair() : undefined, sit2: Btn[] = chair ? [[wheels() ? '탁자 앞에 멈추기' : '의자에 앉기', () => settle(chair)]] : [];
+  if (chair && step !== 'ticket') return card(wheels() ? ['휠체어 자리로 비워 둔 탁자예요. 쉬어 갈 수 있어요.', '휠체어 자리로 비워 둔 탁자예요.'] : ['앉아서 쉬어 갈 수 있어요.', '앉을 수 있는 의자예요.'], ...sit2, ['키오스크까지 안내', () => toKiosk()]);
   if (step === 'arrive' || (step === 'done' && roomAt(walker.pos) === 'lobby')) {
     if (back && walker.pos.x > 12) return card('다 읽고 로비로 돌아왔어요.', ['다른 글 고르기', () => openKiosk()], ['키오스크까지 안내', () => toKiosk()], ['섬 지도', openMap]);
     const atKiosk = plan.kiosks.some((k) => dist(k.x, k.z + 1) < 1.8);
@@ -136,7 +138,7 @@ function updateCard() {
     : card('퇴장 통로의 의자에 앉아 있어요.', ['일어서기', getUp]);
   if (step === 'ticket') return atSeat()
     ? card([`여기가 ${seatName(seat)}, 표에 적힌 자리예요. 앉으면 불이 꺼지고 글이 시작됩니다.`, `${seatName(seat)}, 표에 적힌 자리예요.`], ['자리에 앉기', sit])
-    : card([`「${ticket!.title}」 표를 받았어요. 자리는 ${hallName(seat.hall)} ${seatName(seat)}이고, 바닥의 화살표가 이어집니다.`, `표를 받았어요. 자리는 ${hallName(seat.hall)} ${seatName(seat)}이에요.`], ['자리까지 안내', () => guide(routeToSeat(seat, from), ...facing(), seat.y)], ['바로 읽기', sit]);
+    : card([`「${ticket!.title}」 표를 받았어요. 자리는 ${hallName(seat.hall)} ${seatName(seat)}이고, 바닥의 화살표가 이어집니다.`, `표를 받았어요. 자리는 ${hallName(seat.hall)} ${seatName(seat)}이에요.`], ['자리까지 안내', () => guide(routeToSeat(seat, from), ...facing(), seat.y)], ...sit2, ['바로 읽기', sit]);
   if (step === 'leave') {
     if (roomAt(walker.pos) === 'lobby' || roomAt(walker.pos) === 'outside') return finishWalk();
     const sitDown: Btn[] = near >= 0 ? [['의자에 앉기', () => rest(near)]] : [], out: Btn = ['로비까지 안내', stroll];
@@ -154,15 +156,18 @@ function rest(i: number) {
 }
 /** 바깥의 쉴 자리에 앉는다. 휠체어로는 비어 있는 가운데에 선다. */
 const nearRest = () => rests.find((r) => { const [x, z] = restSpot(r, 0, 1); return dist(x, z) < 3.4; });
-function settle(r: Rest) {
-  const [u, d] = wheels() ? SIT.wheel : SIT.seat, [x, z] = restSpot(r, u, d);
-  walker.stop(); walker.place([x, z], restFace(r, u)); perch = r; walker.rooted = true; sitting = !wheels();
+/** 가까이 있는 로비의 의자. 휠체어로는 의자를 빼 둔 탁자만 고른다. */
+const nearChair = () => (roomAt(walker.pos) !== 'lobby' ? undefined : lobbySeats.filter((s) => s.wheel === wheels()).map((s) => ({ s, d: Math.min(dist(s.x, s.z), dist(s.out[0], s.out[1])) })).filter((q) => q.d < 1.15).sort((a, b) => a.d - b.d)[0]?.s);
+function settle(r: Rest | LobbySeat) {
+  if ('out' in r) perch = { ...r, inside: true };
+  else { const [u, d] = wheels() ? SIT.wheel : SIT.seat, [x, z] = restSpot(r, u, d); perch = { x, z, yaw: restFace(r, u), out: restSpot(r, u, 1.1), inside: false }; }
+  walker.stop(); walker.place([perch.x, perch.z], perch.yaw); walker.rooted = true; sitting = !wheels();
   if (calm() && sitting) down = 1;
   dirty = true; updateCard();
 }
 function getUp() {
   if (perch) {
-    const r = perch, [u] = wheels() ? SIT.wheel : SIT.seat, [x, z] = restSpot(r, u, 1.1); perch = null; sitting = walker.rooted = false; walker.place([x, z], walker.yaw);
+    const [x, z] = perch.out; perch = null; sitting = walker.rooted = false; walker.place([x, z], walker.yaw);
     if (calm()) down = 0;
     dirty = true; return updateCard();
   }

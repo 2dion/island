@@ -1,7 +1,7 @@
-// 나무와 풀. 가까운 나무는 진짜 잎을 찍은 판 백마흔네 장과 줄기로, 먼 나무는 열여섯 방향에서 찍은 그림 한 장으로 그린다.
-import { BufferAttribute, CircleGeometry, Group, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, MeshBasicNodeMaterial, MeshStandardNodeMaterial, MeshPhysicalNodeMaterial, PlaneGeometry, RepeatWrapping, Sphere, Texture, Vector3, type BufferGeometry } from 'three/webgpu';
+// 나무. 가까운 나무는 진짜 잎을 찍은 판 백마흔네 장과 줄기로, 먼 나무는 열여섯 방향에서 찍은 그림 한 장으로 그린다.
+import { BufferAttribute, CircleGeometry, Group, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, MeshBasicNodeMaterial, MeshStandardNodeMaterial, MeshPhysicalNodeMaterial, PlaneGeometry, RepeatWrapping, Sphere, Vector3, type BufferGeometry } from 'three/webgpu';
 import * as TSL from 'three/tsl';
-import { image, lawnTint, noise, U } from './look';
+import { image, pull, noise, U } from './look';
 import { SHORE } from './bridge';
 import { readParts } from './models';
 import { level } from './quality';
@@ -9,7 +9,7 @@ import { asset } from './asset';
 import sizes from './trees.json';
 
 // 셈의 형 선언이 벡터와 수를 섞는 쓰임을 다 담지 못해 느슨하게 쓴다.
-const {abs, atan, attribute, cameraPosition, clamp, color, cos, dot, float, floor, fract, hash, max, mix, normalize, positionLocal, positionWorld, pow, select, sin, smoothstep, step, texture, time, transformNormalToView, uv, varying, vec2, vec3, vertexStage} = TSL as any;
+const {abs, atan, attribute, cameraPosition, clamp, color, cos, dot, float, floor, fract, max, mix, normalize, positionLocal, positionWorld, pow, select, sin, smoothstep, texture, time, transformNormalToView, uv, varying, vec2, vec3, vertexStage} = TSL as any;
 
 export type Kind = keyof typeof sizes;
 export interface Plant { kind: Kind; x: number; z: number; turn: number; size: number }
@@ -85,7 +85,7 @@ export class Green {
 
   /** 그림자 지도가 닿지 않는 먼 나무 아래의 그늘 */
   private shade(b: Batch, r: number, h: number) {
-    const m = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -7, polygonOffsetUnits: -30 });
+    const m = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false }); pull(m, 7);
     const long = U.sun.xz.div(max(U.sun.y, 0.25)).negate(), l = long.length(), dir = long.div(max(l, 0.01)), p = positionLocal.xz.mul(r).mul(root.w).mul(0.85), along = p.x.mul(l.mul(h * 0.3 / r).add(1)), mid = long.mul(h * 0.55).mul(root.w);
     m.positionNode = vec3(root.x.add(mid.x).add(dir.x.mul(along)).sub(dir.y.mul(p.y)), soil.add(0.03), root.y.add(mid.y).add(dir.y.mul(along)).add(dir.x.mul(p.y)));
     const d = uv().sub(0.5).length().mul(2), away = positionWorld.sub(cameraPosition).length();
@@ -152,24 +152,4 @@ export function grove(plants: (Plant & { y: number })[], around: Sphere) {
     group.add(new Mesh(g, farLook(kind, attribute('base', 'float'))));
   }
   return group;
-}
-
-/** 걷는 사람 둘레의 풀포기. 자리는 그래픽 카드가 계산하고, 사람이 움직이면 뒤로 간 풀이 앞에서 다시 돋는다. */
-export function lawn(t: Texture, [x0, z0, w, d]: number[]) {
-  const R = level === 'high' ? 20 : 13, count = Math.round(4 * R * R * (level === 'high' ? 24 : 14)), g = new InstancedBufferGeometry(), a = new PlaneGeometry(1, 1).translate(0, 0.5, 0), b = a.clone().applyMatrix4(new Matrix4().makeRotationY(1.5));
-  const join = (k: string, n: number) => new BufferAttribute(new Float32Array([...a.attributes[k].array, ...b.attributes[k].array]), n);
-  for (const [k, n] of [['position', 3], ['normal', 3], ['uv', 2]] as const) g.setAttribute(k, join(k, n));
-  g.setIndex([0, 2, 1, 2, 3, 1, 4, 6, 5, 6, 7, 5]); g.instanceCount = count;
-  const spots = new Float32Array(count * 4); let seed = 9; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  for (let i = 0; i < spots.length; i++) spots[i] = rnd();
-  g.setAttribute('spot', new InstancedBufferAttribute(spots, 4));
-  const spot = attribute('spot', 'vec4') as any, cam = cameraPosition.xz, q = fract(spot.xy.sub(cam.div(2 * R))).sub(0.5).mul(2 * R), here = cam.add(q);
-  const grow = step(0.75, (texture(t, here.sub(vec2(x0, z0)).div(vec2(w, d))) as any).level(0).r).mul(smoothstep(R, R * 0.6, q.length())), turn = spot.z.mul(6.283), size = spot.w.mul(0.5).add(0.62).mul(grow);
-  const m = new MeshStandardNodeMaterial({ metalness: 0, roughness: 0.9, side: 2 }), p = positionLocal, bend = p.y.mul(p.y).mul(0.05).mul(sin(time.mul(1.7).add(here.x.mul(0.5)).add(here.y.mul(0.35)))).mul(float(1).sub(U.calm));
-  m.positionNode = vec3(here.x.add(cos(turn).mul(p.x).add(sin(turn).mul(p.z)).mul(0.42).add(bend).mul(size)), p.y.mul(0.15).mul(size).sub(0.012), here.y.add(cos(turn).mul(p.z).sub(sin(turn).mul(p.x)).mul(0.42).mul(size)));
-  const at = vec2(floor(varying(hash(spot.w.mul(9973))).mul(7.999)).add(clamp(uv().x, 0.01, 0.99)).div(8), clamp(float(1).sub(uv().y), 0.01, 0.99)), c = texture(image('./tree/grass.webp', { srgb: true, lazy: true }), at), e = texture(image('./tree/grass-n.webp', { lazy: true }), at);
-  m.opacityNode = c.a; m.alphaTest = 0.36; m.alphaToCoverage = true;
-  m.colorNode = c.rgb.div(0.115).mul(0.45).add(0.75).mul(lawnTint(positionWorld.xz)).mul(e.b.mul(0.5).add(0.72)); m.emissiveNode = (m.colorNode as any).mul(vec3(1, 0.75, 0.48)).mul((texture(t, positionWorld.xz.sub(vec2(x0, z0)).div(vec2(w, d))) as any).b).mul(U.night).mul(0.95); m.normalNode = transformNormalToView(vec3(0, 1, 0));
-  const mesh = new Mesh(g, m); mesh.frustumCulled = false; mesh.receiveShadow = true;
-  return mesh;
 }
