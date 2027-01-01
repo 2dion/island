@@ -14,8 +14,8 @@ import { choose as chooseQuality, chosen, level } from './quality';
 import { Stage } from './scene';
 import type { When } from './sky';
 import site from './site.json';
-import { nearest } from './shape';
 import { sound, type Ear } from './sound';
+import { floorOf } from './place';
 import { Walker } from './walker';
 import { Vector3 } from 'three/webgpu';
 import { fontFor } from './type';
@@ -511,8 +511,8 @@ const tramComes = (x: number, z: number) => {
   clearTimeout(cueTimer); cueTimer = window.setTimeout(() => { $('cue').hidden = true; }, 5000);
 };
 const ear = (): Ear => {
-  const { x, z } = walker.pos, room = roomAt(walker.pos), out = room === 'outside';
-  return { film: () => (show?.running ? show.time : -1), riding: ride >= 0 ? cruise : -1, room, reading: !reader.hidden, shore: out ? (inPolygon(x, z, outline) ? nearest(x, z, outline, true).d : 0) : 999, tram: out ? stage.island.nearTram(x, z) : null };
+  const { x, z } = walker.pos, room = roomAt(walker.pos);
+  return { film: () => (show?.running ? show.time : -1), riding: ride >= 0 ? cruise : -1, room, reading: !reader.hidden, x, y: walker.pos.y ?? 0, z, tram: room === 'outside' ? stage.island.nearTram(x, z) : null, trees: room === 'outside' || room === 'lobby' ? stage.island.treesNear(x, z) : 0, night: U.night.value };
 };
 stage.cinema.onDoor = () => sound.door();
 
@@ -577,7 +577,7 @@ function frame(now: number) {
   { // 걸은 만큼 발소리를 낸다
     const d = Math.hypot(walker.pos.x - foot.x, walker.pos.z - foot.z); foot.x = walker.pos.x; foot.z = walker.pos.z;
     if (d < 1 && !walker.rooted) foot.run += d;
-    if (foot.run > 0.6 + (0.2 * d) / Math.max(dt, 0.004)) { foot.run = 0; /* 빨리 걸으면 보폭이 넓다 */ sound.step(roomAt(walker.pos)); }
+    if (foot.run > 0.6 + (0.2 * d) / Math.max(dt, 0.004)) { foot.run = 0; /* 빨리 걸으면 보폭이 넓다 */ sound.step(floorOf(walker.pos.x, walker.pos.y ?? 0, walker.pos.z, roomAt(walker.pos)), wheels()); }
   }
   sound.hear(now, ear);
   lens = go(lens, lensTo, 0.7);

@@ -347,6 +347,7 @@ async function sounds() {
   await press('바로 내리기'); await page.waitForFunction(() => document.querySelector('#where').textContent === '이디온섬 북쪽 정류장'); await page.waitForFunction(() => window.starts.some((s) => s[2]), null, { timeout: 30000 });
   await page.waitForSelector('#cue:not([hidden])', { timeout: 90000 }); await page.screenshot({ path: 'shots/sounds-tram.jpg', type: 'jpeg', quality: 85 });
   await press('여기서 바로 고르기'); await page.locator('#posts button').first().click(); await page.waitForTimeout(2500); const lobby = await most(4);
+  for (const f of ['room', 'steps']) assert.ok(got.includes(f), `로비에서 ${f}을 받지 않는다`);
   await press('바로 읽기'); await page.waitForSelector('#reader.on', { timeout: 30000 }); await page.waitForTimeout(15000); const reading = await most(3);
   assert.ok(lobby > -60, `로비의 소리(${lobby})`); assert.ok(reading < -60, `글을 읽는 동안 소리가 난다(${reading})`);
   assert.deepEqual(errors, []);

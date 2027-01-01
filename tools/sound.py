@@ -1,6 +1,6 @@
 # 섬의 소리 파일(public/sound/)을 만든다. 음악과 알림음은 여기서 직접 만들고, 현장 소리는 BigSoundBank의 CC0 녹음을 쓴다.
 # 쓰는 법: python3 tools/sound.py <녹음 폴더>   (numpy, scipy, ffmpeg)
-# 녹음: 0278 1448 0904 2573 2562 3525 를 https://bigsoundbank.com/UPLOAD/mp3/<번호>.mp3 에서 받아 둔다.
+# 녹음: 0278 0410 0514 0606 0165 0904 0957 1157 1253 1448 1470 1711 1845 1859 2435 2446 2562 2573 3525 3598 을 https://bigsoundbank.com/UPLOAD/mp3/<번호>.mp3 에서 받아 둔다.
 import os, sys, subprocess, wave
 import numpy as np
 from scipy.signal import fftconvolve, butter, sosfilt
@@ -61,7 +61,7 @@ EDGE = 0.1  # 되풀이하는 소리의 앞뒤에 덧붙인 길이(초). sound.t
 def loop(x, mix=1.5):                                                       # 끝을 앞머리와 겹쳐 이음매 없이 되풀이되게 한다
     n = int(mix*SR); k = np.linspace(0, 1, n)[:, None]; y = x[:-n].copy(); y[:n] = x[:n]*np.sqrt(k) + x[-n:]*np.sqrt(1-k)
     e = int(EDGE*SR); return np.concatenate([y[-e:], y, y[:e]])
-def save(name, x, lufs, rate='96k'):
+def save(name, x, lufs, rate='96k', mono=False):
     wav = f'/tmp/island-{name}.wav'
     def put(y):
         with wave.open(wav, 'wb') as w: w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR); w.writeframes((np.clip(y, -1, 1)*32767).astype('<i2').tobytes())
@@ -69,7 +69,7 @@ def save(name, x, lufs, rate='96k'):
         r = subprocess.run(['ffmpeg', '-hide_banner', '-i', wav, '-af', 'ebur128=peak=true', '-f', 'null', '-'], capture_output=True, text=True).stderr
         t = r[r.rfind('Summary'):]; return [float(t.split(k)[1].split()[0]) for k in ('I:', 'Peak:')]
     x = x/np.abs(x).max()*0.5; put(x); i, _ = meter(); put(x*10**((lufs-i)/20)); i, pk = meter()
-    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', wav, '-c:a', 'libmp3lame', '-b:a', rate, f'{OUT}/{name}.mp3'], check=True); os.remove(wav)
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', wav, '-c:a', 'libmp3lame', *(['-ac', '1'] if mono else []), '-b:a', rate, f'{OUT}/{name}.mp3'], check=True); os.remove(wav)
     print(f'{name}: {len(x)/SR:.1f}초, {i} LUFS, 꼭대기 {pk} dB, {os.path.getsize(f"{OUT}/{name}.mp3")//1024} KB')
 
 os.makedirs(OUT, exist_ok=True)
@@ -86,3 +86,50 @@ c = blank(3.5); add(c, piano(74, 2.5, .5)); add(c, piano(81, 2.5, .4), .22); sav
 c = blank(12)                                                               # 상영 시작: 세 음과 막이 걷히는 소리
 for k, n in enumerate((55, 62, 69)): add(c, piano(n, 6, .5), k*1.3); add(c, strings(n, 7-k, .035, 1.2, 3, 1100), k*1.3)
 c = level(room(c, 2.0, .35), -24); add(c, env(level(filt(rng.normal(size=(5*SR, 2)), 250, 900), -36), [(0, 0), (1.5, 1), (3.5, .8), (5, 0)]), 3.2); save('begin', c, -24)
+
+# ---- 자리마다 다른 소리 ----
+save('birds', loop(filt(calm(load('1859', 6, 33.5)), 1500, 9000)), -24, '64k', True)
+low = lambda x, k: np.stack([np.interp(np.arange(0, len(x)-1, k), np.arange(len(x)), x[:, c]) for c in (0, 1)], 1)   # 느리게 돌려 낮춘다
+save('crickets', loop(low(filt(load('1470', 20, 11), 1800, 11000), .6)), -24, '64k', True)
+def cafe():                                                                 # 냉장고의 낮은 웅웅거림 위에 잔 놓는 소리와 커피 내리는 소리가 드문드문
+    x = level(filt(load('1157', 5, 33.5), 140, 1800), -31); cup = filt(load('0410', 0, 8), 700, 7000); cup = cup/np.abs(cup).max()
+    for at, a, d, v in ((3, .2, 1.6, .09), (11, 2.2, 1.4, .07), (25.5, 4.2, 1.8, .09)): add(x, env(cup[int(a*SR):int((a+d)*SR)], [(0, 0), (.02, 1), (d-.3, 1), (d, 0)])*v, at)
+    add(x, env(level(filt(load('2446', 16, 7.5), 120, 2600), -34), [(0, 0), (1, 1), (6, 1), (7.5, 0)]), 15); return x
+save('cafe', loop(cafe()), -24, '64k', True)
+def tune():                                                                 # 카페의 작은 스피커에서 나는 느린 피아노. 숨을 길게 둔다
+    m = blank(41.5)
+    for b, ns in enumerate(([43, 59, 62, 66], [48, 59, 64, 67], [45, 60, 64, 67], [50, 57, 60, 66], [43, 59, 62, 69], [40, 59, 62, 67], [45, 60, 64, 71], [50, 57, 62, 66])):
+        for k, n in enumerate(ns): add(m, piano(n, 4.6, .07), b*5+k*.62+rng.uniform(0, .02))
+        if b % 2 == 0: add(m, piano(ns[-1]+12, 4, .05), b*5+3.1)
+        else: add(m, piano(ns[-2]+12, 4, .045), b*5+2.5); add(m, piano(ns[-1]+12, 4, .05), b*5+3.7)
+    return filt(room(m, 1.2, .2), 180, 4200)
+save('tune', loop(tune()), -24, '64k', True)
+save('deep', loop(filt(filt(load('3598', 5, 17.5), 28, 170), None, 260)), -24, '64k', True)                 # 1관: 몸으로 느끼는 낮은 공기
+save('small', loop(filt(filt(load('0957', 5, 15.5), 220, 1100), 180, 1400)), -24, '64k', True)               # 2관: 가까운 천장에서 나는 작은 바람
+def glow():                                                                 # 퇴장 통로: 영화가 끝난 뒤의 여운처럼 옅게 이어지는 현
+    x = blank(33.5)
+    for k, ns in enumerate(((50, 57, 62), (55, 62, 66), (47, 54, 62), (52, 59, 64))):
+        for n in ns: add(x, strings(n, 11, .03, 3.5, 4, 900), k*8)
+    x = level(x, -24); return x + level(filt(rng.normal(size=x.shape), 90, 500), -38)
+save('glow', loop(glow(), 2.5), -24, '64k', True)
+save('vent', loop(filt(load('2435', .5, 11.5), 70, 2200)), -24, '64k', True)                                  # 대피 공간: 콘크리트 방의 환기구
+save('lift', env(filt(load('1711', 8, 6), 50, 2600), [(0, 0), (.5, 1), (4.6, 1), (6, 0)]), -24, '64k', True)
+
+# 발소리: 바닥 다섯 가지에 여덟 번씩, 반 초 칸에 담는다. 차례는 src/place.ts의 FLOORS와 같다
+SLOT, COUNT = 0.5, 8
+def steps(i, at, lo, hi, d=.42):
+    x = load(i, 0, 30); out = []
+    for a in at:
+        y = filt(x[max(0, int((a-.04)*SR)):][:int(d*SR)], lo, hi); y = env(y, [(0, 0), (.015, 1), (d*.55, 1), (d, 0)])
+        out.append(y/np.sqrt((y**2).mean())*(1+rng.uniform(-.12, .12)))
+    return out
+floors = [
+    steps('0165', (1.12, 1.74, 2.34, 2.97, 3.58, 4.16, 6.14, 6.77), 45, 260),                                # 카펫: 높은 소리는 먹고 낮은 쿵만 남는다
+    steps('0606', (.37, .71, 1.53, 2.31, 3.08, 3.79, 6.77, 8.3), 90, 7000, .36),                              # 갈아 낸 돌
+    steps('0514', (.41, 1.1, 1.81, 2.5, 3.21, 4.66, 6.79, 7.53), 80, 4200, .3),                               # 바깥의 돌과 콘크리트
+    steps('1253', (.13, 2.08, 2.96, 4.09, 4.87, 7.03, 9.84, 10.97), 250, 6500, .46),                          # 풀밭
+    steps('1845', (.34, .99, 1.6, 2.23, 2.81, 3.39, 4.07, 5.37), 50, 1700, .46)]                              # 다리: 속이 빈 상판
+x = blank(len(floors)*COUNT*SLOT)
+for f, ys in enumerate(floors):
+    for k, y in enumerate(ys): add(x, y*.05, (f*COUNT+k)*SLOT+.02)
+save('steps', x, -30, '80k', True)
