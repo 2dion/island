@@ -100,7 +100,7 @@ function card(says: string | [long: string, short: string], ...all: Btn[]) {
 
 function updateCard() {
   if (flat) return card('이 기기에서는 3D 화면을 열 수 없어 글만 보여 드려요.', ['글 고르기', () => openKiosk()]);
-  if (step === 'open') return card('트램을 타고 섬으로 들어가고 있어요.', ['건너뛰기', getOff], [sound.on ? '소리 끄기' : '소리 켜기', () => mute(!sound.on)]);
+  if (step === 'open') { const v = !sound.audible; return card('트램을 타고 섬으로 들어가고 있어요.', ['건너뛰기', getOff], [v ? '소리 켜기' : '소리 끄기', () => mute(v)]); }
   const near = step === 'leave' && bench < 0 && roomAt(walker.pos) === 'after' ? restBenches.findIndex((b) => dist(b.x, b.z) < 2.8) : -1;
   if (guiding && !riding && near >= 0) return card('퇴장 통로를 걷고 있어요. 의자에 앉아 쉴 수 있어요.', ['의자에 앉기', () => rest(near)], ['멈추기', () => walker.stop()]);
   if (guiding && !riding) return card(['안내를 따라 걷고 있어요. 직접 움직이면 안내가 멈춥니다.', '안내를 따라 걷고 있어요.'], ['멈추기', () => walker.stop()]);
@@ -649,7 +649,7 @@ async function start() {
     walker.place(landing.at, landing.yaw);
     if (!linked && (query.has('opening') || !calm()) && !query.has('skip')) { // 직접 다시 보기를 고른 사람에게는 동작 줄이기를 켰어도 보여 준다
       walker.yaw = 0;
-      if (query.has('opening') || !seen()) { await stage.grow(); step = 'open'; walker.enabled = false; show = new Opening(stage); } else { step = 'ride'; ride = 0; }
+      if (query.has('opening') || !seen()) { await stage.grow(); step = 'open'; walker.enabled = false; show = new Opening(stage); if (query.has('opening')) void sound.tryNow(); } else { step = 'ride'; ride = 0; }
     }
   }
   const at = query.get('at')?.split(',').map(Number); if (at && !flat) walker.place(at, ((at[2] ?? 0) * Math.PI) / 180, at[3]); // 정한 자리에서 시작: x,z,방향,높이

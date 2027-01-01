@@ -128,6 +128,10 @@ export interface Ear {
 let heard = -1, gullAt = 0;
 export const sound = {
   get on() { return on; },
+  /** 켜 두었고 브라우저도 막지 않아 정말 들리는지 */
+  get audible() { return able() && ctx?.state === 'running'; },
+  /** 오프닝 다시 보기처럼 방금 누르고 들어온 때. 브라우저가 허락하면 바로 들리고, 아니면 한 번 누를 때까지 기다린다. */
+  async tryNow() { if (!on) return; const c = open(); if (c.state !== 'running') await new Promise((r) => c.addEventListener('statechange', r, { once: true })); if (c.state === 'running') touched = true; },
   level: (b: Bus) => levels[b],
   set(v: boolean) {
     if (v === on) return;

@@ -339,6 +339,9 @@ async function sounds() {
   await page.locator('#menuButton').click(); assert.equal(await page.isChecked('#sound'), false); await page.locator('#sound').check(); assert.equal(await page.textContent('#soundButton'), '소리 끄기');
   await page.locator('#placeLevel').selectOption('0'); await page.waitForTimeout(2000); const mute = await most(3); assert.ok(mute < -70, `현장 소리를 꺼도 들린다(${mute})`);
   await page.locator('#placeLevel').selectOption('1');
+  await page.locator('#replay').click(); await page.waitForSelector('body.opening[data-ready]', { timeout: 180000 }); // 켜 둔 채 다시 보면 바로 들리거나, 막혔으면 단추가 '소리 켜기'로 남아 누르면 들린다
+  const again = card.getByRole('button', { name: '소리 켜기' }); if (await again.isVisible()) await again.click();
+  await card.getByRole('button', { name: '소리 끄기' }).waitFor({ timeout: 20000 }); await page.waitForFunction(() => window.starts.some((s) => s[0] > 28), null, { timeout: 20000 });
   await page.goto(url.replace('pace=6', 'pace=20')); await page.waitForSelector('body[data-ready]', { timeout: 180000 });
   assert.equal(await page.textContent('#soundButton'), '소리 끄기', '고른 것이 남지 않는다'); assert.ok(!(await page.evaluate(() => !!window.ears)), '누르기 전에 소리를 연다');
   await press('바로 내리기'); await page.waitForFunction(() => document.querySelector('#where').textContent === '북쪽 정류장'); await page.waitForFunction(() => window.starts.some((s) => s[2]), null, { timeout: 30000 });
