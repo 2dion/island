@@ -291,7 +291,7 @@ export function buildTactile(): Tile[] {
   const G = 0.3, out = new Map<string, Tile>(), put = (i: number, j: number, kind: Tile['kind']) => {
     const k = `${i},${j}`, z = (j + 0.5) * G, x = (i + 0.5) * G; // i, j는 판의 왼쪽과 북쪽 변의 눈금
     if (z > 13.8 && z < 14.2) return; // 문턱의 쇠판
-    if (kind === 'dot' || !out.has(k)) out.set(k, { x, z, y: z > 14.2 && z < 15.6 ? 0.052 : 0.005, kind });
+    if (kind === 'dot' || !out.has(k)) out.set(k, { x, z, y: 0.005, kind });
   };
   const n = (v: number) => Math.round(v / G);
   for (const [x0, x1, z0, z1] of data.tactile.dots) for (let i = n(x0); i < n(x1); i++) for (let j = n(z0); j < n(z1); j++) put(i, j, 'dot');
