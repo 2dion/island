@@ -393,7 +393,6 @@ export function shadeMaterial() {
 }
 
 /** 등이 비추지 않는 것: 연석과 분리대, 다리와 물가의 구조물, 기둥과 난간. 건물의 벽만 아래에서 비춘다. */
-const UNLIT = new Set(['granite', 'concrete', 'paving', 'tactile', 'tactx', 'tactz', 'white', 'darkstone', 'pole', 'steel', 'timber', 'black', 'lampost', 'bridgedeck', 'runtrack', 'bridgeblue', 'bridgewhite', 'machang']);
 const outdoor = new Map<string, NodeMaterial>();
 /** 바깥에 쓰는 재질. 햇빛과 하늘빛은 실시간이고, 밤에는 벽 아래쪽을 비추는 등을 흉내 낸다. */
 export function outside(name: string, layer = 0) {
@@ -417,9 +416,6 @@ export function outside(name: string, layer = 0) {
     const a = albedo(name).mul(aged).toVar();
     s.colorNode = a;
     if (name === 'zinc' && fine) { const seam = floor(along.div(0.93)); s.roughnessNode = float(0.42).add(hash(seam.add(3000)).mul(0.14)).add(blot.mul(0.2)); s.colorNode = a.mul(hash(seam.add(1000)).mul(0.14).add(0.93)); }
-    // 벽 아래에 3.3 m마다 놓인 등이 위로 퍼지며 비춘다.
-    const y = max(q.y, 0), off = abs(fract(along.div(3.3)).sub(0.5)).mul(3.3), cone = smoothstep(y.mul(0.42).add(0.5), 0, off).mul(exp(y.mul(-0.27))).mul(1.5).add(exp(y.mul(-0.2)).mul(0.16));
-    if (!UNLIT.has(name)) s.emissiveNode = a.mul(color('#ffc890')).mul(U.night).mul(wall).mul(cone).mul(0.62);
     if (name.startsWith('tact')) { const d = tactile(name === 'tactedge' ? 'edge' : name === 'tactx' ? 'x' : name === 'tactz' ? 'z' : 'dot'); s.colorNode = d.a; s.roughnessNode = d.rough; s.normalNode = transformNormalToView(name === 'tactedge' ? d.normal : turned(d.normal)); }
     if (layer) { m.polygonOffset = true; m.polygonOffsetFactor = -layer; m.polygonOffsetUnits = -layer * 4; }
   }
@@ -564,7 +560,7 @@ export function probe(room: Room, name: string, face?: { room: Room; out: boolea
   } else if (room === 'after') light = color('#ffe6cc').mul(exp(clamp(positionWorld.z.div(36).add(1), 0, 1).mul(1.77)).mul(0.07)).mul(n.y.mul(0.24).add(0.8)); // 구운 빛처럼 로비로 갈수록 밝아진다
   else light = color('#fff1e0').mul(0.8).add(U.sky.mul(0.18)).mul(n.y.mul(0.24).add(n.z.mul(0.1)).add(0.66));
   m.colorNode = a.mul(1 - metal * 0.9).mul(light).add(reflection(room, n, float(entry(name).rough ?? 0.6), f0Of(name, a)).mul(isHall(room) ? 0.35 : 1));
-  if (face?.out) m.colorNode = a.mul(color('#f1efe9').mul(dot(U.sky, vec3(0.3, 0.5, 0.2)).mul(0.42)).add(U.sunColor.mul(max(dot(n, U.sun), 0)).mul(0.12)).add(color('#ffc890').mul(U.night).mul(0.16)));
+  if (face?.out) m.colorNode = a.mul(color('#f1efe9').mul(dot(U.sky, vec3(0.3, 0.5, 0.2)).mul(0.42)).add(U.sunColor.mul(max(dot(n, U.sun), 0)).mul(0.12)).add(color('#ffc890').mul(U.night).mul(0.06)));
   if (face) { const o = (face.axis === 'x' ? positionWorld.x : positionWorld.z).sub(face.at).mul(face.dir); m.colorNode = mix(m.colorNode as any, probe(face.room, name, undefined, isHall(face.room)).colorNode as any, step(-0.14, o).mul(step(o, 0.3))); }
   return m;
 }

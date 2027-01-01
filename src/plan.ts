@@ -275,7 +275,7 @@ function climb(s: Seat): number[][] {
   const a = S.cx + ((a0 + a1) / 2) * (s.x < S.cx ? -1 : 1);
   return s.row ? [[a, front], [a, at.z], [at.x, at.z]] : [[at.x, front], [at.x, at.z]];
 }
-/** 로비에서 자리까지. from은 표를 받은 곳(키오스크나 서가 앞)이다. */
+/** 로비에서 자리까지. from은 표를 받은 곳(키오스크 앞)이다. */
 export function routeToSeat(s: Seat, from: number[] = [data.kioskStand.x, data.kioskStand.z]): number[][] {
   const d = door(s.hall), S = hallOf(s.hall), front = S.z0 - 1.5, near = from[1] < 3.6;
   if (s.hall === 'hall') return [from, ...(near ? [[-13.6, 2.4]] : [[-12.6, 5.7]]), [d.c, 2.6], [d.c, -1.2], [-S.side[0], -3.5], ...(s.rear ? [] : [[-S.side[0], front]]), ...climb(s)];
@@ -290,16 +290,6 @@ export function routeOut(s: Seat): number[][] {
 
 /** 퇴장 통로의 긴 의자와 그 앞의 벽 */
 export const restBenches = data.benches.filter((b) => b.x0 > 20).map((b) => ({ x: (b.x0 + b.x1) / 2, z: (b.z0 + b.z1) / 2 }));
-
-/** 서가의 칸. 한 짝마다 위에는 포스터 여섯, 가운데에는 DVD 넷과 소품, 아래에는 DVD 아홉이 놓인다. 한 짝을 다 채우고 다음 짝으로 간다. x, y는 왼쪽 아래다. */
-export const shelfSlots: { x: number; y: number; w: number; h: number; poster: boolean }[] = (() => {
-  const F = data.shelf, bay = (F.x1 - F.x0) / F.bays, out = [];
-  for (let b = 0; b < F.bays; b++) for (const r of F.rows) {
-    const poster = r.kind === 'poster', [w, h] = poster ? F.poster : F.dvd, step = ((bay - 0.12) * r.wide) / r.n;
-    for (let c = 0; c < r.n; c++) out.push({ x: F.x0 + b * bay + 0.06 + c * step + (step - w) / 2, y: r.y, w, h, poster });
-  }
-  return out;
-})();
 
 /** 로비에 놓은 것이 바닥을 차지하는 자리: 카페, 원탁과 의자, 소파, 전시, 화분, 읽는 등 */
 export function lobbyBoxes(): Box[] {
@@ -344,7 +334,7 @@ export function buildKiosks(): Box[] {
 export function buildColliders(): Box[] {
   return [
     ...buildWalls().filter((b) => b.y0 < 6), ...HALLS.flatMap((h) => buildSeating(h).solids), ...buildKiosks(),
-    { x0: plan.shelf.x0, x1: plan.shelf.x1, y0: 0, y1: 2.2, z0: 0, z1: plan.shelf.z1 }, ...lobbyBoxes(),
+    ...lobbyBoxes(),
     { x0: plan.projector.x - plan.projector.half, x1: plan.projector.x + plan.projector.half, y0: 0, y1: 1.8, z0: plan.projector.z - plan.projector.half, z1: plan.projector.z + plan.projector.half },
     ...plan.benches.map((b) => ({ ...b, y0: 0, y1: 0.45 })), { ...R.bench, y0: R.top, y1: R.top + 0.86 }, ...ramp.walls,
     ...plan.doors.filter(split).map((d) => ({ x0: d.at - 0.2, x1: d.at + 0.2, y0: 0, y1: d.h, z0: d.c - POST / 2, z1: d.c + POST / 2 })), // 넓은 문의 가운데 기둥

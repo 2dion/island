@@ -7,7 +7,7 @@ import { Minimap } from './minimap';
 import { phase, ready } from './progress';
 import { U } from './look';
 import { drawSeat, gait, LIP, hallOf, isHall, LIFT, lift, liftTop, onLift, plan, refugeOut, restBenches, roomAt, routeOut, routeToSeat, seatName, seatStand, type HallId, type Seat } from './plan';
-import { directorOf, hallFor, loadPosts, meta, nextOf, postsAt, renderPost, search, type Post } from './posts';
+import { hallFor, loadPosts, meta, nextOf, postsAt, renderPost, search, type Post } from './posts';
 import { ease as eased } from './ease';
 import { melt, Opening, seen } from './opening';
 import { choose as chooseQuality, chosen, level } from './quality';
@@ -39,7 +39,6 @@ let lens = 0;         // 0 걷는 눈, 1 스크린에 맞춘 눈
 let house = 1;        // 상영관 조명
 let lensTo = 0, houseTo = 1;
 let down = 0;         // 0 섬, 1 앉음
-let picked: Post | null = null;   // 서가에서 꺼내 든 포스터나 DVD
 let next: ReturnType<typeof nextOf> = null; // 퇴장 통로에 걸린 이어 읽을 글
 const read = new Set<string>();
 let bench = -1;       // 앉아 있는 퇴장 통로의 의자
@@ -124,11 +123,10 @@ function updateCard() {
     if (b) return card([`${b.name}, ${b.topic} 글이 놓일 건물이에요. 지금은 바깥만 볼 수 있어요.`, `${b.name} 앞이에요. 지금은 바깥만 볼 수 있어요.`], ['시네마테크로 가기', () => jump('cinema')], ['섬 지도', openMap]);
   }
   if (step === 'arrive' || (step === 'done' && roomAt(walker.pos) === 'lobby')) {
-    const s = byShelf(); if (s) return s;
-    if (back && walker.pos.x > F.x1) return card('다 읽고 로비로 돌아왔어요.', ['다른 글 고르기', () => openKiosk()], ['서가까지 안내', () => toShelf()], ['섬 지도', openMap]);
+    if (back && walker.pos.x > 12) return card('다 읽고 로비로 돌아왔어요.', ['다른 글 고르기', () => openKiosk()], ['키오스크까지 안내', () => toKiosk()], ['섬 지도', openMap]);
     const atKiosk = plan.kiosks.some((k) => dist(k.x, k.z + 1) < 1.8);
     return atKiosk ? card('키오스크에서 읽을 글을 고르세요.', ['글 고르기', () => openKiosk()])
-      : card(['시네마테크 로비의 키오스크나 서가에서 읽을 글을 고를 수 있어요.', '시네마테크에서 읽을 글을 골라 보세요.'], ['키오스크까지 안내', () => toKiosk()], ['서가까지 안내', () => toShelf()], ['여기서 바로 고르기', () => openKiosk()]);
+      : card(['시네마테크 로비의 키오스크에서 읽을 글을 고를 수 있어요.', '시네마테크에서 읽을 글을 골라 보세요.'], ['키오스크까지 안내', () => toKiosk()], ['여기서 바로 고르기', () => openKiosk()]);
   }
   if (step === 'seated') return looking && card(['자리에 앉아 있어요. 끌어서 상영관을 둘러볼 수 있어요.', '끌어서 상영관을 둘러보세요.'], ['글로 돌아가기', backToText], ['퇴장 통로로 나가기', stand]);
   if (bench >= 0) return next
@@ -144,28 +142,6 @@ function updateCard() {
     return card('퇴장 통로를 지나 로비로 돌아갈 수 있어요.', out, ...sitDown, ['다른 글 고르기', () => openKiosk()]);
   }
   if (step === 'done') return card('다 읽고 나왔어요.', ['다른 글 고르기', () => openKiosk()], ['섬 지도', openMap]);
-}
-
-// ---- 서가 ----
-const F = plan.shelf;
-const inFront = () => roomAt(walker.pos) === 'lobby' && walker.pos.x > F.x0 - 1 && walker.pos.x < F.x1 + 1 && walker.pos.z < 5;
-function byShelf(): true | void {
-  if (picked) {
-    const p = picked, by = directorOf(p);
-    card(`「${p.title}」 ${[by && `${by} 감독`, meta(p)].filter(Boolean).join(' · ')}. ${hallName(hallFor(p))}에서 상영해요.`, ['이 글로 표 뽑기', () => choose(p)], ['다시 꽂기', () => take(null)]);
-    return true;
-  }
-  if (!inFront()) return;
-  const other = stage.cinema.shelf.order === 'year' ? 'director' : 'year', all = postsAt(posts, 'cinema');
-  card([`서가에 글 ${all.length}편이 ${other === 'director' ? '새 글부터 연도별로' : '감독 이름 순서로'} 꽂혀 있어요. 포스터나 DVD를 누르면 앞으로 나와요.`, '포스터나 DVD를 누르면 앞으로 나와요.'],
-    ['목록에서 고르기', () => openKiosk()], ['아무 작품이나 꺼내기', () => take(all[Math.floor(Math.random() * all.length)])],
-    [other === 'director' ? '감독별로 꽂기' : '연도별로 꽂기', () => { stage.cinema.shelf.fill(all, other); dirty = true; updateCard(); }]);
-  return true;
-}
-function take(p: Post | null) { picked = p; stage.cinema.shelf.take(p); sound.book(); dirty = true; updateCard(); }
-function toShelf() {
-  if (Math.hypot(walker.pos.x, walker.pos.z - 20) > 190) walker.place(buildings[0].front, 0);
-  guide(plan.routes.toShelf, 0);
 }
 
 // ---- 퇴장 통로의 의자 ----
@@ -265,13 +241,13 @@ async function guide(route: number[][], yaw: number, tilt = 0, y = 0) {
 }
 
 // ---- 글 고르기 ----
-let shelf: Post[] = [], shelfNote = '';
+let stock: Post[] = [], stockNote = '';
 const find = $<HTMLInputElement>('find');
 function openKiosk(place = 'cinema') {
   walker.stop();
-  shelf = flat ? posts : postsAt(posts, place);
-  shelfNote = flat || place !== 'cinema' ? '' : ' 1분이면 읽는 글은 2관, 나머지는 1관에서 상영해요.';
-  find.value = ''; $('findRow').hidden = shelf.length < 9;
+  stock = flat ? posts : postsAt(posts, place);
+  stockNote = flat || place !== 'cinema' ? '' : ' 1분이면 읽는 글은 2관, 나머지는 1관에서 상영해요.';
+  find.value = ''; $('findRow').hidden = stock.length < 9;
   listPosts();
   kiosk.showModal();
   kiosk.scrollTop = 0;
@@ -279,17 +255,17 @@ function openKiosk(place = 'cinema') {
 find.oninput = listPosts;
 
 function listPosts() {
-  const list = search(shelf, find.value);
-  $('kioskNote').textContent = !shelf.length ? '지금은 글을 불러올 수 없어요. 잠시 뒤에 다시 열어 주세요.'
-    : !list.length ? '찾는 글이 없어요. 다른 말로 찾아 보세요.' : `${list.length}편이 있어요.${shelfNote}`;
+  const list = search(stock, find.value);
+  $('kioskNote').textContent = !stock.length ? '지금은 글을 불러올 수 없어요. 잠시 뒤에 다시 열어 주세요.'
+    : !list.length ? '찾는 글이 없어요. 다른 말로 찾아 보세요.' : `${list.length}편이 있어요.${stockNote}`;
   let year = '';
   $('posts').replaceChildren(...list.flatMap((p) => {
-    const head = document.createElement('li'), y = p.date.slice(0, 4), first = shelf.length > 8 && y !== year;
+    const head = document.createElement('li'), y = p.date.slice(0, 4), first = stock.length > 8 && y !== year;
     if (first) { year = y; head.className = 'year'; head.textContent = `${y}년`; }
     const li = document.createElement('li'), b = document.createElement('button');
     b.type = 'button';
     const t = document.createElement('strong'), m = document.createElement('span');
-    t.textContent = p.title; m.textContent = [meta(p), ...(shelf[0]?.place === 'cinema' ? [hallName(hallFor(p))] : []), ...p.tags.slice(0, 2)].join(' · ');
+    t.textContent = p.title; m.textContent = [meta(p), ...(stock[0]?.place === 'cinema' ? [hallName(hallFor(p))] : []), ...p.tags.slice(0, 2)].join(' · ');
     b.append(t, m); b.onclick = () => choose(p); li.append(b);
     return first ? [head, li] : [li];
   }));
@@ -305,8 +281,7 @@ function choose(p: Post) {
   if (flat) return void sit();
   // 로비가 아닌 곳에서 골랐으면 키오스크 앞에서 표를 받은 것으로 한다.
   if (roomAt(walker.pos) !== 'lobby') { getUp(); walker.place([plan.kioskStand.x, plan.kioskStand.z], 0); }
-  from = inFront() ? [walker.pos.x, Math.min(3, Math.max(walker.pos.z, 1.7))] : [plan.kioskStand.x, plan.kioskStand.z];
-  if (picked) take(null);
+  from = [plan.kioskStand.x, plan.kioskStand.z];
   step = 'ticket'; houseTo = 1; dirty = true; seat = drawSeat(hallFor(p), wheels()); sound.ticket();
   stage.cinema.showArrows(routeToSeat(seat, from)); stage.cinema.setScreen(seat.hall, null); stage.cinema.curtain(false, true);
   const t = $('ticket');
@@ -491,7 +466,7 @@ async function jump(id: string) {
   await veil(true);
   if (step === 'ride') { step = 'arrive'; ride = -1; stage.island.parked(); }
   if (looking) { looking = sitting = walker.rooted = false; down = lens = lensTo = 0; step = 'leave'; try { history.replaceState(null, '', location.pathname + location.search); } catch { /* 위와 같다 */ } }
-  if (riding) { riding = walker.rooted = false; landed = null; } lift.y = liftTo = 0; if (picked) take(null);
+  if (riding) { riding = walker.rooted = false; landed = null; } lift.y = liftTo = 0;
   if (step === 'leave') finishWalk();
   walker.place(b.front, (b.yaw * Math.PI) / 180); walker.pitch = id === 'observatory' ? 0.5 : 0.04; dirty = true;
   await veil(false);
@@ -502,10 +477,6 @@ async function jump(id: string) {
 walker.onTap = (x, y) => {
   if (roomAt(walker.pos) !== 'lobby') return;
   if (stage.hits(x, y, stage.cinema.kioskScreens, 5)) return openKiosk();
-  // 칸과 칸 사이의 좁은 틈을 눌러도 옆 칸으로 본다.
-  const near = (dx: number) => stage.cinema.shelf.at(stage.hits(x + dx, y, [stage.cinema.shelf.mesh], 8)?.faceIndex);
-  const p = step === 'ticket' ? null : near(0) ?? near(14) ?? near(-14);
-  if (p) take(p === picked ? null : p);
 };
 
 // ---- 설정 ----
@@ -581,7 +552,6 @@ function frame(now: number) {
     const d = Math.hypot(walker.pos.x - foot.x, walker.pos.z - foot.z); foot.x = walker.pos.x; foot.z = walker.pos.z;
     if (d < 1 && !walker.rooted) foot.run += d;
     if (foot.run > 0.6 + (0.2 * d) / Math.max(dt, 0.004)) { foot.run = 0; /* 빨리 걸으면 보폭이 넓다 */ sound.step(roomAt(walker.pos)); }
-    if (picked && (walker.pos.z > 8 || Math.abs(walker.pos.x - (F.x0 + F.x1) / 2) > 9)) take(null);
   }
   lens = go(lens, lensTo, 0.7);
   house = go(house, houseTo, 0.6);
@@ -652,7 +622,7 @@ async function start() {
   const linked = location.hash.startsWith('#read-') && posts.find((p) => p.id === id);
   if (!flat) {
     await fontFor(posts.map((p) => p.title).join(''), posts.map((p) => p.body).join(''));
-    stage.cinema.setPosts(postsAt(posts, 'cinema')); stage.cinema.shelf.fill(postsAt(posts, 'cinema'), 'year');
+    stage.cinema.setPosts(postsAt(posts, 'cinema'));
     walker.place(landing.at, landing.yaw);
     if (!linked && !calm() && !query.has('skip')) {
       walker.yaw = 0;
