@@ -1,5 +1,5 @@
 import { CustomToneMapping, DirectionalLight, Mesh, PCFShadowMap, PerspectiveCamera, PMREMGenerator, Raycaster, RenderPipeline, Scene, SphereGeometry, Vector2, Vector3, WebGPURenderer, type CubeRenderTarget, type Object3D } from 'three/webgpu';
-import { agxToneMapping, exp, float, fog, mix, pass, positionView, saturation, vec3, vec4 } from 'three/tsl';
+import { agxToneMapping, exp, float, fog, mix, pass, positionView, saturation, screenUV, textureSize, vec2, vec3, vec4 } from 'three/tsl';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { Cinema } from './cinema';
@@ -161,7 +161,11 @@ export class Stage {
     if (rich) {
       const shade = ao(view.getTextureNode('depth'), null as any, this.camera);
       shade.resolutionScale = 0.5; shade.radius.value = 0.7; shade.thickness.value = 1.2; shade.distanceExponent.value = 1.4;
-      const lit = c.rgb.mul(mix(float(1), shade.getTextureNode().r, 0.85));
+      // 그늘은 반 크기로 다섯 칸마다 되풀이되는 점을 찍어 잰다. 그대로 쓰면 봉이나 벽 모서리에 얼룩이 점점이 보여, 깊이가 비슷한 이웃끼리 다섯 칸을 고르게 섞는다.
+      const dim = shade.getTextureNode() as any, deep = view.getTextureNode('depth') as any, step = vec2(1).div(vec2(textureSize(dim, 0) as any)).mul(5 / 3), here = float(1).sub(deep.sample(screenUV).r).max(1e-7);
+      let sum: any = float(0), all: any = float(0);
+      for (const x of [-1, 0, 1]) for (const y of [-1, 0, 1]) { const at = screenUV.add(step.mul(vec2(x, y))), w = exp(here.div(float(1).sub(deep.sample(at).r).max(1e-7)).sub(1).abs().mul(-30)); sum = sum.add(dim.sample(at).r.mul(w)); all = all.add(w); }
+      const lit = c.rgb.mul(mix(float(1), sum.div(all), 0.85));
       out = lit.add(bloom(vec4(lit, 1) as any, 0.16, 0.6, 1.1).rgb);
     }
     this.pipe?.dispose();

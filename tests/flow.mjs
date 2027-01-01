@@ -50,7 +50,7 @@ async function whole(name, options) {
   const { page, shot, press, errors, looks } = await visit(name, options);
   await shot('1-start');
   await press('바로 내리기');
-  await page.waitForFunction(() => document.querySelector('#where').textContent === '북쪽 정류장', null, { timeout: 30000 });
+  await page.waitForFunction(() => document.querySelector('#where').textContent === '이디온섬 북쪽 정류장', null, { timeout: 30000 });
   await page.waitForTimeout(1200);
   await shot('1-stop');
   await press('키오스크까지 안내');
@@ -290,7 +290,7 @@ async function bench() {
 
 /** 처음 온 사람에게만 오프닝이 나오고, 끝까지 보거나 건너뛰면 정류장에 선다. 동작 줄이기를 켠 사람에게는 나오지 않는다. */
 async function opening() {
-  const stop = (page) => page.waitForFunction(() => document.querySelector('#where').textContent === '북쪽 정류장' && !document.body.matches('.opening, .riding'), null, { timeout: 150000 });
+  const stop = (page) => page.waitForFunction(() => document.querySelector('#where').textContent === '이디온섬 북쪽 정류장' && !document.body.matches('.opening, .riding'), null, { timeout: 150000 });
   const view = { viewport: { width: 640, height: 400 } }, phones = { ...phone, deviceScaleFactor: 1 };
   const through = async () => {
     const { page, press, errors } = await visit('opening', view, '', true, () => new MutationObserver(() => { if (document.querySelector('#melt')) window.melted = true; }).observe(document, { childList: true, subtree: true })); // 겹치는 장면은 짧아, 그림을 찍는 사이에 지나갈 수 있다
@@ -308,7 +308,7 @@ async function opening() {
     await page.screenshot({ path: 'shots/opening-phone.jpg', type: 'jpeg', quality: 85 });
     await b.tap(); await stop(page); assert.equal(await page.evaluate(() => localStorage.getItem('island-opened')), '1'); assert.deepEqual(errors, []); await page.close();
     const c = await visit('opening-calm', { ...view, reducedMotion: 'reduce' }, '', true);
-    assert.equal(await c.page.textContent('#where'), '북쪽 정류장'); assert.ok(await c.page.isVisible('#menuButton'));
+    assert.equal(await c.page.textContent('#where'), '이디온섬 북쪽 정류장'); assert.ok(await c.page.isVisible('#menuButton'));
     await c.page.click('#menuButton'); await c.page.screenshot({ path: 'shots/opening-menu.jpg', type: 'jpeg', quality: 85 }); await c.page.click('#replay');
     await c.page.waitForSelector('body.opening[data-ready]', { timeout: 180000 }); assert.deepEqual(c.errors, []);
   };
@@ -333,7 +333,7 @@ async function sounds() {
   await card.getByRole('button', { name: '소리 끄기' }).waitFor(); assert.equal(await page.evaluate(() => document.activeElement.textContent), '소리 끄기', '소리를 켜면 초점이 건너뛰기로 옮겨 간다');
   await page.waitForFunction(() => window.starts.some((s) => s[0] > 28), null, { timeout: 30000 });
   const film = await most(6); assert.ok(film > -45, `오프닝 소리가 들리지 않는다(${film})`);
-  await press('건너뛰기'); await page.waitForFunction(() => document.querySelector('#where').textContent === '북쪽 정류장', null, { timeout: 90000 });
+  await press('건너뛰기'); await page.waitForFunction(() => document.querySelector('#where').textContent === '이디온섬 북쪽 정류장', null, { timeout: 90000 });
   await page.waitForTimeout(2500); const stop = await most(6); assert.ok(stop > -60 && stop < -15, `정류장의 소리(${stop})`);
   await page.locator('#soundButton').click(); await page.waitForTimeout(1500); const off = await page.evaluate(() => window.ears.c.state); assert.equal(off, 'suspended', '끄면 그쳐야 한다');
   await page.locator('#menuButton').click(); assert.equal(await page.isChecked('#sound'), false); await page.locator('#sound').check(); assert.equal(await page.textContent('#soundButton'), '소리 끄기');
@@ -344,7 +344,7 @@ async function sounds() {
   await card.getByRole('button', { name: '소리 끄기' }).waitFor({ timeout: 20000 }); await page.waitForFunction(() => window.starts.some((s) => s[0] > 28), null, { timeout: 20000 });
   await page.goto(url.replace('pace=6', 'pace=20')); await page.waitForSelector('body[data-ready]', { timeout: 180000 });
   assert.equal(await page.textContent('#soundButton'), '소리 끄기', '고른 것이 남지 않는다'); assert.ok(!(await page.evaluate(() => !!window.ears)), '누르기 전에 소리를 연다');
-  await press('바로 내리기'); await page.waitForFunction(() => document.querySelector('#where').textContent === '북쪽 정류장'); await page.waitForFunction(() => window.starts.some((s) => s[2]), null, { timeout: 30000 });
+  await press('바로 내리기'); await page.waitForFunction(() => document.querySelector('#where').textContent === '이디온섬 북쪽 정류장'); await page.waitForFunction(() => window.starts.some((s) => s[2]), null, { timeout: 30000 });
   await page.waitForSelector('#cue:not([hidden])', { timeout: 90000 }); await page.screenshot({ path: 'shots/sounds-tram.jpg', type: 'jpeg', quality: 85 });
   await press('여기서 바로 고르기'); await page.locator('#posts button').first().click(); await page.waitForTimeout(2500); const lobby = await most(4);
   await press('바로 읽기'); await page.waitForSelector('#reader.on', { timeout: 30000 }); await page.waitForTimeout(15000); const reading = await most(3);
