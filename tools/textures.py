@@ -11,8 +11,8 @@ OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'public', '
 PH = 'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/{0}/{0}_{1}_1k.jpg'
 CG = 'https://ambientcg.com/get?file={0}_1K-JPG.zip'
 # 이름: (자료, 색을 살리는 정도, 대비)
-SRC = {'plaster': ('painted_plaster_wall', .2, .5), 'oak': ('oak_veneer_01', 1, 1), 'concrete': ('concrete_wall_008', .4, .9), 'grass': ('leafy_grass', 1, .9),
-       'paving': ('granite_tile_03', .5, .8), 'slab': ('granite_tile', .3, .8), 'brick': ('red_brick', 1, 1), 'asphalt': ('clean_asphalt', .3, 1.2), 'tile': ('long_white_tiles', .5, 1),
+SRC = {'plaster': ('painted_plaster_wall', .2, .5), 'oak': ('oak_veneer_01', 1, 1), 'concrete': ('concrete_wall_008', .4, .9), 'grass': ('Grass004', .8, .75),
+       'paving': ('granite_tile_03', .5, .8), 'slab': ('granite_tile', .3, .8), 'brick': ('red_brick', 1, 1), 'asphalt': ('Asphalt015', .3, .8), 'tile': ('long_white_tiles', .5, 1),
        'cloth': ('dirty_carpet', 0, .7), 'terrazzo': ('Terrazzo012', .8, .62), 'bark': ('bark_brown_02', 1, 1)}
 def get(url):
     return urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'texture-fetch/1.0'}), timeout=90).read()

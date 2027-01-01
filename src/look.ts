@@ -11,7 +11,7 @@ import { hallOf, isHall, plan, type HallId } from './plan';
 import { level, small } from './quality';
 
 // 셈의 형 선언이 벡터와 수를 섞는 쓰임을 다 담지 못해 느슨하게 쓴다.
-const {abs, atan, attribute, cameraPosition, cameraProjectionMatrix, clamp, color, dot, exp, exp2, float, floor, Fn, If, fract, dFdx, dFdy, fwidth, hash, max, min, mix, modelScale, normalize, normalLocal, normalMap, normalWorld, normalWorldGeometry, output, pmremTexture, positionLocal, positionWorld, pow, reflect, screenCoordinate, screenSize, select, smoothstep, step, texture, time, transformNormalToView, uniform, uv, vec2, vec3, vec4, modelWorldMatrix} = TSL as any;
+const {abs, atan, attribute, cameraPosition, cameraProjectionMatrix, clamp, color, dot, exp, exp2, float, floor, Fn, If, fract, dFdx, dFdy, fwidth, hash, max, min, mix, modelScale, normalize, positionView, normalLocal, normalMap, normalWorld, normalWorldGeometry, output, pmremTexture, positionLocal, positionWorld, pow, reflect, screenCoordinate, screenSize, select, smoothstep, step, texture, time, transformNormalToView, uniform, uv, vec2, vec3, vec4, modelWorldMatrix} = TSL as any;
 
 type MatName = keyof typeof table;
 interface Entry { color: string; tex?: string; size?: number; emit?: boolean; rough?: number; metal?: number }
@@ -201,7 +201,7 @@ function albedo(name: string, at?: any): any {
 }
 const relief = (tex: string, at: any = uv()) => texture(image(`./tex/${tex}-n.webp`, { repeat: true, lazy: true }), at);
 /** 사진 속 거칠기의 평균. 표의 값이 평균이 되도록 옮긴다. */
-const MEAN: Record<string, number> = { plaster: 0.92, oak: 0.53, concrete: 0.74, grass: 0.69, paving: 0.9, slab: 0.54, brick: 0.92, asphalt: 0.66, tile: 0.24, cloth: 0.81, terrazzo: 0.29, bark: 0.9 };
+const MEAN: Record<string, number> = { plaster: 0.92, oak: 0.53, concrete: 0.74, grass: 0.26, paving: 0.9, slab: 0.54, brick: 0.92, asphalt: 0.53, tile: 0.24, cloth: 0.81, terrazzo: 0.29, bark: 0.9 };
 function dress(m: MeshStandardNodeMaterial, name: string, bump = 1) {
   const e = entry(name);
   m.metalnessNode = float(e.metal ?? 0);
@@ -270,6 +270,12 @@ function turned(n: any) {
   return normalize(vec3(flat.x, n.y, flat.y));
 }
 
+/** 거의 같은 높이에 겹쳐 까는 것을 층만큼 눈 쪽으로 당긴다. 기울기에 비례하는 polygonOffsetFactor는 비스듬한 바닥을 몇 미터씩 당겨 실내 벽을 뚫고 나오므로 쓰지 않는다. */
+export function pull(m: any, layer: number) {
+  m.polygonOffset = true; m.polygonOffsetUnits = -layer * 4;
+  m.vertexNode = cameraProjectionMatrix.mul(vec4(positionView.mul(1 - layer * 0.0008), 1));
+}
+
 /** 폭이 2h인 띠가 화소를 덮는 만큼. w는 화소의 폭이라 멀리 있는 가는 선도 끊기지 않고 옅어진다. */
 const cover = (x: any, h: any, w: any) => clamp(min(x.add(w.mul(0.5)), h).sub(max(x.sub(w.mul(0.5)), float(h).negate())).div(max(w, 0.0001)), 0, 1);
 /** 되풀이되는 띠: 주기 p 가운데 2h만큼 */
@@ -282,27 +288,24 @@ export interface Street {
   stops: number[][];       // 정지선 [s, 쪽(동쪽이 +)]
   arms: number[][];        // 다른 길이 붙어 연석이 끊긴 구간 [s0, s1]
   pockets: number[][];     // 왼쪽으로 도는 차로 [s0, s1]
+  dry: number[][]; solid: number[][]; // 빗물받이와 맨홀을 두지 않는 구간 [s0, s1]. 둔 자리에는 모형(ground.ts의 irons)이 들어간다
 }
 /** 차도. 차선, 건널목, 빗물받이, 맨홀, 닳은 자국을 모두 그린다. lane은 (가운데에서 왼쪽으로 벗어난 거리, 길을 따라 잰 거리)다.
  *  규격은 우리나라 노면표시를 따랐다: 노란 중앙선, 흰 차선(칠 3 m, 빈 곳 5 m), 폭 45 cm의 건널목 줄, 정지선. o가 없으면 아스팔트만 깐다. */
 export function roadMaterial(o: Street | null) {
   const m = new MeshStandardNodeMaterial({ metalness: 0 }), lane = attribute('lane', 'vec2') as any, q = positionWorld.xz, at = q.div(2.2), main = !!o?.main;
-  m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -4;
+  pull(m, 1);
   const x = lane.x, s = lane.y, ax = abs(x), wx = fwidth(x), ws = fwidth(s), zero = float(0) as any;
   const within = (l: number[][]) => l.reduce((v, [a, b]) => max(v, step(a, s).mul(step(s, b))), zero);
   const blot = texture(noise, q.mul(0.021)).r, mid = texture(noise, q.mul(0.11)).r, fleck = texture(noise, q.mul(0.9)).a;
   // 바퀴가 지나는 자리는 닳아 매끈하고 밝으며, 그 사이에는 기름때가 앉는다.
   const from = main ? abs(ax.sub(5.25)).sub(1.625) : ax.sub(1.55), wheel = o ? exp(abs(abs(from).sub(0.78)).div(0.3).pow(2).negate()) : zero, oil = o ? exp(from.div(0.32).pow(2).negate()) : zero;
-  // 덧씌운 자리
-  const wide = main ? 3.25 : 3.1, lay = main ? x.sub(2) : x, cell = floor(s.div(9)).add(floor(lay.div(wide)).mul(53)).add(900), len = hash(cell.add(3)).mul(3).add(1.4);
-  const pat = o ? step(0.86, hash(cell)).mul(step(abs(fract(s.div(9)).sub(0.5)).mul(9), len)).mul(step(abs(fract(lay.div(wide)).sub(0.5)).mul(wide), hash(cell.add(8)).mul(0.6).add(0.8))) : zero;
-  const c1 = abs(texture(noise, q.mul(0.031).add(0.37)).r.sub(0.5)), crack = smoothstep(0.006, 0.0015, c1).mul(smoothstep(0.58, 0.72, texture(noise, q.mul(0.013).add(0.7)).r));
-  const seam = o ? max(cover(ax.sub(main ? 5.1 : 0.12), float(0.012), wx).mul(0.7), cover(abs(fract(s.div(48)).sub(0.5)).mul(48), float(0.02), ws).mul(0.8)) : zero;
   let col = mix(color('#6a6966'), color('#514f4d'), blot).mul(mid.mul(0.3).add(0.82)).mul(wheel.mul(0.13).add(1)).mul(float(1).sub(oil.mul(0.17))) as any;
-  col = mix(col, color('#3b3a39'), pat.mul(0.55)).mul(float(1).sub(max(crack.mul(0.32), seam))).mul(grain('asphalt', at));
-  let paint: any = zero, gut: any = zero, iron: any = zero;
+  col = col.mul(grain('asphalt', at)); // 새 섬의 도로라 덧씌운 자리, 이음매, 갈라진 금은 그리지 않는다
+  let paint: any = zero, gut: any = zero;
   if (o) {
-    const worn = smoothstep(0.16, 0.42, fleck.mul(0.55).add(mid.mul(0.45)).sub(wheel.mul(0.1)).add(0.06)), E = main ? 8.55 : 3.05, open = float(1).sub(within(o.gaps));
+    // 녹여 붙인 도료: 두툼하고 고르게 덮이며, 바퀴가 지나는 자리만 잔금처럼 조금 닳는다
+    const worn = float(1).sub(smoothstep(0.62, 0.8, fleck).mul(wheel.mul(0.3).add(0.06))), E = main ? 8.55 : 3.05, open = float(1).sub(within(o.gaps));
     const arm = within(o.arms).mul(step(0, x)), turn = within(o.pockets).mul(step(x, 0));
     const zebra = o.crossings.reduce((v, [c, h]) => max(v, cover(s.sub(c), float(h), ws)), zero).mul(every(x.add(0.45), 0.9, 0.225, wx)).mul(step(ax, main ? 8.6 : 4.6));
     const near = o.stops.reduce((v, [c]) => max(v, step(abs(s.sub(c)), 26)), zero);   // 정지선 앞에서는 차로를 바꾸지 못하게 실선이다
@@ -310,23 +313,24 @@ export function roadMaterial(o: Street | null) {
     const stop = o.stops.reduce((v, [c, e]) => max(v, cover(s.sub(c), float(0.2), ws).mul(step(main ? 1.9 : 0.15, x.mul(e))).mul(step(x.mul(e), E))), zero);
     const left = main ? cover(ax.sub(1.9), float(0.075), wx) : cover(ax, float(0.075), wx);
     const white = max(max(zebra, stop), max(max(lanes, edge), left.mul(turn)).mul(open)).mul(worn).mul(0.94), yellow = left.mul(float(1).sub(turn)).mul(open).mul(worn).mul(0.95);
-    col = mix(mix(col, color('#d6d4cc').mul(fleck.mul(0.2).add(0.86)), white), color('#d49a16').mul(fleck.mul(0.2).add(0.84)), yellow);
+    const coat = texture(noise, q.mul(3.1)).g.mul(0.07).add(mid.mul(0.06)).add(0.9).sub(wheel.mul(0.05));
+    col = mix(mix(col, color('#e6e4dc').mul(coat), white), color('#e6a714').mul(coat), yellow);
     // 길어깨의 콘크리트 물길과 빗물받이(20 m마다)
     const H = o.half; gut = smoothstep(H - 0.51, H - 0.49, ax).mul(float(1).sub(arm)).mul(main ? 1 : within([[H + 12, 1e6]]));
     const bed = mix(color('#96928a'), color('#78746c'), mid).mul(grain('concrete', q.div(2.7))).mul(float(1).sub(cover(fract(s).sub(0.5), float(0.008), ws).mul(0.5))).mul(smoothstep(H, H - 0.14, ax).mul(0.25).add(0.75));
-    const gz = fract(s.div(20)).sub(0.5).mul(20), gx = ax.sub(H - 0.25), inlet = cover(gz, float(0.5), ws).mul(cover(gx, float(0.2), wx)).mul(gut), slot = every(gz, 0.09, 0.024, ws).mul(cover(gx, float(0.165), wx)).mul(cover(gz, float(0.45), ws));
-    col = mix(mix(col, bed, gut), mix(color('#4a4744'), color('#090908'), slot), inlet);
-    // 맨홀 뚜껑(지름 65 cm)
-    const mc = floor(s.div(46).add(0.31)), mz = fract(s.div(46).add(0.31)).sub(0.5).mul(46), mx = x.sub(main ? select(hash(mc.add(60)).greaterThan(0.5), 6.9, -3.6) : float(1.5)), mr = vec2(mx, mz).length(), lid = smoothstep(0.34, 0.325, mr), rim = smoothstep(0.47, 0.45, mr).sub(lid);
-    const bump = every(mx, 0.07, 0.02, wx).mul(every(mz, 0.07, 0.02, ws));
-    col = mix(mix(col, color('#827e77'), rim.mul(0.8)), mix(color('#45413d'), color('#6b655e'), bump).mul(smoothstep(0.29, 0.31, mr).mul(0.5).add(0.8)), lid);
-    paint = max(white, yellow); iron = max(lid, inlet);
+    col = mix(col, bed, gut);
+    // 빗물받이(20 m마다)와 맨홀(46 m마다, 차로의 가운데)이 들어갈 자리를 뚫는다. 둘레에는 줄눈만 남는다.
+    const gz = abs(fract(s.div(20)).sub(0.5).mul(20)), gx = abs(ax.sub(H - 0.25)), pitAt = gut.mul(float(1).sub(within(o.dry)));
+    const mc = floor(s.div(46).add(0.31)), mz = fract(s.div(46).add(0.31)).sub(0.5).mul(46), mr = vec2(x.sub(main ? select(fract(mc.mul(0.5)).greaterThan(0.25), 6.875, -3.625) : float(1.5)), mz).length(), lidAt = float(1).sub(within(o.solid));
+    const hole = max(step(gz, 0.518).mul(step(gx, 0.218)).mul(pitAt), step(mr, 0.37).mul(lidAt));
+    const joint = max(step(gz, 0.528).mul(step(gx, 0.228)).mul(pitAt), smoothstep(0.392, 0.38, mr).mul(lidAt));
+    m.maskNode = hole.lessThan(0.5); col = col.mul(joint.mul(-0.6).add(1));
+    paint = max(white, yellow);
   }
   m.colorNode = col;
-  m.metalnessNode = iron.mul(0.6);
-  const n = fine ? relief('asphalt', at) : null, rough = float(0.9).sub(wheel.mul(0.12)).sub(paint.mul(0.25)).sub(iron.mul(0.4));
+  const n = fine ? relief('asphalt', at) : null, rough = float(0.9).sub(wheel.mul(0.12)).sub(paint.mul(0.28));
   if (n) {
-    const xy = n.xy.mul(2).sub(1), k = float(1).sub(max(paint.mul(0.6), max(gut, iron)));
+    const xy = n.xy.mul(2).sub(1), k = float(1).sub(max(paint.mul(0.72), gut));
     m.normalNode = transformNormalToView(normalize(normalWorldGeometry.add(vec3(xy.x, 0, xy.y).mul(k).mul(0.8))));
     m.roughnessNode = clamp(n.z.sub(MEAN.asphalt).mul(0.6).add(rough), 0.2, 1);
   } else m.roughnessNode = rough;
@@ -336,7 +340,7 @@ export function roadMaterial(o: Street | null) {
 /** 콘크리트 띠에 묻은 홈 레일. lane.x는 선로 가운데에서 벗어난 거리 */
 export function railMaterial() {
   const m = new MeshStandardNodeMaterial(), lane = attribute('lane', 'vec2') as any, q = positionWorld.xz, x = abs(lane.x).sub(0.7525), w = fwidth(lane.x), ws = fwidth(lane.y);
-  m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -8;
+  pull(m, 2);
   const head = cover(x, float(0.034), w), groove = cover(x.add(0.056), float(0.022), w), lip = cover(x.add(0.086), float(0.009), w), rubber = max(cover(x.sub(0.045), float(0.011), w), cover(x.add(0.104), float(0.01), w));
   const mid = texture(noise, q.mul(0.13)).r, rust = exp(abs(x.add(0.02)).mul(-9)).mul(0.5).mul(texture(noise, vec2(lane.y.mul(0.05), 0.3)).r.mul(0.7).add(0.5));
   const joint = cover(fract(lane.y.div(4)).sub(0.5).mul(4), float(0.012), ws).mul(0.55), edge = smoothstep(0.34, 0.27, abs(x)).mul(0.3).add(0.7);
@@ -387,7 +391,7 @@ function tramMaterial(name: string): NodeMaterial {
 /** 트램 밑의 그늘 */
 export function shadeMaterial() {
   const m = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false }), d = abs(uv().sub(0.5)).mul(2);
-  m.polygonOffset = true; m.polygonOffsetFactor = -5; m.polygonOffsetUnits = -20; m.colorNode = color('#000000');
+  pull(m, 5); m.colorNode = color('#000000');
   m.opacityNode = smoothstep(1, 0.5, d.x).mul(smoothstep(1, 0.8, d.y)).mul(0.72);
   return m;
 }
@@ -395,6 +399,17 @@ export function shadeMaterial() {
 /** 등이 비추지 않는 것: 연석과 분리대, 다리와 물가의 구조물, 기둥과 난간. 건물의 벽만 아래에서 비춘다. */
 const outdoor = new Map<string, NodeMaterial>();
 /** 바깥에 쓰는 재질. 햇빛과 하늘빛은 실시간이고, 밤에는 벽 아래쪽을 비추는 등을 흉내 낸다. */
+/** 포치 천장의 등이 바닥과 벽에 떨구는 빛. 등은 아래로만 비추고, 면이 기울고 멀수록 어두워진다. 등마다 [가운데 x, 높이, z, 길이의 반(x), 길이의 반(z), 세기, 서쪽 끝] */
+const PORCH = plan.canopies.map((c, i) => { const cx = (c.x0 + c.x1) / 2, cz = (c.z0 + c.z1) / 2, wide = c.x1 - c.x0 > c.z1 - c.z0; return i ? [cx, c.y0, cz, wide ? 0.6 : 0, wide ? 0 : 0.6, 1.5, c.y0 > 4 ? -24 : -99] : [0, c.y0, 16.24, 3.6, 0, 5.2, -99]; });
+function porchLight(): any {
+  const p = positionWorld, n = normalWorldGeometry; let sum: any = float(0);
+  for (const [x, y, z, hx, hz, k, west] of PORCH) {
+    const q = vec3(clamp(p.x, x - hx, x + hx), y, clamp(p.z, z - hz, z + hz)), d = q.sub(p), far = max(d.length(), 0.55), r2 = far.mul(far), l = d.div(far);
+    sum = sum.add(max(l.y, 0).mul(max(dot(n, l), 0)).div(r2).mul(k).mul(smoothstep(9, 5, far)).mul(step(west, p.x)));
+    sum = sum.add(step(0.5, n.y.negate()).mul(step(abs(p.y.sub(y)), 0.12)).mul(smoothstep(3.2, 0.4, d.xz.length())).mul(k * 0.018)); // 바닥에서 되비쳐 천장에 닿는 빛
+  }
+  return color('#ffdcae').mul(sum).mul(U.night);
+}
 export function outside(name: string, layer = 0) {
   const key = name + layer, old = outdoor.get(key);
   if (old) return old;
@@ -414,7 +429,7 @@ export function outside(name: string, layer = 0) {
     const shiny = (entry(name).metal ?? 0) > 0.3 || (entry(name).rough ?? 1) < 0.4;
     const aged = mix(blot.mul(shiny ? 0.12 : 0.42).add(1), float(1).sub(rain.mul(shiny ? 0.07 : 0.16)).sub(foot.mul(shiny ? 0 : 0.2)), wall);
     const a = albedo(name).mul(aged).toVar();
-    s.colorNode = a;
+    s.colorNode = a; s.emissiveNode = a.mul(porchLight());
     if (name === 'pylon' || name === 'cable') { // 마창대교: 4 m마다 이어 친 자국, 바닷물이 닿는 자리의 때, 밤에 상판과 기초의 등이 비추는 빛
       const h = q.y.add(4.6), lift = name === 'pylon' ? smoothstep(0.1, 0.03, abs(h.div(4).fract().sub(0.5)).mul(4)).mul(smoothstep(0.5, 0.15, fwidth(h))).mul(wall) : float(0);
       const tone = name === 'pylon' ? hash(floor(h.div(4).add(0.5)).add(500)).mul(0.07).add(0.95).mul(lift.mul(-0.16).add(1)).mul(mix(0.62, 1, smoothstep(0.4, 3.2, h))) : float(1);
@@ -430,17 +445,17 @@ export function outside(name: string, layer = 0) {
     if (name === 'machroad') s.emissiveNode = a.mul(color('#ffdfb4')).mul(U.night).mul(0.35);
     if (name === 'zinc' && fine) { const seam = floor(along.div(0.93)); s.roughnessNode = float(0.42).add(hash(seam.add(3000)).mul(0.14)).add(blot.mul(0.2)); s.colorNode = a.mul(hash(seam.add(1000)).mul(0.14).add(0.93)); }
     if (name.startsWith('tact')) { const d = tactile(name === 'tactedge' ? 'edge' : name === 'tactx' ? 'x' : name === 'tactz' ? 'z' : 'dot'); s.colorNode = d.a; s.roughnessNode = d.rough; s.normalNode = transformNormalToView(name === 'tactedge' ? d.normal : turned(d.normal)); }
-    if (layer) { m.polygonOffset = true; m.polygonOffsetFactor = -layer; m.polygonOffsetUnits = -layer * 4; }
+    if (layer) pull(m, layer);
   }
   m.shadowSide = 2;
   outdoor.set(key, m);
   return m;
 }
 
-/** 풀밭의 색. 바닥과 풀포기가 같은 값을 쓴다. */
+/** 풀밭의 색. 짧게 깎은 잔디라 따로 선 풀포기는 두지 않는다. */
 export const lawnTint = (p: any) => {
   const spots = texture(noise, p.mul(0.006)).r, mid = texture(noise, p.mul(0.037)).r, dry = smoothstep(0.42, 0.75, spots.mul(0.6).add(mid.mul(0.4)));
-  return mix(color('#66723c'), color('#97895a'), dry).mul(mid.mul(0.35).add(0.82));
+  return mix(color('#6a7f3c'), color('#8d8b50'), dry).mul(mid.mul(0.35).add(0.82));
 };
 /** hole이 있으면 G가 비어 있는 자리(차도와 낮춘 보도)를 뚫는다. */
 export function grassMaterial(hole = false) {
@@ -565,6 +580,8 @@ export function tactileFloor(room: Room, kind: Tact, on: number[][]) {
 
 /** 실내에서 움직이거나 되풀이되는 것(문, 키오스크, 좌석). 방의 평균 빛으로 비춘다. face가 있으면 문의 안쪽 면은 그 방의 빛을 받아 상영관 불이 꺼지면 함께 어두워지고, out이면 바깥 면은 하늘과 벽등의 빛을 받는다. */
 export function probe(room: Room, name: string, face?: { room: Room; out: boolean; axis: string; at: number; dir: number }, flat = false): MeshBasicNodeMaterial {
+  if (name === 'clear') return paneGlass(isHall(room));
+  if (entry(name).emit) { const m = new MeshBasicNodeMaterial({ fog: false }); m.colorNode = color(entry(name).color).mul(isHall(room) ? 0.9 : 1.7); return m; }
   const m = new MeshBasicNodeMaterial({ fog: false }), a = albedo(name).toVar(), n = normalWorld, metal = fine ? entry(name).metal ?? 0 : 0;
   let light: any;
   if (isHall(room)) {
@@ -575,6 +592,21 @@ export function probe(room: Room, name: string, face?: { room: Room; out: boolea
   m.colorNode = a.mul(1 - metal * 0.9).mul(light).add(reflection(room, n, float(entry(name).rough ?? 0.6), f0Of(name, a)).mul(isHall(room) ? 0.35 : 1));
   if (face?.out) m.colorNode = a.mul(color('#f1efe9').mul(dot(U.sky, vec3(0.3, 0.5, 0.2)).mul(0.42)).add(U.sunColor.mul(max(dot(n, U.sun), 0)).mul(0.12)).add(color('#ffc890').mul(U.night).mul(0.06)));
   if (face) { const o = (face.axis === 'x' ? positionWorld.x : positionWorld.z).sub(face.at).mul(face.dir); m.colorNode = mix(m.colorNode as any, probe(face.room, name, undefined, isHall(face.room)).colorNode as any, step(-0.14, o).mul(step(o, 0.3))); }
+  return m;
+}
+
+/** 진열장과 승강기의 얇은 유리. 비스듬히 볼수록 조금 더 보인다. */
+function paneGlass(dark = false) { // 어두운 방에서는 유리에 비칠 것이 없어 거의 보이지 않는다
+  const m = new MeshBasicNodeMaterial({ fog: false, transparent: true, side: 2, depthWrite: false }), v = normalize(cameraPosition.sub(positionWorld));
+  m.colorNode = dark ? color('#e9e2d6').mul(U.house.mul(0.3).add(0.03)) : color('#e6efed').mul(0.9); m.opacityNode = pow(float(1).sub(abs(dot(normalWorld, v))), 3).mul(dark ? 0.3 : 0.4).add(dark ? 0.035 : 0.07);
+  return m;
+}
+/** 제 등을 가진 것(승강기). 방의 불이 어두워도 단추와 바닥이 보일 만큼 밝다. */
+export function litProbe(room: Room, name: string) {
+  const m = probe(room, name);
+  if (name === 'clear' || entry(name).emit) return m;
+  const n = normalWorld, metal = entry(name).metal ?? 0;
+  m.colorNode = (m.colorNode as any).add(albedo(name).mul(1 - metal * 0.55).mul(color('#ffe9d2')).mul(n.y.mul(0.35).add(abs(n.z).mul(0.12)).add(0.5)).mul(U.house.mul(0.5).add(0.1)));
   return m;
 }
 

@@ -159,17 +159,6 @@ def tree(name):
         tp, tn, tu, tf, img = trunk[0]; np.savez(f'{ROOT}/build/trunk-{name}.npz', p=tp, u=tu, f=tf)
         Image.fromarray((srgb(np.asarray(img)[..., :3]) * 255).astype(np.uint8)).resize((512, 512), Image.LANCZOS).save(f'{ROOT}/public/tree/{name}-bark.webp', quality=75)
     json.dump({'cards': cards, 'r': round(R, 3), 'h': round(H, 3)}, open(f'{ROOT}/build/tree-{name}.json', 'w'))
-def grass():
-    """풀포기 여덟 가지를 옆에서 찍은 그림 한 장"""
-    g = Gltf('grass_medium_01'); W = np.zeros((512, 4096, 7), np.float32); V = np.zeros((512, 4096, 1), np.float32)
-    for k, kinds in enumerate((('large_a', 'mid_a'), ('large_c', 'tall_a'), ('mid_a', 'mid_b', 'small_a'), ('large_b', 'tall_b'), ('mid_c', 'tall_c', 'mid_b'), ('large_a', 'large_c'), ('mid_a', 'mid_c', 'tall_a'), ('large_b', 'small_b', 'mid_b'))):
-        q, v = [], []
-        for t in kinds:
-            for _, p, n, u, f, img in g.parts(f'grass_medium_01_{t}'):
-                a, b, c, _ = scatter(p, n, u, f, img, (1, 1, 1), 1, 900000); a = a + [rng.uniform(-.05, .05), .005, 0]
-                q.append(a); v.append(np.concatenate([c, b * .3 + (0, .9, 0), np.clip(a[:, 1:2] / .14, 0, 1) * .75 + .25], 1).astype(np.float32))
-        q, v = np.concatenate(q), np.concatenate(v); a, b = splat((q[:, 0] / .4 + .5) * 512, (1 - q[:, 1] / .32) * 512, -q[:, 2], 512, 512, v); W[:, k * 512:k * 512 + 512] = a; V[:, k * 512:k * 512 + 512] = b
-    finish(W, V, 4, f'{ROOT}/public/tree/grass', 128)
 if __name__ == '__main__':
     os.makedirs(f'{ROOT}/public/tree', exist_ok=True); os.makedirs(f'{ROOT}/build', exist_ok=True)
-    for n in sys.argv[2:] or [*T, 'grass']: grass() if n == 'grass' else tree(n)
+    for n in sys.argv[2:] or T: tree(n)

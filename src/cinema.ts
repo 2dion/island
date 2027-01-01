@@ -5,9 +5,9 @@ import {
 } from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { color, mix, texture, uniform } from 'three/tsl';
-import { arrowMaterial, baked, beamMaterial, clearGlass, curtainMaterial, outside, probe, ROOMS, tactileFloor, U, type Room } from './look';
+import { arrowMaterial, litProbe, baked, beamMaterial, clearGlass, curtainMaterial, outside, probe, ROOMS, tactileFloor, U, type Room } from './look';
 import { put, scatter, type Part } from './models';
-import { doorY, buildSeating, buildTactile, buildWindows, floorAt, hallOf, HALLS, isHall, lift, LIFT, liftGates, onLift, plan, roomAt, split, POST, swing, type HallId, type Point, type RoomId } from './plan';
+import { callers, doorY, buildSeating, buildTactile, buildWindows, floorAt, hallOf, HALLS, isHall, lift, LIFT, liftGates, onLift, plan, roomAt, split, POST, swing, type HallId, type Point, type RoomId } from './plan';
 import { poster } from './poster';
 import { firstLines, meta, type nextOf, type Post } from './posts';
 import { FONT } from './type';
@@ -71,6 +71,13 @@ function floorLight(parts: Part[], mat: string, p: Point): number[][] {
   throw new Error(`${mat} 바닥을 찾지 못했다`);
 }
 
+/** 휠체어를 탄 사람 */
+function wheelchair(c: CanvasRenderingContext2D, x: number, y: number, k: number) {
+  c.save(); c.translate(x, y); c.scale(k, k); c.strokeStyle = c.fillStyle; c.lineWidth = 11; c.lineCap = c.lineJoin = 'round';
+  c.beginPath(); c.arc(42, 14, 10, 0, 7); c.fill(); c.beginPath(); c.moveTo(42, 34); c.lineTo(45, 66); c.lineTo(74, 66); c.lineTo(88, 98); c.moveTo(43, 46); c.lineTo(66, 50); c.stroke();
+  c.lineWidth = 8; c.beginPath(); c.arc(46, 78, 32, -2.2, 0.75, true); c.stroke(); c.restore();
+}
+
 interface Door { d: (typeof plan.doors)[number]; leaves: Object3D[]; turn: number; open: number }
 
 export class Cinema {
@@ -94,8 +101,7 @@ export class Cinema {
   onDoor: () => void = () => {};
   private kiosk = new Panel(512, 788, false);
   private schedule = new Panel(1280, 440);
-  private posters = plan.boards.posters.x.map(() => new Panel(420, 600));
-  private wall = plan.boards.wall.x.map(() => new Panel(512, 734));
+  private posters = plan.boards.posters.x.map(() => new Panel(512, 734));
   private stills = plan.lobby.stills.x.map(() => new Panel(256, 366));
   private menu = new Panel(1488, 197);
   private echo = plan.boards.echo.z.map(() => new Panel(1056, 528));
@@ -168,16 +174,27 @@ export class Cinema {
       st.beam = new Mesh(g, beamMaterial(h)); st.beam.frustumCulled = false; st.beam.renderOrder = 8; st.beam.visible = false; this.rooms[h].add(st.beam);
     }
     const l = plan.lift, g = this.liftParts = new Group(); g.position.set((l.x0 + l.x1) / 2, 0, (l.z0 + l.z1) / 2);
-    put(g, parts.lift, (m) => probe('hall', m)); this.rooms.hall.add(g);
+    const look = (m: string) => litProbe('hall', m); put(g, parts.lift, look); this.rooms.hall.add(g);
     // 아래층 문은 통로를 막지 않게 벽을 따라 미닫이로, 위층 문은 제자리에서 한쪽으로 접혀 열린다. 바닥이 그 층에 와 있고 사람이 다가올 때만 열린다.
     liftGates.forEach((b, i) => {
-      const q = new Group(); put(q, parts.gate, (m) => probe('hall', m)); this.rooms.hall.add(q);
+      const q = new Group(); put(q, parts.gate, look); this.rooms.hall.add(q);
       const long = (l.z1 - l.z0) / (l.x1 - l.x0); q.position.set(b.x0 + (i ? 0.05 : -0.04), b.y0, b.z0); q.rotation.y = -Math.PI / 2; q.scale.x = long;
       // 칸의 문. 바닥에 붙어 함께 움직이고, 한쪽으로 접힌다. 층의 문과 함께 열리고, 둘 다 닫혀야 움직인다.
       const car = this.gates[0]?.car ?? new Group(), wide = long * 0.97, hx = (l.x1 - l.x0) / 2 - 0.02, hz = (l.z1 - l.z0) / 2 - 0.02;
-      if (!i) { put(car, parts.gate, (m) => probe('hall', m)); g.add(car); car.scale.x = wide; car.position.set(-hx + 0.14, 0, -hz); car.rotation.y = -Math.PI / 2; }
+      if (!i) { put(car, parts.gate, look); g.add(car); car.scale.x = wide; car.position.set(-hx + 0.14, 0, -hz); car.rotation.y = -Math.PI / 2; }
       this.gates.push({ q, car, wide, y: b.y0, open: 0, x: l.x0, z: LIFT[1] });
     });
+    // 층마다 벽에 단 부르는 단추. 아래층은 문 오른쪽 벽, 위층은 내리는 자리 곁의 뒷벽이다. 단추의 가운데가 바닥에서 1 m 안쪽이라 앉아서도 닿는다.
+    const mark = (w: number, h: number, draw: Draw, to: Object3D, x: number, y: number, z: number, turn = Math.PI) => { const p = new Panel(w, h); p.draw(draw); const m = new MeshBasicNodeMaterial({ fog: false, transparent: true }); const t = texture(p.tex); m.colorNode = t.rgb; m.opacityNode = t.a; const q = new Mesh(new PlaneGeometry(0.1 * (w / 128), 0.1 * (h / 128)), m); q.position.set(x, y, z); q.rotation.y = turn; q.renderOrder = 1; to.add(q); };
+    const arrow = (up: boolean, ink: string): Draw => (c, w, h) => { c.clearRect(0, 0, w, h); c.fillStyle = ink; c.beginPath(); const y = (v: number) => (up ? v : h - v); c.moveTo(w / 2, y(h * 0.3)); c.lineTo(w * 0.72, y(h * 0.66)); c.lineTo(w * 0.28, y(h * 0.66)); c.closePath(); c.fill(); };
+    callers.forEach((b) => {
+      const q = new Group(); put(q, parts.caller, look); q.position.set(b.x, b.y, b.z); q.rotation.y = b.turn; this.rooms.hall.add(q);
+      mark(170, 190, (c, w, h) => { c.clearRect(0, 0, w, h); c.fillStyle = '#1d1b19'; wheelchair(c, 42, 8, 0.95); c.textAlign = 'center'; write(c, b.y > 2 ? '내려가기' : '올라가기', w / 2, 142, w, 36, 1); }, q, 0, 0.075, -0.0185);
+      mark(64, 64, arrow(b.y < 2, '#1d1b19'), q, 0, -0.045, -0.0335);
+    });
+    const face = (l.z1 - l.z0) / 2 - 0.02 - 0.114;
+    mark(64, 64, arrow(true, '#1d1b19'), g, 0, 1.04, face - 0.0135); mark(64, 64, arrow(false, '#1d1b19'), g, 0, 0.94, face - 0.0135);
+    [[1.04, '올라가기'], [0.94, '내려가기'], [0.82, '멈춤']].forEach(([y, t]) => mark(96, 44, (c, w, h) => { c.clearRect(0, 0, w, h); c.fillStyle = '#fff'; write(c, t as string, 0, 10, w, 23, 1); }, g, -0.085, y as number, face - 0.002));
   }
 
   /** 비상구 표지와 방 이름. 표지는 불이 꺼져도 켜져 있다. */
@@ -215,11 +232,7 @@ export class Cinema {
     name('퇴장 통로', 1.6, 0.42, plan.doors.find((d) => d.id === 'exit')!, 1, 2.92, 0.09);
     // 대피 공간: 상영관 쪽과 안쪽의 불 켜진 표지, 기다리는 법, 인터폰, 승강기의 비상 전원
     const R = plan.refuge, fire = plan.doors.find((d) => d.id === 'refuge')!;
-    const chair = (c: CanvasRenderingContext2D, x: number, y: number, k: number) => { // 휠체어를 탄 사람
-      c.save(); c.translate(x, y); c.scale(k, k); c.strokeStyle = c.fillStyle; c.lineWidth = 11; c.lineCap = c.lineJoin = 'round';
-      c.beginPath(); c.arc(42, 14, 10, 0, 7); c.fill(); c.beginPath(); c.moveTo(42, 34); c.lineTo(45, 66); c.lineTo(74, 66); c.lineTo(88, 98); c.moveTo(43, 46); c.lineTo(66, 50); c.stroke();
-      c.lineWidth = 8; c.beginPath(); c.arc(46, 78, 32, -2.2, 0.75, true); c.stroke(); c.restore();
-    };
+    const chair = wheelchair;
     const glow = (p: Panel, k = 1.15) => { const m = new MeshBasicNodeMaterial({ fog: false }); m.colorNode = texture(p.tex).rgb.mul(k); return m; };
     const safe = new Panel(640, 224); safe.draw((c, w, h) => { c.fillStyle = '#0a7a45'; c.fillRect(0, 0, w, h); c.fillStyle = '#f4fff8'; chair(c, 34, 44, 1.25); write(c, '대피 공간', 190, 62, 440, 92, 1); });
     put('hall', glow(safe), 0.77, 0.27, fire, 1, R.top + fire.h + 0.26, 0.06);
@@ -332,8 +345,7 @@ export class Cinema {
     nm.colorNode = mix(color('#3a332c'), color('#ffe4bd').mul(1.7), U.night);
     const { schedule: s, posters: p, echo: e } = plan.boards, t = plan.wall / 2;
     this.board('lobby', this.schedule, s.x1 - s.x0, s.y1 - s.y0, (s.x0 + s.x1) / 2, (s.y0 + s.y1) / 2, t + 0.085, 0, 0.95);
-    p.x.forEach((x, i) => this.board('lobby', this.posters[i], p.w, p.y1 - p.y0, x, (p.y0 + p.y1) / 2, t + 0.095, 0, 0.8));
-    this.wall.forEach((panel, i) => { const W = plan.boards.wall; this.board('lobby', panel, W.w, W.y1 - W.y0, W.x[i], (W.y0 + W.y1) / 2, t + 0.115, 0, 0.85); });
+    p.x.forEach((x, i) => this.board('lobby', this.posters[i], p.w, p.y1 - p.y0, x, (p.y0 + p.y1) / 2, t + 0.095, 0, 0.85));
     const L = plan.lobby, M = L.menu;
     this.stills.forEach((panel, i) => this.board('lobby', panel, L.stills.w, L.stills.y1 - L.stills.y0, L.stills.x[i], (L.stills.y0 + L.stills.y1) / 2, 14 - t - 0.03, Math.PI, 0.72)); // 남쪽 창 사이의 작은 포스터
     this.menu.draw((c, w, h) => {
@@ -381,9 +393,9 @@ export class Cinema {
       if (!posts.length) { c.fillStyle = '#b9b0a0'; write(c, '아직 걸린 글이 없어요', 44, y, w, 34, 1, 400); }
     });
     // 포스터는 글 제목으로 새로 그린 것이다. 실제 영화의 포스터를 쓰지 않는다.
-    [...this.posters, ...this.wall, ...this.stills].forEach((panel, i) => panel.draw((c, w, h) => {
+    [...this.posters, ...this.stills].forEach((panel, i) => panel.draw((c, w, h) => {
       const p = posts[i];
-      if (p) return poster(c, p, 0, 0, w, h);
+      if (p) return poster(c, p, 0, 0, w, h, i);
       c.fillStyle = '#26231f'; c.fillRect(0, 0, w, h); c.fillStyle = '#8f8676'; write(c, '다음 글을 기다리는 자리', 32, h - 118, w - 64, 27, 2, 400);
     }));
     this.setEcho(null);
