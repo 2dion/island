@@ -6,8 +6,8 @@ export interface Part { mat: string; geo: BufferGeometry; at: Matrix4 }
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 
 /** GLB에서 이름마다 조각(재질 이름, 모양, 자리)을 꺼낸다. 재질은 look.ts에서 새로 입힌다. */
-export async function loadParts(name: string): Promise<Record<string, Part[]>> {
-  const { scene } = await loader.loadAsync(`./model/${name}.glb`);
+export async function readParts(file: ArrayBuffer): Promise<Record<string, Part[]>> {
+  const { scene } = await loader.parseAsync(file, '');
   scene.updateMatrixWorld(true);
   const out: Record<string, Part[]> = {};
   for (const node of scene.children as Object3D[]) {

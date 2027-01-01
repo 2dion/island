@@ -28,10 +28,10 @@ def material(name):
 
 class Mesh:
     def __init__(self, name):
-        self.name, self.v, self.f, self.m, self.uv = name, [], [], [], []
+        self.name, self.v, self.f, self.m, self.uv, self.nor, self.shade = name, [], [], [], [], {}, None
 
-    def quad(self, pts, mat, uv=None):
-        """pts는 바깥에서 볼 때 반시계 방향."""
+    def quad(self, pts, mat, uv=None, nor=None):
+        """pts는 바깥에서 볼 때 반시계 방향. nor는 매끈한 곡면에 쓸 점마다의 법선."""
         a, b, c = Vector(pts[0]), Vector(pts[1]), Vector(pts[2])
         n = (b - a).cross(c - a)
         if n.length < 1e-9: return
@@ -45,6 +45,7 @@ class Mesh:
         self.v += [tuple(p) for p in pts]
         self.f.append(tuple(range(i, i + len(pts))))
         self.m.append(mat); self.uv.append(uv)
+        if nor: self.nor[len(self.f) - 1] = nor
 
     def rect(self, axis, at, a0, a1, b0, b1, mat, sign=1):
         """축에 수직인 네모. axis x면 (z, y), y면 (x, z), z면 (x, y) 범위."""
@@ -148,7 +149,16 @@ class Mesh:
         me.polygons.foreach_set('material_index', [idx[m] for m in self.m])
         uv = me.uv_layers.new(name='UVMap')
         uv.data.foreach_set('uv', [c for face in self.uv for p in face for c in p])
-        me.validate(clean_customdata=False)
+        if self.shade:   # 점마다 구석진 정도(0 어두움, 1 트임)
+            col = me.color_attributes.new(name='shade', type='BYTE_COLOR', domain='CORNER')
+            col.data.foreach_set('color', [c for face in self.shade for v in face for c in (v, v, v, 1)])
+        if self.nor:
+            flat = []
+            for i, p in enumerate(me.polygons):
+                n = self.nor.get(i)
+                flat += [to(q) for q in n] if n else [tuple(p.normal)] * len(p.vertices)
+            me.polygons.foreach_set('use_smooth', [True] * len(me.polygons)); me.normals_split_custom_set(flat)
+        else: me.validate(clean_customdata=False)
         ob = bpy.data.objects.new(self.name, me)
         bpy.context.scene.collection.objects.link(ob)
         return ob
@@ -157,6 +167,6 @@ def export(path, objs):
     bpy.ops.object.select_all(action='DESELECT')
     for o in objs: o.select_set(True)
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', use_selection=True, export_yup=True, export_materials='EXPORT',
-                              export_image_format='NONE', export_animations=False, export_normals=True, export_texcoords=True)
+                              export_image_format='NONE', export_animations=False, export_normals=True, export_texcoords=True, export_vertex_color='ACTIVE' if any(o.data.color_attributes for o in objs) else 'NONE')
     tris = sum(len(p.vertices) - 2 for o in objs for p in o.data.polygons)
     print(f'{os.path.basename(path)}: 삼각형 {tris}, {os.path.getsize(path) // 1024} KB')

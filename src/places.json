@@ -1,10 +1,10 @@
 [
-  { "id": "cinema", "name": "시네마테크", "topic": "영화와 영상", "at": [0, -14], "half": [24.2, 28.2], "front": [0, 24], "yaw": 0 },
-  { "id": "convention", "name": "컨벤션 센터", "topic": "프로젝트", "at": [205, 50], "half": [66, 34], "front": [128, 50], "yaw": -90 },
-  { "id": "library", "name": "도서관", "topic": "생각과 아카이브", "at": [96, -140], "half": [31, 23], "front": [96, -104], "yaw": 0 },
-  { "id": "museum", "name": "미술관", "topic": "사진", "at": [104, -290], "half": [38, 24], "front": [54, -288], "yaw": -90 },
-  { "id": "observatory", "name": "전망대", "topic": "전체 검색", "at": [48, -452], "half": [15, 15], "front": [48, -424], "yaw": 0 },
-  { "id": "arena", "name": "메가 아레나", "topic": "음악", "at": [232, 290], "half": [60, 60], "front": [158, 290], "yaw": -90 },
-  { "id": "wellness", "name": "웰니스 센터", "topic": "운동", "at": [20, 392], "half": [46, 27], "front": [20, 350], "yaw": 180 },
-  { "id": "port", "name": "여객 터미널", "topic": "여행", "at": [366, 200], "half": [17, 48], "front": [336, 200], "yaw": -90 }
+  { "id": "cinema", "name": "시네마테크", "topic": "영화와 영상", "at": [9.7, -14], "half": [29, 28.4], "front": [0, 24], "yaw": 0 },
+  { "id": "convention", "name": "컨벤션 센터", "topic": "프로젝트", "at": [165, 50], "half": [66, 34], "front": [88, 50], "yaw": -90 },
+  { "id": "library", "name": "도서관", "topic": "생각과 아카이브", "at": [56, -140], "half": [31, 23], "front": [56, -104], "yaw": 0 },
+  { "id": "museum", "name": "미술관", "topic": "사진", "at": [64, -290], "half": [38, 24], "front": [14, -288], "yaw": -90 },
+  { "id": "observatory", "name": "전망대", "topic": "전체 검색", "at": [8, -452], "half": [15, 15], "front": [8, -424], "yaw": 0 },
+  { "id": "arena", "name": "메가 아레나", "topic": "음악", "at": [-50, 590], "half": [60, 60], "front": [-50, 516], "yaw": 180, "turn": -90 },
+  { "id": "wellness", "name": "웰니스 센터", "topic": "운동", "at": [-20, 392], "half": [46, 27], "front": [-20, 350], "yaw": 180 },
+  { "id": "port", "name": "여객 터미널", "topic": "여행", "at": [326, 200], "half": [17, 48], "front": [296, 200], "yaw": -90 }
 ]

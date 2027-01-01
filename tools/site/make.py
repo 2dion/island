@@ -9,10 +9,10 @@ from shapely.geometry import LineString, Polygon
 
 ROOT = os.path.join(os.path.dirname(__file__), '..', '..')
 LAT0, LON0 = 35.18559946875, 128.5703435375            # 섬 윤곽의 평균점
-OX, OZ = 30, 70                                         # 시네마테크를 섬의 (-30, -70)에 둔다
+OX, OZ = -10, 70                                        # 시네마테크를 섬의 (10, -70)에 둔다
 KX, KZ = 111320 * math.cos(math.radians(LAT0)), 110950
 SEA = -4.6
-STEP, HALF = 110, 7150
+STEP, HALF, X0 = 110, 7150, -40                         # 산 격자의 가운데는 (-40, 0)
 
 nodes, ways = {}, {}
 for f in glob.glob(os.path.join(ROOT, 'build/raw/*.osm')):
@@ -40,8 +40,8 @@ road = list(LineString(road).simplify(0.6).coords)
 # 육지: 서쪽 해안선을 이어 붙이고 먼 서쪽에서 닫는다. 동쪽은 만 건너편.
 west = line('563718797') + line('563718809')[1:] + line('1290402267')[1:]
 west = list(LineString(west).simplify(3).coords)
-west += [(1500, -3600), (-3000, -3600), (-3000, 1900), (200, 1900)]
-east = list(LineString(line('22782310') + line('477636516')[1:]).simplify(5).coords) + [(4600, 2900), (4600, -3600), (1500, -3600)]
+west += [(1460, -3600), (-3040, -3600), (-3040, 1900), (160, 1900)]
+east = list(LineString(line('22782310') + line('477636516')[1:]).simplify(5).coords) + [(4560, 2900), (4560, -3600), (1460, -3600)]
 
 dem = rasterio.open(os.path.join(ROOT, 'build/raw/dem.tif'))
 Z = dem.read(1)
@@ -85,7 +85,7 @@ for s in streets:
             off = 5.4 + l / 2 + rng.uniform(0, 2)
             x, z = a.x - dz * side * off, a.y + dx * side * off
             q = Polygon([(x + dx * u * w / 2 - dz * v * l / 2, z + dz * u * w / 2 + dx * v * l / 2) for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
-            if math.hypot(x, z) > 1500 or not land.buffer(-14).contains(q) or any(taken[i].intersects(q) for i in tree.query(q)) or any(m.distance(q) < 1.2 for m in mine[-400:]): continue
+            if math.hypot(x + 40, z) > 1500 or not land.buffer(-14).contains(q) or any(taken[i].intersects(q) for i in tree.query(q)) or any(m.distance(q) < 1.2 for m in mine[-400:]): continue
             mine.append(q); base = max(-2.2, float(np.percentile(heights(x, z, 1), 20)) + SEA)
             if base < 60: homes.append([round(x), round(z), round(math.degrees(math.atan2(dz, dx))) % 180, round(w), round(l), round(h, 1), round(base)])
         d += 14
@@ -95,10 +95,10 @@ n = 2 * HALF // STEP + 1
 grid = []
 for j in range(n):
     for i in range(n):
-        x, z = -HALF + i * STEP, -HALF + j * STEP
+        x, z = X0 - HALF + i * STEP, -HALF + j * STEP
         h = heights(x, z, 1)
         v = float(np.percentile(h, 25)) if h.max() < 60 else float(h.mean())
-        near = math.hypot(x - 60, z - 70) < 900 and v < 25
+        near = math.hypot(x - 20, z - 70) < 900 and v < 25
         grid.append(-12 if v < 1.2 or near else round(v + SEA))
 
 out = {
@@ -106,7 +106,7 @@ out = {
     'sea': SEA, 'outline': rnd(outline), 'road': rnd(road),
     'land': [rnd(west, 0), rnd(east, 0)],
     'machang': [[round((lon - LON0) * KX + OX), round(-(lat - LAT0) * KZ + OZ)] for lat, lon in ((35.1613, 128.5908), (35.1649, 128.5978))],
-    'town': town, 'homes': homes, 'hills': {'step': STEP, 'half': HALF, 'y': grid},
+    'town': town, 'homes': homes, 'hills': {'step': STEP, 'half': HALF, 'x': X0, 'y': grid},
 }
 with open(os.path.join(ROOT, 'src/site.json'), 'w') as f:
     json.dump(out, f, ensure_ascii=False, separators=(',', ':'))

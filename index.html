@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>2dion Island</title>
-<meta name="description" content="마산 앞바다의 섬을 걸어 다니며 글을 읽는 3D 블로그. 시네마테크의 키오스크에서 글을 고르고, 상영관 자리에 앉아 스크린에서 읽고, 여운 길로 나옵니다.">
+<meta name="description" content="마산 앞바다의 섬을 걸어 다니며 글을 읽는 3D 블로그. 시네마테크의 키오스크나 서가에서 글을 고르고, 상영관 자리에 앉아 스크린에서 읽고, 퇴장 통로를 지나 로비로 돌아옵니다.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#c3d6e4">
 <link rel="icon" href="data:,">
@@ -12,21 +12,35 @@
 <canvas id="view" aria-hidden="true"></canvas>
 <header>
   <h1>2dion Island</h1>
-  <p id="where">불러오는 중</p>
-  <button id="mapButton" type="button">섬 지도</button>
-  <button id="menuButton" type="button" aria-expanded="false" aria-controls="menu">설정</button>
+  <p id="where" role="status">불러오는 중</p>
+  <button id="menuButton" type="button" aria-expanded="false" aria-controls="menu"><span class="wide">설정</span><span class="slim">메뉴</span></button>
 </header>
+<button id="mapButton" type="button" aria-label="섬 지도"><canvas id="mini" aria-hidden="true"></canvas></button>
 <section id="menu" hidden aria-label="설정">
   <label for="when">시간 <select id="when"><option value="now">마산의 지금</option><option value="day">낮</option><option value="dusk">해 질 녘</option><option value="night">밤</option></select></label>
-  <label for="height">눈높이 <select id="height"><option value="1.6">서서</option><option value="1.2">휠체어나 어린이</option></select></label>
+  <label for="height">눈높이 <select id="height"><option value="stand">서서</option><option value="child">어린이</option><option value="wheel">휠체어</option></select> <small>휠체어는 계단과 턱으로 가지 않고 휠체어석 표를 받습니다</small></label>
+  <label for="text">글자 크기 <select id="text"><option value="1">보통</option><option value="1.25">크게</option><option value="1.5">더 크게</option><option value="2">아주 크게</option></select></label>
+  <label for="speed">걷는 빠르기 <select id="speed"><option value="0.45">천천히</option><option value="1">보통</option><option value="1.5">빠르게</option></select></label>
+  <label for="quality">화질 <select id="quality"><option value="auto">기기에 맞게</option><option value="high">높음</option><option value="mid">보통</option><option value="low">가벼움</option></select></label>
   <label><input type="checkbox" id="calm"> 동작 줄이기 <small>걷는 대신 바로 옮겨 갑니다</small></label>
-  <p class="help">컴퓨터: W A S D나 화살표로 걷고, 끌어서 둘러봅니다. Shift를 누르면 빨리 걷습니다. 휴대폰: 왼쪽 아래를 밀어 걷고, 다른 곳을 밀어 둘러봅니다.</p>
+  <label><input type="checkbox" id="sharp"> 또렷한 화면 <small>바탕과 글자의 차이를 크게 하고 테두리를 두릅니다</small></label>
+  <label><input type="checkbox" id="padOn"> 화면 단추로 걷기 <small>밀거나 끌지 않고 단추를 눌러 걷고 돌아봅니다</small></label>
+  <label><input type="checkbox" id="sound"> 소리 <small>발소리, 문, 상영이 시작되는 소리</small></label>
+  <p class="help">컴퓨터: 위아래 화살표로 걷고 좌우 화살표로 돌아봅니다. W A S D로도 걷고, Page Up과 Page Down으로 위아래를 봅니다. 끌어서 둘러봐도 됩니다. Shift를 누르면 빨리 걷고, E는 카드의 첫 단추입니다. 휴대폰: 화면 왼쪽을 밀어 걷고, 오른쪽을 밀어 둘러봅니다. 왼쪽을 끝까지 밀면 빨리 걷습니다.</p>
+  <p class="pair"><button id="toText" type="button">글만 보기</button></p>
   <p id="stats"></p>
   <details><summary>자료 출처</summary><p id="credits"></p></details>
 </section>
 <div id="stick" aria-hidden="true"><i></i></div>
-<main id="card" aria-live="polite">
-  <p id="cardText"></p>
+<div id="pad" role="group" aria-label="걷기 단추" hidden>
+  <button type="button" data-go="KeyW" aria-label="앞으로">↑</button>
+  <button type="button" data-go="ArrowLeft" aria-label="왼쪽으로 돌기">↺</button>
+  <button type="button" data-go="KeyS" aria-label="뒤로">↓</button>
+  <button type="button" data-go="ArrowRight" aria-label="오른쪽으로 돌기">↻</button>
+</div>
+<div id="hint" aria-hidden="true"><span>여기를 밀어 걷기</span><span>여기를 밀어 둘러보기</span></div>
+<main id="card">
+  <p id="cardText" role="status"></p>
   <div id="cardButtons"></div>
 </main>
 <dialog id="kiosk" aria-labelledby="kioskTitle">
@@ -42,10 +56,11 @@
   <div class="split"><div id="mapDrawing" aria-hidden="true"></div><ul id="places"></ul></div>
   <button id="mapClose" type="button">닫기</button>
 </dialog>
-<aside id="ticket" hidden aria-label="받은 표"><b></b><span></span><i>GT관 가운데 앞줄</i></aside>
+<aside id="ticket" hidden aria-label="받은 표"><b></b><span></span><i></i></aside>
 <div id="veil" aria-hidden="true"></div>
-<div id="loading" role="status"><p>섬을 불러오는 중이에요</p><button id="textOnly" type="button">글만 보기</button></div>
+<div id="loading"><h2>2dion Island</h2><div id="bar" role="progressbar" aria-label="섬 불러오기" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div><p><span id="loadingText" role="status">섬을 불러오고 있어요</span> <b id="percent" aria-hidden="true">0%</b></p><button id="textOnly" type="button">글만 보기</button></div>
 <div id="reader" hidden>
+  <button id="readerLook" type="button">둘러보기</button>
   <button id="readerClose" type="button">나가기</button>
   <article id="article" tabindex="-1" aria-labelledby="articleTitle"></article>
 </div>

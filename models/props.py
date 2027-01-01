@@ -1,4 +1,4 @@
-"""섬에 되풀이해서 놓는 소품: 나무 두 가지, 가로등, 벤치, 정류장, 안내판, 난간, 그리고 마창대교.
+"""섬에 되풀이해서 놓는 소품: 나무 두 가지, 정류장, 신호등, 안내판, 난간, 그리고 마창대교.
 쓰는 법: python3.11 models/props.py
 """
 import sys, os, random
@@ -27,27 +27,73 @@ m.beam((0, 0, 0), (.35, 3.4, .1), .3, .3, 'bark'); m.beam((.35, 3.4, .1), (.1, 7
 for i, (x, y, z, r, h) in enumerate(((1.2, 5, .5, 1.5, .5), (-1.1, 5.8, .2, 1.5, .5), (.5, 6.7, -.8, 1.4, .5), (.1, 7.7, 0, 1.3, .6))): blob(m, x, y, z, r, h, 'pine', i + 7, 2)
 out.append(m)
 
-m = Mesh('lamp')
-m.tube(0, 0, 0, .9, .09, .08, 'bronze', 10, False); m.tube(0, 0, .9, 4.4, .05, .045, 'bronze', 8, False)
-m.rbox(-.2, .2, 4.36, 4.44, -.2, .2, 'bronze', .02); m.rect('y', 4.355, -.15, .15, -.15, .15, 'lamp', -1)
+# 정류장: 승강장, 뒤쪽 벽, 지붕. 선로는 서쪽(-x)이다. 원점은 승강장 가운데의 땅. 뒤와 양 끝은 1/12 비탈이라 턱이 없다.
+def fence(m, x, T, L, S):
+    """도로 쪽 승강장 뒤의 난간. 양 끝은 비탈을 따라 내려간다."""
+    top = lambda z: T * max(0, min(1, 1 - (abs(z) - L) / S)); Z = [-L - 1 + i * (2 * L + 2) / 28 for i in range(29)]
+    for i, z in enumerate(Z):
+        m.box(x - .03, x + .03, top(z) - .02, top(z) + 1.12, z - .02, z + .02, 'bronze', 'b')
+        if i:
+            a = Z[i - 1]; m.beam((x, top(a) + 1.14, a), (x, top(z) + 1.14, z), .06, .04, 'timber')
+            for h in (.16, .4, .64, .88): m.beam((x, top(a) + h, a), (x, top(z) + h, z), .014, .014, 'steel')
+def stop(name, side):
+    m = Mesh(name)
+    T, L, W, S = .34, 20, 1.75, 4.1
+    m.box(-W, -W + .3, 0, T, -L, L, 'granite', 'be'); m.box(-W - .03, -W, T - .07, T, -L, L, 'granite', 'e')
+    m.rect('y', T, -W + .3, W, -L, L, 'paving')
+    if side: m.box(W - .02, W, 0, T, -L, L, 'granite', 'wtb'); fence(m, W - .09, T, L, S)
+    else: m.quad([(W, T, -L), (W, T, L), (W + S, 0, L), (W + S, 0, -L)], 'paving')
+    for s in (-1, 1):
+        q = [(-W, T, s * L), (W, T, s * L), (W, 0, s * (L + S)), (-W, 0, s * (L + S))]; m.quad(q[::-1] if s > 0 else q, 'paving')
+        q = [(W, T, s * L), (W, 0, s * L) if side else (W + S, 0, s * L), (W, 0, s * (L + S))]; m.quad(q[::-1] if s > 0 else q, 'granite' if side else 'paving')
+        q = [(-W, T, s * L), (-W, 0, s * L), (-W, 0, s * (L + S))]; m.quad(q if s > 0 else q[::-1], 'granite')
+    m.rect('y', T + .002, -W + .02, -W + .1, -L, L, 'white')
+    for z in (-6.1, -1.5, 1.5, 6.1):
+        m.tube(1.2, z, T, 3.2, .055, .055, 'bronze', 14, False); m.tube(1.2, z, T, T + .02, .12, .12, 'bronze', 14)
+        m.beam((1.2, 2.95, z), (-1.2, 3.2, z), .07, .1, 'bronze')
+    m.rbox(-1.55, 1.7, 3.22, 3.36, -8, 8, 'bronze', .04, 2); m.rbox(-1.62, -1.5, 3.2, 3.4, -8.05, 8.05, 'bronze', .03, 2)
+    for i in range(32): m.rbox(-1.45, 1.6, 3.18, 3.22, -7.85 + i * .492, -7.85 + i * .492 + .44, 'timber', .008)
+    m.box(.05, .13, 3.165, 3.18, -7.6, 7.6, 'lamp', 't'); m.rbox(1.62, 1.78, 3.1, 3.24, -8, 8, 'steel', .03)
+    m.tube(1.7, 7.7, T - .05, 3.1, .04, .04, 'steel', 10, False)          # 지붕의 빗물 홈통
+    for a, b in ((-5.95, -1.6), (1.6, 5.95)):
+        n = 26
+        for i in range(n): z = a + (b - a) * (i + .5) / n; m.rbox(1.17, 1.23, T + .12, 2.75, z - .062, z + .062, 'timber', .008)
+        for y in (T + .3, 2.55): m.box(1.23, 1.26, y, y + .06, a, b, 'bronze')
+        for i in range(4): m.rbox(.62 + i * .125, .73 + i * .125, T + .43, T + .47, a + .3, b - .3, 'timber', .01)
+        for z in (a + .8, (a + b) / 2, b - .8): m.box(.66, 1.08, T + .39, T + .43, z - .03, z + .03, 'bronze'); m.box(.84, .9, T, T + .39, z - .03, z + .03, 'bronze', 'tb')
+    m.rbox(.95, 1.15, T, 1.75, -7.4, -6.6, 'bronze', .02); m.rbox(-1.62, -1.56, 2.72, 3.06, -1.1, 1.1, 'bronze', .015)     # 안내 기둥과 매단 이름판
+    for z in (-.9, .9): m.box(-1.6, -1.58, 3.06, 3.24, z - .02, z + .02, 'bronze', 'tb')
+    m.rbox(.75, 1.1, T, T + .85, 7.0, 7.4, 'steel', .04, 2); m.box(.735, .752, T + .58, T + .7, 7.08, 7.32, 'black')          # 휴지통
+    return m
+out += [stop('stop', False), stop('side', True)]     # side는 도로 쪽 승강장: 뒤가 보도라 비탈 대신 난간을 둔다
+
+def lights(m, x, y, z, cols, r=.15, dark=()):
+    """가로로 늘어선 신호등 머리. 앞은 +z."""
+    n = len(cols); w = r * 2.6
+    m.rbox(x - n * w / 2 - .04, x + n * w / 2 + .04, y - r * 1.35, y + r * 1.35, z - .1, z + .08, 'black', .04, 2)
+    for i, c in enumerate(cols):
+        cx = x + (i - (n - 1) / 2) * w; ring = [(cx + r * math.cos(k * math.tau / 20), y + r * math.sin(k * math.tau / 20), z + .085) for k in range(20)]; m.quad(ring, c)
+        hood = [(cx + r * 1.12 * math.cos(a), y + r * 1.12 * math.sin(a)) for a in [math.pi * (-.1 + 1.2 * k / 10) for k in range(11)]]
+        for (a, b), (c1, d) in zip(hood, hood[1:]):
+            q = [(a, b, z + .08), (a, b, z + .27), (c1, d, z + .27), (c1, d, z + .08)]; m.quad(q, 'black'); m.quad(q[::-1], 'black')
+
+m = Mesh('signal')   # 차량 신호등. 앞(-z)으로 가는 차가 보도록 머리는 +z를 본다. 팔은 차도 쪽(-x)으로 뻗는다.
+m.rbox(-.25, .25, 0, .08, -.25, .25, 'concrete', .02); m.tube(0, 0, .08, 6.3, .12, .085, 'pole', 14); m.beam((0, 5.9, 0), (-6.2, 6.15, 0), .13, .13, 'pole'); m.beam((0, 5.2, 0), (-1.3, 5.92, 0), .06, .06, 'pole')
+for x in (-3.0, -5.8): m.box(x - .03, x + .03, 5.75, 6.1, -.04, .04, 'pole'); lights(m, x, 5.6, .06, ('sigoff', 'sigoff', 'sigoff', 'siggreen'))
+m.rbox(.09, .32, 1.1, 1.75, -.14, .14, 'steel', .02)      # 제어함
+out.append(m)
+m = Mesh('pedestrian')   # 보행 신호등
+m.tube(0, 0, 0, 3.0, .055, .055, 'pole', 12); m.rbox(-.16, .16, 2.35, 2.95, .05, .25, 'black', .03, 2)
+m.rect('z', .253, -.11, .11, 2.68, 2.9, 'sigred'); m.rect('z', .253, -.11, .11, 2.4, 2.62, 'sigoff')
+m.rbox(-.07, .07, 1.0, 1.2, .05, .11, 'lampost', .015); m.rbox(-.025, .025, 1.06, 1.12, .11, .125, 'steel', .008)
 out.append(m)
 
-m = Mesh('bench')
-for i in range(4): m.rbox(-1, 1, .42, .46, -.24 + i * .125, -.135 + i * .125, 'timber', .01)
-for x in (-.75, .75): m.box(x - .03, x + .03, 0, .42, -.2, .22, 'bronze', 't')
-out.append(m)
-
-# 정류장: 낮은 승강장, 뒤쪽 벽, 지붕. 선로는 서쪽(-x)이다. 원점은 승강장 가운데 바닥.
-m = Mesh('stop')
-m.box(-1.75, 1.75, 0, .06, -20, 20, 'concrete', 'b')
-m.rect('y', .065, -1.75, -1.6, -20, 20, 'white'); m.rect('y', .066, -1.5, -1.1, -20, 20, 'lampost')
-for z in (-6.1, -1.5, 1.5, 6.1): m.tube(1.2, z, .06, 3.05, .07, .07, 'bronze', 12, False)
-m.rbox(-1.5, 1.7, 3.05, 3.2, -8, 8, 'bronze', .03); m.rect('y', 3.045, -1.4, 1.6, -7.8, 7.8, 'timber', -1)
-m.rect('y', 3.04, .1, .2, -7.6, 7.6, 'lamp', -1)
-for a, b in ((-5.9, -1.4), (1.4, 5.9)):
-    m.box(1.17, 1.23, .4, 2.5, a, b, 'timber', '')
-    m.rbox(.62, 1.1, .46, .52, a + .3, b - .3, 'timber', .01)
-    for z in (a + .8, b - .8): m.box(.7, 1.05, .06, .46, z - .03, z + .03, 'bronze', 'tb')
+m = Mesh('frame')    # 지붕 있는 길의 틀 한 칸: 길 양쪽의 기둥과 지붕을 받치는 보. 길은 z를 따라간다. 지붕은 사이트가 길을 따라 얹는다.
+for e in (-1, 1):
+    m.tube(e * 2.75, 0, 0, 3.0, .055, .055, 'pole', 14, False); m.tube(e * 2.75, 0, 0, .02, .12, .12, 'pole', 14)
+    m.beam((e * 2.75, 2.45, 0), (e * 2.1, 3.0, 0), .05, .06, 'pole')
+m.rbox(-3.0, 3.0, 2.98, 3.12, -.05, .05, 'pole', .02)
+m.box(-1.2, 1.2, 2.955, 2.98, -.035, .035, 'lamp', 't')     # 보 밑의 가는 등
 out.append(m)
 
 m = Mesh('sign')     # 건물 앞 안내판. 글자는 사이트가 앞면(+z)에 쓴다.
