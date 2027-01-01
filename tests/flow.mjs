@@ -49,7 +49,7 @@ async function whole(name, options) {
   const { page, shot, press, errors, looks } = await visit(name, options);
   await shot('1-start');
   await press('바로 내리기');
-  await page.waitForFunction(() => document.querySelector('#where').textContent === '북쪽 정류장', null, { timeout: 30000 });
+  await page.waitForFunction(() => document.querySelector('#where').textContent === '이디온섬 북쪽 정류장', null, { timeout: 30000 });
   await page.waitForTimeout(1200);
   await shot('1-stop');
   await press('키오스크까지 안내');
@@ -289,7 +289,7 @@ async function bench() {
 
 /** 처음 온 사람에게만 오프닝이 나오고, 끝까지 보거나 건너뛰면 정류장에 선다. 동작 줄이기를 켠 사람에게는 나오지 않는다. */
 async function opening() {
-  const stop = (page) => page.waitForFunction(() => document.querySelector('#where').textContent === '북쪽 정류장' && !document.body.matches('.opening, .riding'), null, { timeout: 150000 });
+  const stop = (page) => page.waitForFunction(() => document.querySelector('#where').textContent === '이디온섬 북쪽 정류장' && !document.body.matches('.opening, .riding'), null, { timeout: 150000 });
   const view = { viewport: { width: 640, height: 400 } }, phones = { ...phone, deviceScaleFactor: 1 };
   const through = async () => {
     const { page, press, errors } = await visit('opening', view, '', true);
@@ -307,7 +307,7 @@ async function opening() {
     await page.screenshot({ path: 'shots/opening-phone.jpg', type: 'jpeg', quality: 85 });
     await b.tap(); await stop(page); assert.equal(await page.evaluate(() => localStorage.getItem('island-opened')), '1'); assert.deepEqual(errors, []); await page.close();
     const c = await visit('opening-calm', { ...view, reducedMotion: 'reduce' }, '', true);
-    assert.equal(await c.page.textContent('#where'), '북쪽 정류장'); assert.ok(await c.page.isVisible('#menuButton'));
+    assert.equal(await c.page.textContent('#where'), '이디온섬 북쪽 정류장'); assert.ok(await c.page.isVisible('#menuButton'));
     await c.page.click('#menuButton'); await c.page.screenshot({ path: 'shots/opening-menu.jpg', type: 'jpeg', quality: 85 }); await c.page.click('#replay');
     await c.page.waitForSelector('body.opening[data-ready]', { timeout: 180000 }); assert.deepEqual(c.errors, []);
   };

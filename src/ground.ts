@@ -108,8 +108,9 @@ export interface Platform { x: number; z: number; yaw: number; back: boolean }
 /** 정류장. east는 섬 안쪽의 북행, west는 도로 쪽의 남행 승강장. end는 건널목이 놓인 끝(남쪽이 +)으로, 교차로에서 먼 쪽이다. */
 /** 선로 가운데에서 승강장 가운데까지. 너비 2.65 m의 트램과 승강장 사이에 5 cm만 남아 바퀴가 빠지지 않는다. */
 const REACH = 3.155;
+/** 정류장 이름은 섬 이름에 방향을 붙인 것이다. 가까운 건물은 안내판에 적는다(island.ts의 NEAR). 글에서는 뒤에 '정류장'을 붙인다. */
 export interface Halt { name: string; en: string; east: Platform; west: Platform; end: 1 | -1; stop: number }
-export const halts: Halt[] = ([['북쪽 정류장', 'North Stop', -1], ['남쪽 정류장', 'South Stop', 1]] as const).map(([name, en, end], i) => {
+export const halts: Halt[] = ([['이디온섬 북쪽', '2dion Island North', -1], ['이디온섬 남쪽', '2dion Island South', 1]] as const).map(([name, en, end], i) => {
   const p = up.at(up.stops[i]), q = down.at(down.stops[i]);
   return { name, en, end, stop: down.stops[i], east: { x: p.x + p.uz * REACH, z: p.z - p.ux * REACH, yaw: Math.atan2(p.ux, p.uz), back: true }, west: { x: q.x - q.uz * REACH, z: q.z + q.ux * REACH, yaw: Math.atan2(q.ux, q.uz) + Math.PI, back: false } };
 });

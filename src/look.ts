@@ -334,9 +334,9 @@ export function roadMaterial(o: Street | null) {
 }
 
 /** 콘크리트 띠에 묻은 홈 레일. lane.x는 선로 가운데에서 벗어난 거리 */
-export function railMaterial() {
+export function railMaterial(layer: number) {
   const m = new MeshStandardNodeMaterial(), lane = attribute('lane', 'vec2') as any, q = positionWorld.xz, x = abs(lane.x).sub(0.7525), w = fwidth(lane.x), ws = fwidth(lane.y);
-  m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -8;
+  m.polygonOffset = true; m.polygonOffsetFactor = -layer; m.polygonOffsetUnits = -layer * 4;
   const head = cover(x, float(0.034), w), groove = cover(x.add(0.056), float(0.022), w), lip = cover(x.add(0.086), float(0.009), w), rubber = max(cover(x.sub(0.045), float(0.011), w), cover(x.add(0.104), float(0.01), w));
   const mid = texture(noise, q.mul(0.13)).r, rust = exp(abs(x.add(0.02)).mul(-9)).mul(0.5).mul(texture(noise, vec2(lane.y.mul(0.05), 0.3)).r.mul(0.7).add(0.5));
   const joint = cover(fract(lane.y.div(4)).sub(0.5).mul(4), float(0.012), ws).mul(0.55), edge = smoothstep(0.34, 0.27, abs(x)).mul(0.3).add(0.7);

@@ -66,7 +66,7 @@ const whereNow = () => {
   if (walker.pos.x < -340 && inPolygon(walker.pos.x, walker.pos.z, quay) && (walker.pos.y ?? 0) < -2) return '건너편 물가 광장';
   { const y = walker.pos.y ?? 0, h = deckAt(walker.pos.x, walker.pos.z, y); if (h !== null && Math.abs(h - y) < 0.3) return walker.pos.z > 280 || walker.pos.z < -300 ? '둘레길 육교' : '보도교'; }
   if (Math.hypot(walker.pos.x - square.x, walker.pos.z - square.z) < 34) return '중앙광장';
-  for (const h of halts) if (Math.hypot(walker.pos.x - h.east.x, walker.pos.z - h.east.z) < 30 && walker.pos.x < h.east.x + 14) return h.name;
+  for (const h of halts) if (Math.hypot(walker.pos.x - h.east.x, walker.pos.z - h.east.z) < 30 && walker.pos.x < h.east.x + 14) return `${h.name} 정류장`;
   const b = buildings.find((q) => Math.abs(walker.pos.x - q.at[0]) < q.half[0] + 34 && Math.abs(walker.pos.z - q.at[1]) < q.half[1] + 34);
   return b ? `${b.name} 앞` : names.outside;
 };
@@ -102,7 +102,7 @@ function updateCard() {
   const near = step === 'leave' && bench < 0 && roomAt(walker.pos) === 'after' ? restBenches.findIndex((b) => dist(b.x, b.z) < 2.8) : -1;
   if (guiding && !riding && near >= 0) return card('퇴장 통로를 걷고 있어요. 의자에 앉아 쉴 수 있어요.', ['의자에 앉기', () => rest(near)], ['멈추기', () => walker.stop()]);
   if (guiding && !riding) return card(['안내를 따라 걷고 있어요. 직접 움직이면 안내가 멈춥니다.', '안내를 따라 걷고 있어요.'], ['멈추기', () => walker.stop()]);
-  if (step === 'ride') return card(['무인 수소트램이 북쪽 정류장으로 가고 있어요. 끌어서 둘러볼 수 있어요.', '북쪽 정류장으로 가고 있어요.'], ['바로 내리기', getOff]);
+  if (step === 'ride') return card([`무인 수소트램이 ${halts[0].name} 정류장으로 가고 있어요. 끌어서 둘러볼 수 있어요.`, `${halts[0].name} 정류장으로 가고 있어요.`], ['바로 내리기', getOff]);
   if (perch) return card(wheels() ? '쉴 자리 가운데에 멈춰 쉬고 있어요.' : '바깥 의자에 앉아 쉬고 있어요.', [wheels() ? '다시 가기' : '일어서기', getUp], ['섬 지도', openMap]);
   if (riding) return card(liftTo ? '승강기로 뒤쪽 휠체어석에 올라가고 있어요.' : '승강기로 내려가고 있어요.');
   // 승강기와 대피 공간의 단추는 글을 골랐는지와 상관없이 늘 나온다
