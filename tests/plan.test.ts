@@ -1,7 +1,7 @@
 import { tactile } from '../src/tactile.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildColliders, buildSeating, doorY, buildHallWalls, buildTactile, buildWalls, buildWindows, drawSeat, floorAt, gait, LIP, hallOf, HALLS, isHall, lift, liftTop, lobbyBoxes, moveWithWalls, refugeOut, onLift, plan, ramp, restBenches, roomAt, routeOut, routeToSeat, rowZ, seatName, seats, seatsOf, seatStand, shelfSlots, shutGates, swing, type Point } from '../src/plan.ts';
+import { buildColliders, split, POST, through, buildSeating, doorY, buildHallWalls, buildTactile, buildWalls, buildWindows, drawSeat, floorAt, gait, LIP, hallOf, HALLS, isHall, lift, liftTop, lobbyBoxes, moveWithWalls, refugeOut, onLift, plan, ramp, restBenches, roomAt, routeOut, routeToSeat, rowZ, seatName, seats, seatsOf, seatStand, shelfSlots, shutGates, swing, type Point } from '../src/plan.ts';
 
 import { deckAt, PASS, passes, quay, rails, rings, SHORE, SLOPE, strips } from '../src/bridge.ts';
 import { beside, buildings, CARS, crossing, crossings, down, groundAt, haltCrossings, halts, inPolygon, inSight, junctions, keepOnIsland, keepOutside, kerbs, landing, LANES, lengthOf, loop, medianAt, nearest, northWalk, outdoorWalls, outline, paths, pick, platform, RAIL, restPads, rests, restSpot, road, ROAD, roadY, SIT, shuttleStops, slabs, southWalk, spot, square, toTrack, tracks, up } from '../src/ground.ts';
@@ -26,7 +26,7 @@ const near = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z) < 0.05;
 
 for (const d of plan.doors) {
   test(`${d.name}: 양쪽에서 지나간다`, () => {
-    const at = (s: number): Point => (d.axis === 'z' ? { x: d.c, z: d.at + s, y: doorY(d) } : { x: d.at + s, z: d.c, y: doorY(d) });
+    const at = (s: number): Point => (d.axis === 'z' ? { x: d.c, z: d.at + s, y: doorY(d) } : { x: d.at + s, z: through(d), y: doorY(d) });
     const a = at(-1.5), b = at(1.5);
     assert.deepEqual(new Set([roomAt(a), roomAt(b)]), new Set([d.from, d.to]), '도면에 적힌 두 방을 잇지 않는다');
     assert.ok(near(walk(a, b), b), '한쪽에서 막힌다');
@@ -101,7 +101,7 @@ test('출구: 관람실마다 둘 이상이고, 너비의 합이 바닥 100 m²�
   for (const h of HALLS) {
     const r = plan.rooms.find((q) => q.id === h)!, area = (r.x1 - r.x0 - 0.4) * (r.z1 - r.z0 - 0.4), outs = plan.doors.filter((d) => (d.from === h || d.to === h) && d.id !== 'refuge'); // 대피 공간의 문은 출구에 넣지 않는다
     assert.ok(outs.length >= 2 && outs.every((d) => d.w >= 1.5));
-    assert.ok(outs.reduce((s, d) => s + d.w, 0) >= (area / 100) * 0.6, `${h}의 출구가 좁다`);
+    assert.ok(outs.reduce((s, d) => s + d.w - (split(d) ? POST : 0), 0) >= (area / 100) * 0.6, `${h}의 출구가 좁다`);
   }
 });
 
@@ -356,8 +356,12 @@ test('두 정류장에서 여객 터미널까지 걷는 길 둘이 이어진다'
 test('비상구가 흩어져 있고, 승강기가 입장하는 길을 막지 않는다', () => {
   const outs = plan.doors.filter((d) => (d.from === 'hall' || d.to === 'hall') && d.id !== 'refuge'), r = plan.rooms.find((q) => q.id === 'hall')!;
   const corner = (d: (typeof outs)[number]) => { const [x, z] = d.axis === 'x' ? [d.at, d.c] : [d.c, d.at]; return `${x < 0 ? '왼' : '오른'}쪽 ${z < (r.z0 + r.z1) / 2 ? '앞' : '뒤'}`; };
-  assert.equal(new Set(outs.map(corner)).size, 4, '네 귀퉁이에 하나씩이어야 한다');
+  assert.equal(new Set(outs.map(corner)).size, 3, '출구가 한쪽에 몰려 있다');
   const S = hallOf('hall'), inner = plan.lift.x0 - 0.05, solid = buildColliders();
+  // 동쪽에는 옆 통로가 없어 첫 줄부터 벽까지 객석이다. 가장 먼 자리에서도 출구까지 50 m 안이다(건축법 시행령 제34조, 내화구조)
+  const east = buildSeating('hall'); assert.ok(!east.guards.some((g) => g.x0 > 0)); assert.ok(seatsOf('hall').every((s) => s.x < hallOf('hall').wide));
+  const front = S.z0 - 1.5, mid = (S.aisle[0] + S.aisle[1]) / 2, exit = plan.doors.find((d) => d.id === 'after')!; // 양쪽 앞문은 같은 자리라 가까운 쪽 하나만 잰다
+  for (const s of seatsOf('hall').filter((q) => !q.rear)) { const d = Math.abs(Math.abs(s.x) - mid) + (s.z - front) + (S.side[1] - mid) + (front - exit.c) + (exit.at - S.side[1]); assert.ok(d < 50, `${seatName(s)}에서 출구까지 ${d.toFixed(1)} m`); }
   for (let z = -23; z < -1.5; z += 0.5) for (const x of [-18.4, inner - 0.4]) assert.ok(near(moveWithWalls({ x, z, y: 0 }, 0, 0.01, solid), { x, z: z + 0.01 }), `(${x}, ${z})에서 옆 통로가 좁다`);
   assert.ok(S.narrow <= -plan.lift.x0);
 });

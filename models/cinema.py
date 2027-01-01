@@ -421,7 +421,7 @@ def hall(k):
     W0, W1, back = room['x0'] + T, room['x1'] - T, room['z0'] + T
     a0, a1 = Q['aisle']
     for s in D2['steps']:
-        lim = Q['narrow'] - .05 if big and s['z1'] <= Q['z0'] + Q['wideFrom'] * Q['depth'] + .01 else 99      # 단의 끝이 옆벽의 바깥 면에 닿으면 벽에 실금이 비친다
+        lim = Q['narrow'] - .05 if big and s['x0'] < 0 and s['z1'] <= Q['z0'] + Q['wideFrom'] * Q['depth'] + .01 else 99      # 단의 끝이 옆벽의 바깥 면에 닿으면 벽에 실금이 비친다
         H.box(max(s['x0'], -lim), min(s['x1'], lim), s['y0'], s['y1'], s['z0'], s['z1'], 'carpet', 'bsew')
         if s.get('half'):     # 세로 계단의 디딤판 옆면과 발밑 조명
             top = s['y1'] + Q['rise'] / 2
@@ -447,7 +447,7 @@ def hall(k):
         if not under and g['y1'] % 1 > .3: H.rbox(g['x0'] - .02, g['x1'] + .02, g['y1'], g['y1'] + .04, g['z0'], g['z1'], 'zinc' if abs(g['y1'] - D['liftTop'] + .02) < .001 else 'oak', .01)      # 승강기 앞 문턱은 금속
     if big:
         mouth = Q['z0'] + Q['wideFrom'] * Q['depth']
-        for s in (-1, 1):         # 옆 통로의 천장과 벽 아래 긴 조명
+        for s in (-1,):         # 서쪽 옆 통로의 천장과 벽 아래 긴 조명
             a, b = sorted((s * (Q['narrow'] - .12), s * Q['wide']))
             H.rect('y', Q['headroom'], a, b, mouth, -T, 'black', -1)
             H.rect('x', s * (Q['narrow'] + .004), mouth + .2, -.5, .12, .15, 'lamp', s)

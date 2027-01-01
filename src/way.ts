@@ -1,6 +1,6 @@
 // 지금 선 자리에서 안내 길까지 벽과 건물을 돌아가는 길을 찾는다. 걷는 길과 문을 점으로 잇고 그 위에서 가장 짧은 길을 고른다.
 import { buildings, crossings, halts, inPolygon, keepOutside, loop, nearest, outdoorWalls, outline, paths, pick, restWalls, road, spot } from './ground.ts';
-import { buildColliders, hallOf, isHall, moveWithWalls, plan, roomAt, shutGates, type Box, type Point } from './plan.ts';
+import { buildColliders, hallOf, isHall, moveWithWalls, plan, roomAt, shutGates, through, type Box, type Point } from './plan.ts';
 
 interface Node { x: number; z: number; line: number; i: number } // line, i: 어느 길의 몇 번째 점인지. 이어진 두 점은 길을 따라 걷는다
 const BODY = plan.body + 0.12, REACH = 60;
@@ -37,9 +37,9 @@ function nodes(): Node[] {
   for (const c of crossings) { const l = c.on === 'road' ? road : loop, half = Math.hypot(c.ends[0][0] - c.ends[1][0], c.ends[0][1] - c.ends[1][1]) / 2 + 3; add([half, -half].map((d) => { const p = spot(l, c.s, d); return [p.x, p.z]; })); }
   for (const h of halts) for (const p of [h.east, h.west]) for (const e of [-22, 22]) add([[p.x + e * Math.sin(p.yaw), p.z + e * Math.cos(p.yaw)]]);
   for (const b of buildings) for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) add([[b.at[0] + u * (b.half[0] + 4), b.at[1] + v * (b.half[1] + 4)]]);
-  for (const d of plan.doors) if (!d.emergency) add([-1.4, 1.4].map((o) => (d.axis === 'z' ? [d.c, d.at + o] : [d.at + o, d.c])));
+  for (const d of plan.doors) if (!d.emergency) add([-1.4, 1.4].map((o) => (d.axis === 'z' ? [d.c, d.at + o] : [d.at + o, through(d)])));
   add([[0, 17.5], [0, 11], [0, 5.7], [-6, 5.35], [-12.6, 5.7], [4, 4.6], [11.4, 3], [19, 2.4], [18.6, 4.2]]);
-  { const S = hallOf('hall'), T = hallOf('hall2'); for (const e of [0, 1]) for (const z of [-3.5, S.z0 - 1.5]) add([[S.side[e], z], [-S.side[e], z]]); for (const z of [2.9, T.z0 - 1.5]) add([[T.cx - T.side[0], z]]); add([[21.4, -33], [21.4, -12.5], [21.5, -1.5], [21.5, 1.6]]); }
+  { const S = hallOf('hall'), T = hallOf('hall2'); add([[-S.side[0], -3.5]]); for (const x of [-S.side[0], S.side[1]]) add([[x, S.z0 - 1.5]]); for (const z of [2.9, T.z0 - 1.5]) add([[T.cx - T.side[0], z]]); add([[21.4, -32], [21.4, -12.5], [21.5, -1.5], [21.5, 1.6]]); }
   return fixed = out.filter((n) => roomAt(n) !== 'outside' || inPolygon(n.x, n.z, outline));
 }
 
@@ -62,7 +62,7 @@ export function findWay(pos: Point, route: number[][]): number[][] | null {
     const e = nearest(pos.x, pos.z, route), q = route[e.i + 1];
     if ((here !== 'outside' || e.d < 8) && q && !(here === 'outside' && jaywalk([pos.x, pos.z], q)) && tryWalk(pos, q)) return route.slice(e.i + 1);
   }
-  if (isHall(here)) { const S = hallOf(here); S.side.forEach((x, i) => free.push({ x: S.cx + (here === 'hall' ? x : -x), z: pos.z, line: -1 - i, i: 0 })); } // 객석에서는 먼저 줄을 따라 옆 통로로 나간다
+  if (isHall(here)) { const S = hallOf(here); for (const x of here === 'hall' ? [-1, 1].map((e) => (e * (S.aisle[0] + S.aisle[1])) / 2) : [-S.side[0]]) free.push({ x: S.cx + x, z: pos.z, line: -1 - free.length, i: 0 }); } // 객석에서는 먼저 줄을 따라 세로 계단이나 옆 통로로 나간다
   const pts: number[][] = [[pos.x, pos.z], ...route, ...free.map((n) => [n.x, n.z])], outer = pts.map(([x, z]) => roomAt({ x, z }) === 'outside'), N = pts.length, R = route.length, banned = new Set<number>();
   const joined = (a: number, b: number) => { // 안내 길이나 섬의 길을 따라 이어진 두 점
     if (a >= 1 && a <= R && b >= 1 && b <= R) return b === a + 1;

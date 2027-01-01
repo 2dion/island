@@ -100,7 +100,9 @@ const deck = (h: HallId, x: number) => h === 'hall' && x < L.x1;
 
 export const tierY = (i: number, h: HallId = 'hall') => i * hallOf(h).rise;
 export const rowZ = (i: number, h: HallId = 'hall') => hallOf(h).z0 + i * hallOf(h).depth;
-const reachOf = (S: Hall, i: number) => (i >= S.wideFrom ? S.wide : S.narrow);
+/** 1관의 동쪽에는 옆 통로가 없어 첫 줄부터 벽까지 객석이다 */
+const full = (S: Hall, side: number) => S === (data.halls.hall as Hall) && side > 0;
+const reachOf = (S: Hall, i: number, side: number) => (i >= S.wideFrom || full(S, side) ? S.wide : S.narrow);
 export interface Seat { hall: HallId; row: number; n: number; x: number; y: number; z: number; bay: boolean; rear?: boolean }
 
 export const seats: Seat[] = HALLS.flatMap((h) => {
@@ -111,12 +113,12 @@ export const seats: Seat[] = HALLS.flatMap((h) => {
       const n = Math.floor((to - from) / S.pitch + 1e-6) - less, pad = (to - from - n * S.pitch) / 2;
       for (let k = 0; k < n; k++) xs.push({ x: from + pad + (k + 0.5) * S.pitch, bay: false });
     };
-    const end = reachOf(S, i) - (i >= S.wideFrom ? 0.1 : 0.25);
+    const [west, east] = [-1, 1].map((e) => { const r = reachOf(S, i, e); return r - (r > S.narrow ? 0.1 : 0.25); });
     if (h === 'hall' && i === L.row) { // 승강기로 오르는 휠체어 자리 둘과 함께 온 사람의 자리
       L.bays.forEach((x, k) => xs.push({ x, bay: true, rear: true }, { x: L.with[k], bay: false, rear: true }));
       fill(L.x1 + 0.12, -a1);
     } else if (h === 'hall' && i > L.row && i < L.row + L.rows) fill(L.x1 + 0.12, -a1); // 휠체어석 뒤로 튼 줄
-    else fill(-end, -a1);
+    else fill(-west, -a1);
     if (i) fill(-a0, a0, i % 2); // 앞사람 머리 사이로 보이게 한 줄씩 반 칸 어긋난다
     else { // 첫 줄은 턱이 없어 휠체어 자리와 함께 온 사람의 자리를 번갈아 둔다
       const unit = S.bay.w + S.pitch, half = (S.bay.count * unit) / 2;
@@ -124,7 +126,7 @@ export const seats: Seat[] = HALLS.flatMap((h) => {
       for (let k = 0; k < S.bay.count; k++) { const u = -half + k * unit; xs.push({ x: u + S.bay.w / 2, bay: true }, { x: u + S.bay.w + S.pitch / 2, bay: false }); }
       fill(half, a0);
     }
-    fill(a1, end);
+    fill(a1, east);
     xs.forEach((s, k) => out.push({ hall: h, row: i, n: k + 1, ...s, x: s.x + S.cx, y: tierY(i, h), z: rowZ(i, h) + 0.78 }));
   }
   return out;
@@ -183,7 +185,7 @@ export function floorAt(x: number, z: number, y = 0): number {
   if (h === 'hall' && onLift({ x, z })) return lift.y;
   if (z < S.z0 || z >= S.rear || u >= S.wide) return 0;
   let i = Math.min(S.rows - 1, Math.floor((z - S.z0) / S.depth));
-  if (u > S.narrow && (i < S.wideFrom || y < 1.5)) return 0;
+  if (u > S.narrow && !full(S, x - S.cx) && (i < S.wideFrom || y < 1.5)) return 0;
   if (deck(h, x) && i > L.row && i < L.row + L.rows) i = L.row;
   const step = i > 0 && z < rowZ(S.rows, h) && u > S.aisle[0] && u < S.aisle[1] && z - rowZ(i, h) < S.half;
   return tierY(i, h) - (step ? S.rise / 2 : 0);
@@ -193,27 +195,27 @@ export function floorAt(x: number, z: number, y = 0): number {
 export function buildSeating(h: HallId) {
   const S = hallOf(h), steps: (Box & { half?: boolean })[] = [], [a0, a1] = S.aisle, X = (p: number, q: number) => ({ x0: S.cx + Math.min(p, q), x1: S.cx + Math.max(p, q) });
   for (let i = 1; i < S.rows; i++) {
-    const z0 = rowZ(i, h), z1 = i === S.rows - 1 ? S.rear : rowZ(i + 1, h), y0 = tierY(i - 1, h), y1 = tierY(i, h), r = reachOf(S, i);
+    const z0 = rowZ(i, h), z1 = i === S.rows - 1 ? S.rear : rowZ(i + 1, h), y0 = tierY(i - 1, h), y1 = tierY(i, h), [r, east] = [-1, 1].map((e) => reachOf(S, i, e));
     let west = r;
     if (h === 'hall' && i >= L.row && i <= L.row + L.rows) { // 승강기가 닿는 넓은 단. 승강기 통 자리는 비운다
       west = -L.x1;
       if (i === L.row) steps.push({ ...X(-r, -west), y0, y1, z0, z1: L.z0 }, { ...X(-r, L.x0), y0, y1, z0: L.z0, z1: rowZ(i + L.rows, h) });
       if (i === L.row + L.rows) steps.push({ ...X(-r, -west), y0: tierY(L.row), y1, z0, z1 });
     }
-    for (const [p, q] of [[-west, -a1], [-a0, a0], [a1, r]]) if (q - p > 0.01) steps.push({ ...X(p, q), y0, y1, z0, z1 });
+    for (const [p, q] of [[-west, -a1], [-a0, a0], [a1, east]]) if (q - p > 0.01) steps.push({ ...X(p, q), y0, y1, z0, z1 });
     for (const s of [-1, 1])
       steps.push({ ...X(s * a0, s * a1), y0, y1: y1 - S.rise / 2, z0, z1: z0 + S.half, half: true }, { ...X(s * a0, s * a1), y0: y1 - S.rise / 2, y1, z0: z0 + S.half, z1 });
   }
   // 옆 통로와 객석 사이의 벽. 앞줄에서는 난간, 1관 뒷줄 밑에서는 통로의 벽이 된다.
   const guards: (Box & { under?: boolean; front?: boolean; shaft?: boolean; rake?: boolean })[] = [], t = 0.12;
   for (const s of [-1, 1]) {
+    if (full(S, s)) continue;
     for (let i = 1; i < Math.min(S.wideFrom, S.rows); i++) {
       guards.push({ ...X(s * S.narrow, s * (S.narrow - t)), y0: 0, y1: tierY(i, h) + 0.95, z0: rowZ(i, h), z1: rowZ(i + 1, h), rake: h === 'hall' }); // 1관은 윗선을 비탈 하나로 잇는다
     }
     if (S.wideFrom >= S.rows) continue;
     const mouth = rowZ(S.wideFrom, h), y1 = tierY(S.wideFrom, h) + 0.95;
     const low = { ...X(s * S.narrow, s * (S.narrow - t)), y0: 0, y1: S.headroom, z0: mouth, z1: S.rear, under: true };
-    if (s > 0) { guards.push(low, { ...X(S.narrow - t, S.wide), y0: S.headroom, y1, z0: mouth - t, z1: mouth }); continue; } // 통로 어귀 위의 난간
     const back = rowZ(L.row + L.rows), side = { x0: L.x1, x1: L.x1 + t }, shaft = { y0: 0, y1: liftTop, shaft: true };
     guards.push({ ...low, z1: L.z0 }, { ...low, z0: L.z1 }, { x0: L.x0, x1: L.x0 + t, y0: L.door, y1: liftTop - 0.02, z0: L.z0, z1: L.z1 }, // 승강기 문 위
       { x0: -S.wide, x1: L.x1 + t, y0: S.headroom, y1, z0: mouth - t, z1: mouth, front: true }, // 앞의 벽: 벽에서 휠체어석 끝까지 한 높이
@@ -253,6 +255,8 @@ export function buildHallWalls(h: HallId) {
 
 // ---- 안내 길 ----
 const door = (id: string) => data.doors.find((q) => q.id === id)!;
+/** 3.6 m 문은 가운데 기둥(POST) 양쪽에 두 짝씩 단다. 사람은 남쪽 짝으로 지나간다 */
+export const POST = 0.1, split = (d: { w: number }) => d.w > 3.5, through = (d: { c: number; w: number }) => d.c + (split(d) ? (d.w + POST) / 4 : 0);
 /** 여닫이문이 열리는 쪽. 상영관에서 나가는 쪽으로 열린다(안여닫이 금지). 1이면 x나 z가 커지는 쪽이다. */
 export function swing(d: (typeof data.doors)[number]): number {
   const inner = data.rooms.find((r) => r.id === (isHall(d.to) ? d.to : d.from))!;
@@ -279,9 +283,9 @@ export function routeToSeat(s: Seat, from: number[] = [data.kioskStand.x, data.k
   return [from, ...(near ? [[19, 2.4]] : from[0] < 4 ? [[4, 4.6]] : []), [22.4, d.c], [w, d.c], [w, front], ...climb(s)];
 }
 export function routeOut(s: Seat): number[][] {
-  const d = door(s.hall === 'hall' ? 'after' : 'after2'), S = hallOf(s.hall), front = S.z0 - 1.5, end = [[21.4, d.c], [21.5, -1.5], [21.5, 1.6], [18.6, 4.2]];
-  if (s.hall === 'hall2') return [...climb(s).reverse(), [S.cx - S.side[0], front], [S.cx - S.side[0], d.c], ...end];
-  return [...climb(s).reverse(), ...(s.rear ? [[-S.side[0], front]] : []), [S.side[1], front], [S.side[1], d.c], ...end];
+  const d = door(s.hall === 'hall' ? 'after' : 'after2'), S = hallOf(s.hall), front = S.z0 - 1.5, c = through(d), end = [[21.4, c], [21.5, -1.5], [21.5, 1.6], [18.6, 4.2]];
+  if (s.hall === 'hall2') return [...climb(s).reverse(), [S.cx - S.side[0], front], [S.cx - S.side[0], c], ...end];
+  return [...climb(s).reverse(), ...(s.rear ? [[-S.side[0], front]] : []), [S.side[1], front], [S.side[1], c], ...end];
 }
 
 /** 퇴장 통로의 긴 의자와 그 앞의 벽 */
@@ -343,6 +347,7 @@ export function buildColliders(): Box[] {
     { x0: plan.shelf.x0, x1: plan.shelf.x1, y0: 0, y1: 2.2, z0: 0, z1: plan.shelf.z1 }, ...lobbyBoxes(),
     { x0: plan.projector.x - plan.projector.half, x1: plan.projector.x + plan.projector.half, y0: 0, y1: 1.8, z0: plan.projector.z - plan.projector.half, z1: plan.projector.z + plan.projector.half },
     ...plan.benches.map((b) => ({ ...b, y0: 0, y1: 0.45 })), { ...R.bench, y0: R.top, y1: R.top + 0.86 }, ...ramp.walls,
+    ...plan.doors.filter(split).map((d) => ({ x0: d.at - 0.2, x1: d.at + 0.2, y0: 0, y1: d.h, z0: d.c - POST / 2, z1: d.c + POST / 2 })), // 넓은 문의 가운데 기둥
   ];
 }
 
