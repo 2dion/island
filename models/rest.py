@@ -32,23 +32,20 @@ class Rest(Mesh):
             k, s = math.cos(tilt), math.sin(tilt); q = [(c[0] + (d - c[0]) * k - (y - c[1]) * s, c[1] + (d - c[0]) * s + (y - c[1]) * k) for d, y in q]
         self.bar(u0, u1, q, mat)
 
-LEAN = math.radians(9); TOP = .94
-def back(m, u0, u1, low):
-    """등받이 살. 윗선은 자리 높이가 달라도 한 줄로 이어진다."""
-    for y1 in (TOP, TOP - .115, TOP - .23):
-        if y1 - .1 >= low + .08: m.box2(u0, u1, y1 - .1, y1, -.01, .025, 'timber', .008, LEAN, (0, .45))
-def post(m, u, y0):
-    m.box2(u - .025, u + .025, y0, TOP - .015, -.032, -.012, 'bronze', .003, LEAN, (0, .45))
+LEAN = math.radians(9); TOP, LOW = .94, .655
+# 청소: 좌판은 틈 없는 한 장이고 뒤로 2도 기울었다. 빗물과 먼지는 등받이 앞의 7 cm 트인 곳으로 땅에 떨어진다.
+# 등받이도 한 장이고 좌판과 손이 들어가게 떨어져 있다. 팔걸이는 뒤에서만 받쳐 좌판 위에 구석이 생기지 않는다.
+def back(m, u0, u1):
+    m.box2(u0, u1, LOW, TOP, -.01, .022, 'timber', .012, LEAN, (0, .45))
+def post(m, u, h):
+    m.box2(u - .025, u + .025, h - .15, TOP - .03, -.034, -.012, 'bronze', .003, LEAN, (0, .45)); m.box2(u - .025, u + .025, h - .15, h - .125, -.0, .1, 'bronze', .003)
 def seat(m, u0, u1, h, arms):
-    g = .004
-    m.box2(u0 + .02, u1 - .02, 0, .035, .06, .32, 'darkstone', .004)                # 바닥과 떨어져 보이는 그늘 줄
-    m.box2(u0 + g, u1 - g, .035, h - .05, .02, .36, 'paleconcrete', .012)                # 발을 뒤로 당길 수 있게 앞을 11 cm 물렸다
-    for i in range(5): m.box2(u0 + g, u1 - g, h - .042, h, .035 + i * .088, .035 + i * .088 + .08, 'timber', .008)
-    for u in [u0 + .2 + (u1 - u0 - .4) * i / max(1, round((u1 - u0) / .9)) for i in range(max(1, round((u1 - u0) / .9)) + 1)]:
-        post(m, u, h - .05); m.box2(u - .02, u + .02, h - .05, h - .042, .03, .46, 'bronze', .002)
+    m.box2(u0 + .03, u1 - .03, 0, h - .06, .09, .37, 'paleconcrete', .012)          # 앞을 10 cm 물려 발을 뒤로 당길 수 있다. 바닥과도 틈이 없다
+    m.box2(u0 + .003, u1 - .003, h - .05, h, .06, .47, 'timber', .016, math.radians(2), (.47, h))
+    n = max(1, round((u1 - u0) / 1.1))
+    for u in {*arms, *(u0 + .2 + (u1 - u0 - .4) * i / n for i in range(n + 1) if all(abs(u0 + .2 + (u1 - u0 - .4) * i / n - q) > .3 for q in arms))}: post(m, u, h)
     for u in arms:
-        m.box2(u - .024, u + .024, h + .172, h + .205, .0, .44, 'timber', .012)
-        m.box2(u - .006, u + .006, h + .15, h + .172, -.02, .42, 'bronze', .002); m.box2(u - .02, u + .02, h - .03, h + .16, .38, .392, 'bronze', .002)
+        m.box2(u - .025, u + .025, h + .172, h + .205, -.02, .42, 'timber', .012); m.box2(u - .018, u + .018, h + .157, h + .172, -.045, .39, 'bronze', .002)
 
 def line(name, R, left, right):
     """가운데가 휠체어 자리다. left, right는 가운데에서 바깥으로 [길이, 앉는 높이, 팔걸이]."""
@@ -56,13 +53,13 @@ def line(name, R, left, right):
     for side, runs in ((-1, left), (1, right)):
         u = .6
         for long, h, arms in runs:
-            a, b = sorted((side * u, side * (u + long))); seat(m, a, b, h, [side * (u + k) for k in arms]); back(m, a, b, h); u += long
+            a, b = sorted((side * u, side * (u + long))); seat(m, a, b, h, [side * (u + k) for k in arms]); back(m, a, b); u += long
         ends.append(side * u)
-    for y1 in (TOP, TOP - .115): m.box2(-.6, .6, y1 - .1, y1, -.01, .025, 'timber', .008, LEAN, (0, .45))  # 휠체어 자리 뒤로도 등받이 줄이 이어진다
+    back(m, -.6, .6)  # 휠체어 자리 뒤로도 등받이 줄이 이어진다
     return m
 
-out = [line('restA', None, [[3.0, .48, [.95, 1.97, 2.97]]], [[1.5, .42, [1.47]], [1.3, .58, [1.27]]]),
-       line('restB', 3.5, [[3.1, .48, [.98, 2.03, 3.07]]], [[1.7, .42, [1.67]], [1.4, .58, [1.37]]])]
+out = [line('restA', None, [[3.0, .48, [.95, 1.95, 2.92]]], [[1.5, .42, [1.42]], [1.3, .58, [1.22]]]),
+       line('restB', 3.5, [[3.1, .48, [.98, 2.02, 3.02]]], [[1.7, .42, [1.62]], [1.4, .58, [1.32]]])]
 
 # 그림에만 놓는 휠체어. 섬에는 놓지 않는다.
 m = Mesh('chair')
