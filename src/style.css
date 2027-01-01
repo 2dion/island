@@ -158,7 +158,7 @@ html.sharp #readerClose, html.sharp #readerLook { background: #000; border: 2px 
 #pad { position: fixed; z-index: 1; right: max(12px, env(safe-area-inset-right)); top: 50%; transform: translateY(-50%); display: grid; grid-template-columns: repeat(3, 52px); gap: 6px; }
 #pad button { width: 52px; height: 52px; min-height: 0; padding: 0; background: var(--paper); font-size: 22px; line-height: 1; touch-action: none; user-select: none; -webkit-user-select: none; }
 #pad [data-go=KeyW] { grid-column: 2; }
-#pad [data-go=ArrowLeft] { grid-column: 1; }
+#pad [data-go=left] { grid-column: 1; }
 body.reading #pad, body.flat #pad, body.riding #pad [data-go^=Key] { display: none; }
 @media (max-height: 460px) { #pad { top: 66px; transform: none; grid-template-columns: repeat(3, 44px); } #pad button { width: 44px; height: 44px; } }
 @media (min-width: 721px) { body:has(#pad:not([hidden])) #ticket { right: 200px; } } /* 표와 걷기 단추가 겹치지 않게 */

@@ -88,17 +88,18 @@ async function whole(name, options) {
 }
 
 async function details() {
-  // 글 주소로 바로 열기, 동작 줄이기, 키보드만으로 닫기
+  // 글 주소로 바로 열기, 동작 줄이기, 단추로 닫기. Esc에는 묶은 기능이 없다
   const { page, press, errors } = await visit('link', { viewport: { width: 1280, height: 720 }, reducedMotion: 'reduce' }, '#read-cinema-19');
   await page.waitForSelector('#reader.on', { timeout: 30000 });
   assert.equal(await page.evaluate(() => document.activeElement.id), 'article');
-  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(500); assert.ok(await page.isVisible('#reader'), 'Esc로 글이 닫힌다');
+  await page.focus('#readerClose'); await page.keyboard.press('Enter');
   await press('로비까지 안내');
   await page.getByText(/이어 읽을 글이 걸려/).waitFor({ timeout: 10000 });
   await press('로비까지 안내');
   await page.getByText('다 읽고 로비로 돌아왔어요.').waitFor({ timeout: 10000 });
   assert.deepEqual(errors, []);
-  console.log('✔ 글 주소로 바로 열기, 동작 줄이기, Esc');
+  console.log('✔ 글 주소로 바로 열기, 동작 줄이기, 나가기');
 
   // 시네마테크 밖의 글: 주소로 열면 그 건물 앞에서 읽고, 닫으면 그 자리에 남는다
   const l = await visit('library', { viewport: { width: 1280, height: 720 }, reducedMotion: 'reduce' }, '#read-blog-hello-world');
@@ -256,15 +257,20 @@ async function lift() {
   console.log('✔ 휠체어 승강기로 오르내리기');
 }
 
-/** 저마다 다른 쓰는 법: 키보드만으로 설정을 바꾸고 돌아보고, 화면 단추로 걷고, 글자를 키우고, 고른 값이 남는지 */
+/** 저마다 다른 쓰는 법: 키보드만으로 설정을 바꾸고, 지운 키는 움직이지 않고, 화면 단추로 돌아보고 걷고, 글자를 키우고, 고른 값이 남는지 */
 async function ease() {
   const { page, press, shot, errors } = await visit('ease', { viewport: { width: 900, height: 600 }, reducedMotion: 'reduce' }, '');
   const value = (id) => page.inputValue(`#${id}`), frame = () => page.screenshot({ clip: { x: 300, y: 80, width: 300, height: 200 } });
   await page.keyboard.press('Tab'); await page.keyboard.press('Enter'); await page.focus('#when'); await page.keyboard.press('ArrowDown');
   assert.equal(await value('when'), 'day', '설정의 선택 칸이 화살표로 바뀌지 않는다');
-  await page.locator('#height').selectOption('wheel'); await page.locator('#text').selectOption('1.5'); await page.locator('#sharp').check(); await page.locator('#padOn').check();
-  await page.keyboard.press('Escape'); assert.ok(await page.isHidden('#menu'));
-  await page.waitForTimeout(800); const a = await frame(); await page.keyboard.press('ArrowRight', { delay: 500 }); await page.waitForTimeout(500); const b = await frame(); assert.ok(!a.equals(b), '화살표로 돌아볼 수 없다');
+  await page.locator('#height').selectOption('wheel'); await page.locator('#text').selectOption('1.5'); await page.locator('#sharp').check();
+  await page.keyboard.press('Escape'); assert.ok(await page.isVisible('#menu'), 'Esc로 설정이 닫힌다'); await page.focus('#menuButton'); await page.keyboard.press('Enter'); assert.ok(await page.isHidden('#menu'));
+  await page.keyboard.press('Enter'); await page.locator('#padOn').check(); assert.ok(await page.isHidden('#menu'));
+  const words = await page.textContent('#card'); await page.evaluate(() => document.activeElement.blur());
+  await page.waitForTimeout(800); const a = await frame();
+  for (const k of ['KeyE', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown']) await page.keyboard.press(k, { delay: 250 });
+  await page.waitForTimeout(500); assert.equal(await page.textContent('#card'), words, '지운 키가 카드를 누른다'); assert.ok(a.equals(await frame()), '지운 키로 화면이 움직인다');
+  await page.locator('#pad [data-go=right]').press('Enter'); await page.waitForTimeout(900); const b = await frame(); assert.ok(!a.equals(b), '화면 단추로 돌아볼 수 없다');
   await page.locator('#pad [data-go=KeyS]').press('Enter'); await page.waitForTimeout(900); assert.ok(!b.equals(await frame()), '화면 단추로 걸을 수 없다');
   await shot('1-walk'); await press('여기서 바로 고르기'); await shot('2-list'); await page.locator('#posts button').first().click();
   assert.match(await page.locator('#ticket i').textContent(), /휠체어석/); await shot('3-ticket');
@@ -285,7 +291,7 @@ async function bench() {
   const near = async () => { await page.keyboard.press('KeyA', { delay: 350 }); await page.keyboard.down('KeyS'); await page.getByText(/^쉴 자리예요/).waitFor({ timeout: 40000 }); await page.keyboard.up('KeyS'); };
   await go(); await near(); await shot('1-near'); await press('의자에 앉기'); await page.getByText('앉아 쉬고 있어요').waitFor(); await shot('2-sit');
   await press('일어서기'); await page.getByText(/^쉴 자리예요/).waitFor(); await press('의자에 앉기');
-  await press('설정'); await page.locator('#height').selectOption('wheel'); await page.keyboard.press('Escape'); // 앉은 채 눈높이를 바꾸면 먼저 일어선다
+  await press('설정'); await page.locator('#height').selectOption('wheel'); await press('설정'); // 앉은 채 눈높이를 바꾸면 먼저 일어선다
   await press('휠체어 자리에 멈추기'); await page.getByText('멈춰 쉬고 있어요').waitFor(); await shot('3-wheel');
   await go(); await near(); // 쉬던 자리를 떠나 다른 곳으로 가서 다시 걷는다
   assert.deepEqual(errors, []);
