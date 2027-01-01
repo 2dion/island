@@ -211,6 +211,26 @@ async function shelf() {
   console.log('✔ 서가, 2관, 퇴장 통로 의자, 이어 읽을 글');
 }
 
+/** 표가 없어도 승강기를 쓸 수 있다: 문 앞에서 타기, 안에서 누르기, 위층에서 부르기. 마우스, 키보드, 터치로 한 번씩. */
+async function ride() {
+  const l = plan.lift, z = (l.z0 + l.z1) / 2, top = l.row * plan.halls.hall.rise, view = { viewport: { width: 720, height: 480 } };
+  const one = async (name, options, at, first, steps, how, wheel) => {
+    const { page, shot, errors } = await visit(name, options, `&skip&at=${at}`);
+    if (wheel) { await page.evaluate(() => { const h = document.querySelector('#height'); h.value = 'wheel'; h.dispatchEvent(new Event('change', { bubbles: true })); }); }
+    await page.getByText(first).waitFor({ timeout: 30000 }); await shot('1');
+    for (const [label, then] of steps) {
+      const b = page.getByRole('button', { name: label, exact: true });
+      if (how === 'key') { await b.focus(); await page.keyboard.press('Enter'); } else if (how === 'tap') await b.tap(); else await b.click();
+      await page.getByText(then).waitFor({ timeout: 60000 });
+    }
+    await shot('2'); assert.deepEqual(errors, []); console.log(`✔ 승강기 단추: ${name}`);
+  };
+  await Promise.all([
+    one('ride-mouse', view, `-16.9,${z},-90,0`, '휠체어 승강기 앞이에요', [['타고 올라가기', '아래층 통로로 내려가요'], ['타고 내려가기', '뒤쪽 휠체어석으로 올라가요']], 'mouse', false),
+    one('ride-key', view, `-14.9,${z},-90,0`, '휠체어 승강기예요', [['올라가기', '휠체어 승강기예요'], ['내려가기', '휠체어 승강기예요']], 'key', true),
+    one('ride-touch', { ...phone, deviceScaleFactor: 1 }, `-17,${z},-90,${top}`, '승강기가 아래층에 있어요', [['승강기 부르기', '아래층 통로로 내려가요'], ['타고 내려가기', '뒤쪽 휠체어석으로 올라가요']], 'tap', true),
+  ]);
+}
 /** 휠체어 눈높이로 자리를 받아 승강기를 타고 오르내린다. */
 async function lift() {
   const { page, shot, press, errors } = await visit('lift', { viewport: { width: 720, height: 480 } });
@@ -274,10 +294,10 @@ async function bench() {
 let failed = false;
 // 소프트웨어로 그려서 느리다. 긴 두 흐름은 함께, 나머지는 그 뒤에 돌린다. 이름을 붙이면 그것만 돌린다: npm run test:flow -- details
 const runs = {
-  pc: () => whole('pc', { viewport: { width: 1280, height: 720 } }), phone: () => whole('phone', { ...phone, deviceScaleFactor: 1 }), details, shelf, lift, ease, bench,
+  pc: () => whole('pc', { viewport: { width: 1280, height: 720 } }), phone: () => whole('phone', { ...phone, deviceScaleFactor: 1 }), details, shelf, lift, ride, ease, bench,
 };
 const only = process.argv.slice(2);
-for (const group of [['pc', 'phone'], ['shelf', 'lift'], ['details', 'ease'], ['bench']]) {
+for (const group of [['pc', 'phone'], ['shelf', 'lift'], ['details', 'ease'], ['bench', 'ride']]) {
   // 다 본 화면을 열어 두면 뒤의 화면이 그 그리기에 밀려 끝내 뜨지 못한다.
   for (const c of browser.contexts()) await c.close();
   for (const r of await Promise.allSettled(group.filter((n) => !only.length || only.includes(n)).map((n) => runs[n]())))

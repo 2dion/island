@@ -509,7 +509,7 @@ for b in plan['benches']:
 # 창에는 빛을 막는 천을 내려 둔다. 어두운 상영관에서 나온 눈이 바깥 빛을 바로 보지 않는다
 for w in plan['windows']:
     if w['at'] == 24:
-        for c in w['c']: A.box(23.74, 23.77, w['y0'] - .06, w['y1'] + .02, c - w['w'] / 2 - .08, c + w['w'] / 2 + .08, 'hallwall'); A.rbox(23.7, 23.8, w['y1'] + .02, w['y1'] + .12, c - w['w'] / 2 - .1, c + w['w'] / 2 + .1, 'bronze', .01)
+        for c in w['c']: A.box(23.74, 23.77, w['y0'] - .06, w['y1'] + .02, c - w['w'] / 2 - .08, c + w['w'] / 2 + .08, 'plaster'); A.rbox(23.7, 23.8, w['y1'] + .02, w['y1'] + .12, c - w['w'] / 2 - .1, c + w['w'] / 2 + .1, 'bronze', .01)
 for zc in range(-34, 0, 4): A.box(19.2, 23.8, 4.34, 4.5, zc - .06, zc + .06, 'oak', 'twe')
 
 # ---- 대피 공간: 뒤쪽 휠체어석과 같은 높이의 방 ----
@@ -582,7 +582,8 @@ def walkway(line, half, wall, sides=(1, 1)):      # line: (x, z, 바닥 높이, 
     for i, back in ((0, -1), (len(P) - 1, 1)):      # 벽의 양 끝
         t = Vector((-N[i].z, 0, N[i].x)) * back; y, u = line[i][2], line[i][3]
         for sg, on in ((1, sides[0]), (-1, sides[1])):
-            if on == 1: q(at(i, sg * half, -.1), at(i, sg * (half + wall), -.1), at(i, sg * (half + wall), u + .035), at(i, sg * half, u + .035), 'limestone', t)
+            if on == 1:
+                q(at(i, sg * half, -.1), at(i, sg * (half + wall), -.1), at(i, sg * (half + wall), u + .035), at(i, sg * half, u + .035), 'limestone', t)
                 f = [Vector(at(i, sg * (half - .02), u - .01)), Vector(at(i, sg * (half + wall + .02), u - .01)), Vector(at(i, sg * (half + wall + .02), u + .035)), Vector(at(i, sg * (half - .02), u + .035))]; q(*[tuple(v + t * .002) for v in f], 'bronze', t)      # 상판의 마구리
 Z, J = D['ramp'], plan['refuge']['ramp']; half, wall, tz0, tz1, ty = J['half'], J['wall'], Z['turn']['z0'], Z['turn']['z1'], Z['turn']['y']
 def line(a): return [(p['x'], p['z'], p['y'], p['top']) for p in a]
@@ -777,7 +778,7 @@ def bake(room, layer, objs, sky):
     bpy.ops.object.bake(type='DIFFUSE', pass_filter={'DIRECT', 'INDIRECT'}, use_clear=True, margin=6)
     a = np.empty(n * n * 4, np.float32); img.pixels.foreach_get(a); a = a.reshape(n, n, 4)
     rgb, mask = np.maximum(a[..., :3], 0), (a[..., 3:] > 0).astype(np.float32)
-    clean = denoise(rgb); rgb = clean if DRAFT else clean * .85 + smooth(rgb, mask) * .15
+    clean = denoise(rgb); rgb = clean if DRAFT or room == 'after' else clean * .85 + smooth(rgb, mask) * .15
     top = float(np.percentile(rgb.max(2)[mask[..., 0] > 0], 97.5 if room == 'after' else 99.7))
     enc = np.sqrt(np.clip(rgb / top, 0, 1))
     from PIL import Image

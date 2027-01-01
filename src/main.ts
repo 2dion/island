@@ -653,6 +653,7 @@ async function start() {
     walker.place(landing.at, landing.yaw);
     if (!linked && !calm() && !query.has('skip')) { step = 'ride'; ride = 0; walker.yaw = 0; }
   }
+  const at = query.get('at')?.split(',').map(Number); if (at && !flat) walker.place(at, ((at[2] ?? 0) * Math.PI) / 180, at[3]); // 정한 자리에서 시작: x,z,방향,높이
   if (!flat) await firstFrames();
   ready();
   updateCard();
