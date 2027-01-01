@@ -136,23 +136,44 @@ export function drawSeat(hall: HallId, wheelchair: boolean, random = Math.random
 
 // ---- 대피 공간 ----
 const R = data.refuge, fireDoor = data.doors.find((d) => d.id === 'refuge')!, refugeRoom = data.rooms.find((r) => r.id === 'refuge')!;
-/** 뒤쪽 휠체어석과 같은 높이의 대피 공간에서 땅으로 내려가는 피난 계단. 3 m를 넘으므로 중간에 참을 둔다. z가 작아질수록 낮아진다. */
-export const refugeSteps: Box[] = (() => {
-  const out: Box[] = [], x = { x0: refugeRoom.x0 + data.wall / 2, x1: refugeRoom.x1 - data.wall / 2 };
-  let y = R.top, z1 = R.z; out.push({ ...x, y0: 0, y1: y, z0: z1, z1: refugeRoom.z1 - data.wall / 2 });
-  for (let k = 1; k < R.flight * 2; k++) { const long = k === R.flight ? R.rest : R.run; y -= R.rise; out.push({ ...x, y0: 0, y1: +y.toFixed(4), z0: +(z1 - long).toFixed(4), z1: +z1.toFixed(4) }); z1 -= long; }
-  return out;
+export interface Lane { x: number; z: number; y: number; top: number } // top은 양옆 벽의 윗선
+/**
+ * 뒤쪽 휠체어석과 같은 높이의 대피 공간에서 땅으로 내려가는 경사로. 기울기 1/12로 0.7 m 내려갈 때마다 1.5 m 참을 둔다
+ * (편의증진법 시행규칙 별표 1: 1/12 이하, 0.75 m 이내마다 참, 유효폭 1.2 m 이상). 안쪽 길로 북쪽에 내려가 돌아서, 바깥 길로 정문 쪽에 닿는다.
+ */
+export const ramp = (() => {
+  const P = R.ramp, lane = (x: number, z: number, y: number, way: number, parts: number[], top: (k: number) => number): Lane[] => {
+    const out = [{ x, z, y, top: 0 }], all = parts.reduce((a, b) => a + b); let gone = 0;
+    for (const l of parts) { z += way * l; y -= l === P.run ? P.drop : 0; out.push({ x, z: +z.toFixed(3), y: +y.toFixed(3), top: 0 }); }
+    out.forEach((p, k) => { if (k) gone += parts[k - 1]; p.top = +top(gone / all).toFixed(3); });
+    return out;
+  };
+  const from = refugeRoom.z0 - data.wall / 2, mid = R.top - P.drop;
+  const inner = lane(P.in, from, R.top, -1, [P.rest, P.run], (k) => R.top + 1.1 - 0.62 * k), z1 = inner.at(-1)!.z, z0 = z1 - P.half * 2;
+  // 벽의 윗선은 참에서 꺾이지 않는 한 줄이다. 바닥에서 1.0~1.2 m
+  const outer = lane(P.out, z1, mid, 1, [P.run, P.rest, P.run, P.rest, P.run, P.rest, P.run], (k) => 1.1 + mid * (1 - k)), end = outer.at(-1)!.z;
+  const h = P.half, w = P.wall, e = [P.in + h, P.in - h, P.out - h], high = R.top + 1.1;
+  const walls: Box[] = [[e[0], e[0] + w, z0 - w, from], [e[1] - w, e[1], z1, end], [e[2] - w, e[2], z0 - w, end], [e[2], e[0], z0 - w, z0]].map(([x0, x1, a, b]) => ({ x0, x1, y0: 0, y1: high, z0: a, z1: b }));
+  return { inner, outer, turn: { z0, z1, y: mid }, walls };
 })();
+/** 경사로 위면 그 바닥의 높이 */
+function rampY(x: number, z: number): number | null {
+  const { inner, outer, turn } = ramp, P = R.ramp, e = P.half + P.wall / 2, isIn = Math.abs(x - P.in) < e, line = isIn ? inner : outer;
+  if ((!isIn && Math.abs(x - P.out) >= e) || z < turn.z0 || z > (isIn ? refugeRoom.z0 : outer.at(-1)!.z)) return null;
+  if (z <= turn.z1) return turn.y;
+  for (let i = 1; i < line.length; i++) { const a = line[i - 1], b = line[i], k = (z - a.z) / (b.z - a.z); if (k >= 0 && k <= 1) return a.y + (b.y - a.y) * k; }
+  return R.top;
+}
 const inRefuge = (x: number, z: number) => x > refugeRoom.x0 && x < refugeRoom.x1 && z > refugeRoom.z0 && z < refugeRoom.z1;
-const refugeY = (z: number) => refugeSteps.find((s) => z >= s.z0)?.y1 ?? 0;
-/** 대피 공간에서 계단으로 내려가 밖으로 나가는 길 */
-export const refugeOut = [[-20.4, -15.6], [-20.4, -23.2], [-20.9, -23.7], [-24.2, -23.7]];
+/** 대피 공간에서 경사로로 내려가 정문 쪽으로 나가는 길 */
+export const refugeOut = [[-20.4, -15.2], [-21.1, -15.8], [-21.1, -27.6], [-23.1, -27.6], [-23.1, 12.4], [-22.4, 16]];
 
 const hallAt = (x: number, z: number): HallId | null => HALLS.find((h) => { const r = data.rooms.find((q) => q.id === h)!; return x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1; }) ?? null;
 /** 발밑 바닥의 높이. 통로와 그 위의 객석이 겹치는 곳에서는 지금 높이에 가까운 쪽이다. */
 export function floorAt(x: number, z: number, y = 0): number {
   const way = y > 1.5 && Math.abs(x - fireDoor.at) < 0.3 && Math.abs(z - fireDoor.c) < fireDoor.w / 2; // 방화문의 문턱
-  if (way || inRefuge(x, z)) return way ? R.top : refugeY(z);
+  if (way || inRefuge(x, z)) return R.top;
+  const down = rampY(x, z); if (down !== null) return down;
   const h = hallAt(x, z);
   if (!h) return z > 14 || x < -20 || z < -45 || x > 41 ? groundAt(x, z, y) : 0;
   const S = hallOf(h), u = Math.abs(x - S.cx);
@@ -319,7 +340,7 @@ export function buildColliders(): Box[] {
     ...buildWalls().filter((b) => b.y0 < 6), ...HALLS.flatMap((h) => buildSeating(h).solids), ...buildKiosks(),
     { x0: plan.shelf.x0, x1: plan.shelf.x1, y0: 0, y1: 2.2, z0: 0, z1: plan.shelf.z1 }, ...lobbyBoxes(),
     { x0: plan.projector.x - plan.projector.half, x1: plan.projector.x + plan.projector.half, y0: 0, y1: 1.8, z0: plan.projector.z - plan.projector.half, z1: plan.projector.z + plan.projector.half },
-    ...plan.benches.map((b) => ({ ...b, y0: 0, y1: 0.45 })), { ...R.bench, y0: R.top, y1: R.top + 0.45 },
+    ...plan.benches.map((b) => ({ ...b, y0: 0, y1: 0.45 })), { ...R.bench, y0: R.top, y1: R.top + 0.45 }, ...ramp.walls,
   ];
 }
 

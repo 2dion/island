@@ -117,7 +117,7 @@ function updateCard() {
   if (bench >= 0) return next
     ? card(`이어 읽을 글은 「${next.post.title}」예요(${next.why}).`, ['이 글 표 뽑기', () => again(next!.post)], ['일어서기', getUp])
     : card('여운 길의 의자에 앉아 있어요.', ['일어서기', getUp]);
-  if (roomAt(walker.pos) === 'refuge') return card(['불이 나면 여기서 기다려요. 방화문이 불과 연기를 막고, 벽의 인터폰으로 직원을 불러 함께 내려갑니다.', '불이 났을 때 기다리는 대피 공간이에요.'], ...(wheels() ? [] : [['계단으로 나가기', () => guide(refugeOut, Math.PI / 2)] as Btn]));
+  if (roomAt(walker.pos) === 'refuge') return card(['불이 나면 방화문을 닫고 경사로로 나가요. 도움이 필요하면 여기서 기다리며 인터폰으로 직원을 불러요.', '불이 났을 때 나가거나 기다리는 곳이에요.'], ['경사로로 나가기', () => guide(refugeOut, Math.PI)]);
   if (roomAt(walker.pos) === 'hall' && onLift(walker.pos)) return card('휠체어 승강기예요.', lift.y ? ['내려가기', () => ride2(0)] : ['올라가기', () => ride2(liftTop)]);
   if (step === 'ticket') return atSeat()
     ? card([`여기가 ${seatName(seat)}, 표에 적힌 자리예요. 앉으면 불이 꺼지고 글이 시작됩니다.`, `${seatName(seat)}, 표에 적힌 자리예요.`], ['자리에 앉기', sit])
@@ -492,11 +492,10 @@ height.onchange = () => {
   if (step !== 'seated') toFlat();
   cardKey = ''; updateCard();
 };
-/** 휠체어로 내려올 수 없는 객석의 단이나 계단에 있으면 같은 방의 평평한 곳으로 옮긴다. */
+/** 휠체어로 내려올 수 없는 객석의 단에 있으면 같은 방의 평평한 곳으로 옮긴다. */
 function toFlat() {
   const r = roomAt(walker.pos), y = walker.pos.y ?? 0; if (y < 0.05 || onLift(walker.pos)) return;
   if (isHall(r) && !(r === 'hall' && walker.pos.x < LIFT[0] + 1 && Math.abs(y - liftTop) < 0.02)) { const S = hallOf(r); walker.place([S.cx + S.side[1] * (r === 'hall' ? 1 : -1), S.z0 - 1.5], walker.yaw); }
-  else if (r === 'refuge' && Math.abs(y - liftTop) > 0.02) walker.place([-24.2, -23.7], Math.PI / 2);
   dirty = true;
 }
 const speed = $<HTMLSelectElement>('speed'), text = $<HTMLSelectElement>('text'), sharp = $<HTMLInputElement>('sharp'), padOn = $<HTMLInputElement>('padOn');

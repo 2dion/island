@@ -225,7 +225,7 @@ export class Cinema {
     put('hall', glow(safe), 0.77, 0.27, fire, 1, R.top + fire.h + 0.26, 0.06);
     const how = new Panel(1050, 600); how.draw((c, w, h) => {
       c.fillStyle = '#0a7a45'; c.fillRect(0, 0, w, h); c.fillStyle = '#f4fff8'; chair(c, 50, 46, 1.2); write(c, '대피 공간', 200, 74, 800, 92, 1);
-      ['방화문을 닫고 표시된 자리에서 기다립니다.', '인터폰 단추를 눌러 직원을 부릅니다.', '직원과 함께 승강기나 계단으로 내려갑니다.'].forEach((t, i) => { c.beginPath(); c.arc(82, 282 + i * 104, 32, 0, 7); c.fill(); c.fillStyle = '#0a7a45'; c.textAlign = 'center'; write(c, `${i + 1}`, 82, 260 + i * 104, 60, 44, 1); c.textAlign = 'left'; c.fillStyle = '#f4fff8'; write(c, t, 140, 260 + i * 104, w - 170, 42, 1); });
+      ['방화문을 닫고 경사로로 나갑니다.', '도움이 필요하면 표시된 자리에서 기다립니다.', '인터폰 단추를 눌러 직원을 부릅니다.'].forEach((t, i) => { c.beginPath(); c.arc(82, 282 + i * 104, 32, 0, 7); c.fill(); c.fillStyle = '#0a7a45'; c.textAlign = 'center'; write(c, `${i + 1}`, 82, 260 + i * 104, 60, 44, 1); c.textAlign = 'left'; c.fillStyle = '#f4fff8'; write(c, t, 140, 260 + i * 104, w - 170, 42, 1); });
     });
     put('refuge', glow(how, 0.95), R.board.w, R.board.w * 600 / 1050, { axis: 'z', at: -12, c: -20.5 }, -1, R.board.y);
     const call = new Panel(512, 200); call.draw((c, w, h) => { c.fillStyle = '#f4f3ef'; c.fillRect(0, 0, w, h); c.fillStyle = '#7c2f28'; c.textAlign = 'center'; write(c, '비상 인터폰', w / 2, 38, w, 66, 1); c.fillStyle = '#26221d'; write(c, '누르고 말하세요', w / 2, 126, w, 44, 1); });

@@ -66,6 +66,11 @@ for w in walls:
             cx, cy, cz = (w['x0'] + w['x1']) / 2, (y0 + y1) / 2, (w['z0'] + w['z1']) / 2
             e = s * .05
             p = {'x': (at + e, cy, cz), 'y': (cx, at + e, cz), 'z': (cx, cy, at + e)}[ax]
+            if in_wall(p) and ax != 'y':      # 모서리에서 가까운 문 옆의 좁은 벽은 가운데가 옆벽에 묻힌다. 드러난 끝으로 다시 본다
+                u = 'z' if ax == 'x' else 'x'
+                for v in (w[u + '0'] + .03, w[u + '1'] - .03):
+                    alt = (at + e, cy, v) if ax == 'x' else (v, cy, at + e)
+                    if not in_wall(alt) and where(alt) == 'refuge': p = alt
             if in_wall(p) or covered(w, ax, s, y0, y1): continue
             r = where(p)
             mat = FIN[r]
@@ -78,11 +83,11 @@ FLOOR = {'lobby': 'terrazzo', 'hall': 'carpet', 'after': 'terrazzo', 'hall2': 'c
 CEIL = {'lobby': 'ceiling', 'hall': 'black', 'after': 'ceiling', 'hall2': 'black', 'refuge': 'ceiling'}
 for k, r in rooms.items():
     if k not in M: continue
-    M[k].rect('y', 0, r['x0'] + T, r['x1'] - T, r['z0'] + T, r['z1'] - T if k != 'refuge' else D['refuge'][-1]['z0'], FLOOR[k])
+    M[k].rect('y', plan['refuge']['top'] if k == 'refuge' else 0, r['x0'] + T, r['x1'] - T, r['z0'] + T, r['z1'] - T, FLOOR[k])
     M[k].rect('y', r['h'], r['x0'] + T, r['x1'] - T, r['z0'] + T, r['z1'] - T, CEIL[k], -1)
 # 지붕과 난간벽. 더 높은 방의 벽 속으로는 들어가지 않는다.
 for a, b, c, d, h, mat in ((-19 - T, 19 + T, -42 - T, T, 26, 'zinc'), (-19 - T, 24 + T - .01, T, 14 + T, 6, 'limestone'), (24 - T, 38.4 + T, -18 - T, 4.6 + T, 9, 'zinc'),
-                           (19 + T, 24 + T, -36 - T, -18 - T, 4.5, 'limestone'), (19 + T, 24 - T, -18 - T, T, 4.5, 'limestone'), (-22 - T, -19 - T, -24.8 - T, -12 + T, 6, 'limestone')):
+                           (19 + T, 24 + T, -36 - T, -18 - T, 4.5, 'limestone'), (19 + T, 24 - T, -18 - T, T, 4.5, 'limestone'), (-22 - T, -19 - T, rooms['refuge']['z0'] - T, -12 + T, 6, 'limestone')):
     X = M['ext']
     X.box(a, b, h, h + .5, c, d, mat, 'tb')
     X.rect('y', h + .3, a + .3, b - .3, c + .3, d - .3, 'roof')
@@ -485,17 +490,9 @@ LAMPS['after'].append((23.65, 4.36, -18, .2, 35.4, 153, (1, .92, .82), 'up'))
 LAMPS['after'].append((21.5, 4.3, -18, 2.6, 35, 297, (1, .94, .87)))   # 긴 홈에서 번지는 빛을 고르게 채운다
 for zc in range(-34, 0, 4): A.box(19.2, 23.8, 4.34, 4.5, zc - .06, zc + .06, 'oak', 'twe')
 
-# ---- 대피 공간: 뒤쪽 휠체어석과 같은 높이의 방과 피난 계단 ----
-V, Q = M['refuge'], plan['refuge']; vx0, vx1, vz0, vz1, vy = -22 + T, -19 - T, -24.8 + T, -12 - T, Q['top']
-for i, s in enumerate(D['refuge']):
-    V.rect('y', s['y1'], vx0, vx1, s['z0'], s['z1'], 'paleconcrete'); lo = D['refuge'][i + 1]['y1'] if i + 1 < len(D['refuge']) else 0
-    V.rect('z', s['z0'], vx0, vx1, lo, s['y1'], 'paleconcrete', -1); V.rect('y', s['y1'] + .002, vx0 + .1, vx1 - .1, s['z0'] + .02, s['z0'] + .07, 'black')      # 디딤판 끝의 미끄럼막이
-f1, f2 = D['refuge'][9], D['refuge'][-1]; zm = Q['z'] - (Q['flight'] - 1) * Q['run']      # 참이 시작하는 곳
-for x, sg in ((vx0 + .07, 1), (vx1 - .07, -1)):      # 양쪽 손잡이. 계단이 끝나고도 0.3 m 더 간다
-    pts = [(Q['z'] + .3, vy + .85), (Q['z'], vy + .85), (zm, vy - 1.575 + .85), (zm - Q['rest'], vy - 1.75 + .85), (f2['z0'], .175 + .85), (f2['z0'] - .4, .85)]
-    for (za, ya), (zb, yb) in zip(pts, pts[1:]):
-        V.beam((x, ya, za), (x, yb, zb), .036, .036, 'oak'); V.beam((x, ya - .06, za), (x - sg * .07, ya - .06, za), .014, .014, 'steel')
-for a, b, c, d in ((vx0, vx0 + .015, Q['z'], vz1), (vx1 - .015, vx1, Q['z'], -15.55), (vx1 - .015, vx1, -14.45, vz1)): V.box(a, b, vy, vy + .1, c, d, 'bronze', 'b')
+# ---- 대피 공간: 뒤쪽 휠체어석과 같은 높이의 방 ----
+V, Q = M['refuge'], plan['refuge']; vx0, vx1, vz0, vz1, vy = -22 + T, -19 - T, rooms['refuge']['z0'] + T, -12 - T, Q['top']
+for a, b, c, d in ((vx0, vx0 + .015, vz0, vz1), (vx1 - .015, vx1, vz0, -15.55), (vx1 - .015, vx1, -14.45, vz1)): V.box(a, b, vy, vy + .1, c, d, 'bronze', 'b')
 V.box(vx0, vx1, vy, vy + .1, vz1 - .015, vz1, 'bronze', 'b')
 for x, z in Q['spots']:      # 휠체어가 기다리는 자리
     for a, b, c, d in ((x - .47, x + .47, z - .68, z - .63), (x - .47, x + .47, z + .63, z + .68), (x - .47, x - .42, z - .63, z + .63), (x + .42, x + .47, z - .63, z + .63)): V.rect('y', vy + .003, a, b, c, d, 'white')
@@ -504,12 +501,9 @@ for z in (b['z0'] + .2, b['z1'] - .24): V.box(b['x0'], b['x1'] - .06, vy, vy + .
 z = Q['phone']      # 인터폰: 앉아서도 서서도 닿는 높이의 붉은 단추, 말하는 구멍, 켜진 불
 V.rbox(vx1 - .05, vx1, vy + .88, vy + 1.36, z - .12, z + .12, 'steel', .008); V.box(vx1 - .066, vx1 - .05, vy + .94, vy + 1.05, z - .055, z + .055, 'case1', 'e'); V.box(vx1 - .053, vx1 - .05, vy + 1.29, vy + 1.31, z - .06, z + .06, 'lamp', 'e')
 for i in range(5): V.box(vx1 - .052, vx1 - .05, vy + 1.1 + i * .03, vy + 1.112 + i * .03, z - .07, z + .07, 'black', 'e')
-z = Q['chair']      # 손잡이를 가리지 않게 기다리는 곳의 벽에 걸어 둔 대피 의자와, 문 옆의 소화기 둘
-zy = vy - .4; V.rbox(vx1 - .16, vx1 - .02, zy + .75, zy + 1.75, z - .26, z + .26, 'case4', .04, 2); V.rbox(vx1 - .175, vx1 - .16, zy + 1.3, zy + 1.45, z - .16, z + .16, 'white', .004)
-for zz in (-.22, .22): V.beam((vx1 - .09, zy + .5, z + zz), (vx1 - .09, zy + 1.9, z + zz), .025, .025, 'steel')
+# 문 옆의 소화기 둘
 for zz in (-12.55, -12.3): V.tube(vx1 - .16, zz, vy + .04, vy + .46, .075, .075, 'case1', 18); V.tube(vx1 - .16, zz, vy + .46, vy + .54, .035, .02, 'black', 12); V.beam((vx1 - .16, vy + .53, zz), (vx1 - .28, vy + .56, zz), .02, .015, 'black')
 V.rbox(-21.6, -19.4, 5.94, 6, -14.6, -14.44, 'bronze', .01); V.rect('y', 5.938, -21.55, -19.45, -14.58, -14.46, 'lamp', -1); LAMPS['refuge'].append((-20.5, 5.92, -14.52, 2.1, .12, 60, (1, .95, .87)))
-for z in (-17.9, -21.2, -23.6): V.rbox(-21.2, -19.8, 5.94, 6, z - .06, z + .06, 'bronze', .01); V.rect('y', 5.938, -21.15, -19.85, z - .045, z + .045, 'lamp', -1); LAMPS['refuge'].append((-20.5, 5.92, z, 1.3, .1, 42, (1, .95, .87)))
 
 # ---- 외형 ----
 X = M['ext']
@@ -521,7 +515,7 @@ def fin(x, z, dx, dz, y0, top=26.5):
     X.box(x - (.05 if dx == 0 else 0) - (.16 if dx < 0 else 0), x + (.05 if dx == 0 else 0) + (.16 if dx > 0 else 0), y0, top,
           z - (.05 if dz == 0 else 0) - (.16 if dz < 0 else 0), z + (.05 if dz == 0 else 0) + (.16 if dz > 0 else 0), 'zinc', 'b')
 def over(at, u):      # 포치 위에서 시작한다. 대피 공간이 붙은 곳에서는 그 지붕 위에서 시작한다
-    if at == -19 and -25.1 < u < -11.7: return 6.5
+    if at == -19 and rooms['refuge']['z0'] - .3 < u < -11.7: return 6.5
     return next((c['y1'] for c in plan['canopies'] if min(abs(c['x1'] - at), abs(c['x0'] - at)) < .3 and c['z0'] - .1 < u < c['z1'] + .1), 0)
 u = -18.6
 while u < 18.7: fin(u, .2, 0, 1, 6.5); fin(u, -42.2, 0, -1, 0); u += .93
@@ -534,13 +528,49 @@ while u < 4.6: fin(38.6, u, 1, 0, over(38.4, u), 9.5); fin(23.8, u, -1, 0, 5 if 
 # 물막이: 높이 plan['barrier']의 판은 바깥으로 난 문의 문턱 속에 서 있다가 물이 차면 곧게 올라오고, 판이 타는 홈은 문 옆 벽 속에 있다.
 # 평소에는 문 앞에 1.2 cm 폭의 배수 틈만 보인다. 문턱 뚜껑의 이음매는 화면의 점보다 가늘어 점선처럼 깜빡이므로 그리지 않는다. 바닥 포장보다 위에 그려야 해서 따로 묶는다(src/cinema.ts).
 for d in plan['doors']:
-    if 'outside' not in (d['from'], d['to']): continue
+    if 'outside' not in (d['from'], d['to']) or d.get('y'): continue      # 3.5 m 높이의 경사로 문에는 물이 닿지 않는다
     o = 1 if d['at'] > 0 else -1
     def line(u0, u1, v0, v1):
         v = sorted((d['at'] + o * v0, d['at'] + o * v1))
         M['inlay'].rect('y', .003, *((u0, u1, *v) if d['axis'] == 'z' else (*v, u0, u1)), 'black')
     c, w = d['c'], d['w'] / 2
     line(c - w - .3, c + w + .3, T + .03, T + .042)
+# ---- 경사로: 기울기 1/12, 0.7 m 내려갈 때마다 1.5 m 참. 길 양옆은 낮은 돌벽이고, 손잡이 두 줄과 발밑 조명은 벽 안쪽에 붙인다 ----
+def walkway(line, half, wall, sides=(1, 1)):      # line: (x, z, 바닥 높이, 벽 윗선). sides는 왼쪽과 오른쪽 벽을 둘지
+    P = [Vector((a[0], 0, a[1])) for a in line]; N = []
+    for i in range(len(P)):
+        t = (P[min(i + 1, len(P) - 1)] - P[max(i - 1, 0)]).normalized(); N.append(Vector((t.z, 0, -t.x)))      # 가는 쪽의 왼쪽
+    at = lambda i, o, y: (P[i].x + N[i].x * o, y, P[i].z + N[i].z * o)
+    def q(a, b, c, d, m, up=None):
+        f = [a, b, c, d]; n = (Vector(b) - Vector(a)).cross(Vector(c) - Vector(a))
+        X.quad(f if n.dot(Vector(up)) > 0 else f[::-1], m)
+    for i in range(len(P) - 1):
+        k = i + 1; y, v, u, w = line[i][2], line[k][2], line[i][3], line[k][3]
+        if (P[k] - P[i]).length < .01: continue
+        q(at(i, half, y), at(i, -half, y), at(k, -half, v), at(k, half, v), 'paleconcrete', (0, 1, 0))
+        for sg, on in ((1, sides[0]), (-1, sides[1])):
+            n = N[i] * sg; o, e = sg * half, sg * (half + wall)
+            r = o - sg * .075
+            if on != 0:      # 손잡이 두 줄과 발밑 조명. on이 2면 벽은 옆길이 이미 세웠다
+                for h in (.86, .65): X.beam(at(i, r, y + h), at(k, r, v + h), .038, .038, 'timber')
+                q(at(i, o - sg * .004, y + .18), at(k, o - sg * .004, v + .18), at(k, o - sg * .004, v + .205), at(i, o - sg * .004, y + .205), 'lamp', -n)
+            if on == 2: continue
+            if not on: q(at(i, o, -.1), at(k, o, -.1), at(k, o, v), at(i, o, y), 'limestone', n); continue
+            q(at(i, e, -.1), at(k, e, -.1), at(k, e, w), at(i, e, u), 'limestone', n); q(at(i, o, y), at(k, o, v), at(k, o, w), at(i, o, u), 'limestone', -n)
+            q(at(i, e + sg * .02, u + .035), at(k, e + sg * .02, w + .035), at(k, o - sg * .02, w + .035), at(i, o - sg * .02, u + .035), 'bronze', (0, 1, 0))
+            for r, nn in ((e + sg * .02, n), (o - sg * .02, -n)): q(at(i, r, u - .01), at(k, r, w - .01), at(k, r, w + .035), at(i, r, u + .035), 'bronze', nn)
+    for i, back in ((0, -1), (len(P) - 1, 1)):      # 벽의 양 끝
+        t = Vector((-N[i].z, 0, N[i].x)) * back; y, u = line[i][2], line[i][3]
+        for sg, on in ((1, sides[0]), (-1, sides[1])):
+            if on == 1: q(at(i, sg * half, -.1), at(i, sg * (half + wall), -.1), at(i, sg * (half + wall), u + .035), at(i, sg * half, u + .035), 'limestone', t)
+Z, J = D['ramp'], plan['refuge']['ramp']; half, wall, tz0, tz1, ty = J['half'], J['wall'], Z['turn']['z0'], Z['turn']['z1'], Z['turn']['y']
+def line(a): return [(p['x'], p['z'], p['y'], p['top']) for p in a]
+split = next(i for i, p in enumerate(Z['outer']) if p['z'] >= Z['inner'][0]['z'] - .01)      # 안쪽 길과 벽 하나를 함께 쓰는 곳까지
+walkway(line(Z['inner']), half, wall); walkway(line(Z['outer'][:split + 1]), half, wall, (2, 1)); walkway(line(Z['outer'][split:]), half, wall)
+east, west, t1, t0 = J['in'] + half + wall, J['out'] - half - wall, Z['inner'][-1]['top'], Z['outer'][0]['top']      # 도는 참
+walkway([(east, (tz0 + tz1) / 2, ty, t1), (west, (tz0 + tz1) / 2, ty, t0)], half, wall, (0, 1))
+for x0, x1, t in ((west, west + wall, t0), (east - wall, east, t1)):
+    X.box(x0, x1, -.1, t, tz0 - wall, tz1, 'limestone', 'b'); X.box(x0 - .02, x1 + .02, t - .01, t + .035, tz0 - wall - .02, tz1, 'bronze')
 # 전기와 기계는 물이 닿지 않는 지붕 위에 둔다.
 for a, b, c, d, h in ((8, 11.4, 1.4, 3.8, 1.9), (12.4, 15.8, 1.4, 3.8, 1.9), (8, 15.8, 5, 6.4, 1.2)):
     X.box(a, b, 6.45, 6.45 + h, c, d, 'zinc', 'b')

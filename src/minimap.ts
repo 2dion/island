@@ -1,7 +1,7 @@
 // 늘 떠 있는 작은 지도. 북쪽이 위이고 걷는 사람이 가운데다. 시네마테크에 들어가면 평면도로 바뀐다. 누르면 섬 지도가 열린다.
 import { quay, strips } from './bridge';
 import { buildings, halts, loop, outline, paths, plaza, road, square, tracks } from './ground';
-import { plan } from './plan';
+import { plan, ramp } from './plan';
 import { FONT } from './type';
 
 const RANGE = { out: 150, in: 25 }; // 가운데에서 가장자리까지의 거리(m)
@@ -36,6 +36,7 @@ export class Minimap {
       c.fillStyle = '#e6dfce'; c.beginPath(); c.arc(square.x, square.z, square.r, 0, 7); c.fill();
       for (const b of buildings) if (b.id !== 'cinema') { c.fillStyle = '#5e5d59'; c.fillRect(b.at[0] - b.half[0], b.at[1] - b.half[1], b.half[0] * 2, b.half[1] * 2); }
     }
+    for (const [w, color] of [[2.2, INK], [1.5, '#f4f3ef']] as const) stroke([...ramp.inner, { x: plan.refuge.ramp.in, z: ramp.turn.z0 + 0.9 }, { x: plan.refuge.ramp.out, z: ramp.turn.z0 + 0.9 }, ...ramp.outer].map((p) => [p.x, p.z]), color, w); // 대피 공간의 경사로
     for (const r of plan.rooms) {
       c.fillStyle = s.inside ? { lobby: '#f4f3ef', after: '#f4f3ef' }[r.id as string] ?? '#d8d2c8' : MARK; c.fillRect(r.x0, r.z0, r.x1 - r.x0, r.z1 - r.z0);
       if (s.inside) { c.strokeStyle = INK; c.lineWidth = 0.6; c.strokeRect(r.x0, r.z0, r.x1 - r.x0, r.z1 - r.z0); }
