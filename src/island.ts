@@ -22,8 +22,11 @@ import { plan } from './plan';
 import { level } from './quality';
 import site from './site.json';
 import { FONT } from './type';
+import { picto, type Picto } from './picto';
 
 type Line = number[][];
+/** 안내판에 적는 영어 이름 */
+const EN: Record<string, string> = { convention: 'Convention Center', library: 'Library', museum: 'Art Museum', observatory: 'Observatory', arena: 'Mega Arena', wellness: 'Wellness Center', port: 'Ferry Terminal' };
 const PAIR = LANES.up - LANES.down;
 const shape = (pts: Line, holes: Line[] = []) => {
   const s = new Shape(pts.map(([x, z]) => new Vector2(x, -z)));
@@ -426,25 +429,28 @@ export class Island {
   }
 
   private buildSigns(sign: Part[]) {
-    const all = [...buildings.filter((b) => b.id !== 'cinema').map((b) => ({ name: b.name, sub: b.topic, note: b.id === 'library' ? '문 앞에서 글을 읽을 수 있어요' : '지금은 바깥만 볼 수 있어요', m: this.signSpot(b) })),
+    const all = [...buildings.filter((b) => b.id !== 'cinema').map((b) => ({ name: b.name, en: EN[b.id], icon: b.id as Picto, sub: b.topic, note: b.id === 'library' ? '문 앞에서 글을 읽을 수 있어요' : '지금은 바깥만 볼 수 있어요', m: this.signSpot(b) })),
       ...halts.flatMap((h, i) => [
-        { name: h.name, sub: '북쪽으로 가는 트램', note: i ? '웰니스 센터와 메가 아레나가 가까워요' : '시네마테크, 도서관, 미술관, 전망대가 가까워요', m: this.haltSign(h.east, 1.2, -9.6 * h.end) },
-        { name: h.name, sub: '남쪽으로 가는 트램', note: `건물은 ${h.end > 0 ? '남쪽' : '북쪽'} 끝 건널목을 건너서`, m: this.haltSign(h.west, 1.2, 9.6 * h.end) }]),
+        { name: h.name, en: h.en, icon: 'tram' as Picto, sub: '북쪽으로 가는 트램', note: i ? '웰니스 센터와 메가 아레나가 가까워요' : '시네마테크, 도서관, 미술관, 전망대가 가까워요', m: this.haltSign(h.east, 1.2, -9.6 * h.end) },
+        { name: h.name, en: h.en, icon: 'tram' as Picto, sub: '남쪽으로 가는 트램', note: `건물은 ${h.end > 0 ? '남쪽' : '북쪽'} 끝 건널목을 건너서`, m: this.haltSign(h.west, 1.2, 9.6 * h.end) }]),
       ...([[northWalk, 14, 4.2, '비를 맞지 않는 지붕 길'], [southWalk, 16, 4.6, '마창대교가 보이는 풀밭 길']] as [Line, number, number, string][]).map(([l, s, d, sub]) => {
-        const p = spot(l, s, d), m = lengthOf(l); return { name: '여객 터미널 가는 길', sub, note: `${Math.round(m / 10) * 10} m, 걸어서 ${Math.round(m / 67)}분쯤`, m: at(p.x, 0, p.z, Math.atan2(-p.ux, -p.uz)) };
+        const p = spot(l, s, d), m = lengthOf(l); return { name: '여객 터미널 가는 길', en: 'To Ferry Terminal', icon: 'port' as Picto, sub, note: `${Math.round(m / 10) * 10} m, 걸어서 ${Math.round(m / 67)}분쯤`, m: at(p.x, 0, p.z, Math.atan2(-p.ux, -p.uz)) };
       }),
-      ...shuttleStops.map((s, i) => { const e = i ? -1 : 1, p = spot(loop, s + (i === 2 ? -5 : 5), e * (ROAD.inner + ROAD.walk + 0.4)); return { name: '무인 셔틀', sub: '두 정류장과 여객 터미널을 오가요', note: '짐이 있거나 걷기 힘든 분을 위한 셔틀이에요. 지금은 볼 수만 있어요', m: at(p.x, 0, p.z, Math.atan2(-e * p.uz, e * p.ux)) }; }),
-      ...passes.map(([a, , b], i) => ({ name: '둘레길', sub: '한 바퀴 3.3 km', note: '찻길은 육교로 건너요. 붉은 길은 달리는 길이에요', m: this.passSign(i ? b : a) })),
-      { name: '보도교', sub: '건너편 육지의 물가 광장까지 걸어서', note: '계단 없이 휠체어로도 건널 수 있어요', m: at(-241.2, 0, 136.4, 0.9) },
-      { name: '중앙광장', sub: '북쪽 시네마테크, 도서관, 미술관, 전망대', note: '동쪽 컨벤션 센터, 여객 터미널. 남쪽 웰니스 센터, 메가 아레나', m: at(square.x - 9.5, 0, square.z - 11, -1.15) }];
+      ...shuttleStops.map((s, i) => { const e = i ? -1 : 1, p = spot(loop, s + (i === 2 ? -5 : 5), e * (ROAD.inner + ROAD.walk + 0.4)); return { name: '무인 셔틀', en: 'Driverless Shuttle', icon: 'shuttle' as Picto, sub: '두 정류장과 여객 터미널을 오가요', note: '짐이 있거나 걷기 힘든 분을 위한 셔틀이에요. 지금은 볼 수만 있어요', m: at(p.x, 0, p.z, Math.atan2(-e * p.uz, e * p.ux)) }; }),
+      ...passes.map(([a, , b], i) => ({ name: '둘레길', en: 'Island Loop', icon: 'walk' as Picto, sub: '한 바퀴 3.3 km', note: '찻길은 육교로 건너요. 붉은 길은 달리는 길이에요', m: this.passSign(i ? b : a) })),
+      { name: '보도교', en: 'Footbridge', icon: 'bridge' as Picto, sub: '건너편 육지의 물가 광장까지 걸어서', note: '계단 없이 휠체어로도 건널 수 있어요', m: at(-241.2, 0, 136.4, 0.9) },
+      { name: '중앙광장', en: 'Central Plaza', icon: 'square' as Picto, sub: '북쪽 시네마테크, 도서관, 미술관, 전망대', note: '동쪽 컨벤션 센터, 여객 터미널. 남쪽 웰니스 센터, 메가 아레나', m: at(square.x - 9.5, 0, square.z - 11, -1.15) }];
     scatter(this.group, sign, all.map((a) => a.m), (m) => outside(m) as Material, true);
+    const fine = level === 'low' ? 1 : 1.5; // 휴대폰에서는 그림 메모리를 늘리지 않는다
     for (const a of all) {
-      const el = document.createElement('canvas'); el.width = 512; el.height = 560;
-      const c = el.getContext('2d')!; c.textBaseline = 'top';
+      const el = document.createElement('canvas'); el.width = 512 * fine; el.height = 560 * fine;
+      const c = el.getContext('2d')!; c.textBaseline = 'top'; c.scale(fine, fine);
       c.fillStyle = '#2f2b27'; c.fillRect(0, 0, 512, 560);
-      c.fillStyle = '#f3ede0'; write(c, a.name, 40, 52, 432, 64, 2);
-      c.fillStyle = '#ffb27a'; write(c, a.sub, 40, 226, 432, 36, 2, 500);
-      c.fillStyle = '#c9c0b0'; write(c, a.note, 40, 430, 432, 30, 2, 400);
+      c.fillStyle = '#f3ede0'; c.fillRect(40, 40, 136, 136); c.fillStyle = '#2f2b27'; picto(c, a.icon, 54, 54, 108);
+      c.fillStyle = '#f3ede0'; c.font = `700 72px ${FONT}`; const big = Math.max(44, Math.min(72, (72 * 430) / c.measureText(a.name).width)); // 이름은 판의 너비에 맞춰 크게
+      let y = write(c, a.name, 40, 196, 432, big, 1) + 2; y = write(c, a.en, 40, y, 432, 38, 1, 500) + 12;
+      c.fillStyle = '#ffb27a'; write(c, a.sub, 40, y, 432, 32, 2, 500);
+      c.fillStyle = '#e0d8ca'; write(c, a.note, 40, 458, 432, 28, 2, 400);
       const t = new CanvasTexture(el); t.colorSpace = SRGBColorSpace; t.anisotropy = 8;
       const m = new MeshBasicNodeMaterial(); m.colorNode = texture(t).rgb.mul(mix(U.sky.mul(0.5).add(U.sunColor.mul(0.1)), color('#ffe2bd').mul(0.6), U.night.mul(0.8)));
       const face = new Mesh(new PlaneGeometry(1.42, 1.553).translate(0, 0.92, 0.056), m);
@@ -457,8 +463,8 @@ export class Island {
   private haltSign(p: Platform, a: number, l: number) { const c = Math.cos(p.yaw), s = Math.sin(p.yaw); return at(p.x + a * c + l * s, PLAT.top, p.z - a * s + l * c, p.yaw - Math.PI / 2); }
   /** 안내판은 건물 앞에 선 사람의 오른쪽 앞에서 그 사람을 본다. */
   private signSpot(b: (typeof buildings)[number]) {
-    const y = (b.yaw * Math.PI) / 180, fx = -Math.sin(y), fz = -Math.cos(y), rx = -fz, rz = fx, d = 5, r = 4.6;
-    return at(b.front[0] + fx * d + rx * r, 0, b.front[1] + fz * d + rz * r, y - 0.35);
+    const y = (b.yaw * Math.PI) / 180, fx = -Math.sin(y), fz = -Math.cos(y), rx = -fz, rz = fx, d = 5, r = b.id === 'museum' ? -4.6 : 4.6; // 미술관은 오른쪽이 물 정원이다
+    return at(b.front[0] + fx * d + rx * r, 0, b.front[1] + fz * d + rz * r, y - 0.35 * Math.sign(r));
   }
 
   /** 손님이 타고 오는 트램은 광장 쪽 승강장에 서는 북행이다. */
