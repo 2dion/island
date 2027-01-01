@@ -11,7 +11,7 @@ import { hallOf, isHall, plan, type HallId } from './plan';
 import { level, small } from './quality';
 
 // 셈의 형 선언이 벡터와 수를 섞는 쓰임을 다 담지 못해 느슨하게 쓴다.
-const {abs, atan, attribute, cameraPosition, clamp, color, dot, exp, exp2, float, floor, Fn, If, fract, dFdx, dFdy, fwidth, hash, max, min, mix, normalize, normalMap, normalWorld, normalWorldGeometry, output, pmremTexture, positionWorld, pow, reflect, screenCoordinate, select, smoothstep, step, texture, time, transformNormalToView, uniform, uv, vec2, vec3, vec4} = TSL as any;
+const {abs, atan, attribute, cameraPosition, cameraProjectionMatrix, clamp, color, dot, exp, exp2, float, floor, Fn, If, fract, dFdx, dFdy, fwidth, hash, max, min, mix, modelScale, normalize, normalLocal, normalMap, normalWorld, normalWorldGeometry, output, pmremTexture, positionLocal, positionWorld, pow, reflect, screenCoordinate, screenSize, select, smoothstep, step, texture, time, transformNormalToView, uniform, uv, vec2, vec3, vec4, modelWorldMatrix} = TSL as any;
 
 type MatName = keyof typeof table;
 interface Entry { color: string; tex?: string; size?: number; emit?: boolean; rough?: number; metal?: number }
@@ -415,6 +415,19 @@ export function outside(name: string, layer = 0) {
     const aged = mix(blot.mul(shiny ? 0.12 : 0.42).add(1), float(1).sub(rain.mul(shiny ? 0.07 : 0.16)).sub(foot.mul(shiny ? 0 : 0.2)), wall);
     const a = albedo(name).mul(aged).toVar();
     s.colorNode = a;
+    if (name === 'pylon' || name === 'cable') { // 마창대교: 4 m마다 이어 친 자국, 바닷물이 닿는 자리의 때, 밤에 상판과 기초의 등이 비추는 빛
+      const h = q.y.add(4.6), lift = name === 'pylon' ? smoothstep(0.1, 0.03, abs(h.div(4).fract().sub(0.5)).mul(4)).mul(smoothstep(0.5, 0.15, fwidth(h))).mul(wall) : float(0);
+      const tone = name === 'pylon' ? hash(floor(h.div(4).add(0.5)).add(500)).mul(0.07).add(0.95).mul(lift.mul(-0.16).add(1)).mul(mix(0.62, 1, smoothstep(0.4, 3.2, h))) : float(1);
+      s.colorNode = a.mul(tone);
+      const up = h.sub(68.4), glow = name === 'pylon' ? smoothstep(-0.5, 2, up).mul(exp(max(up, 0).mul(-0.013))).add(smoothstep(0, -3, up).mul(exp(h.mul(-0.03))).mul(0.5)) : exp(max(up, 0).mul(-0.03)).mul(0.25);
+      s.emissiveNode = color('#fff0da').mul((s.colorNode as any).mul(glow).mul(U.night).mul(0.62));
+    }
+    if (name === 'cable') { // 한 점보다 가늘어지면 한 점 굵기로 넓히고 그만큼 옅게 해서, 끊긴 점선처럼 보이지 않게 한다
+      const far = modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz.sub(cameraPosition).length(), r = float(0.1), wide = max(r, far.div(cameraProjectionMatrix.element(1).element(1).mul(screenSize.y)).mul(1.15)).toVar();
+      m.positionNode = positionLocal.add(normalLocal.mul(wide.sub(0.13)).div(modelScale.x)); m.transparent = true;
+      const see = cameraPosition.sub(q).length(); m.opacityNode = clamp(r.div(max(r, see.div(cameraProjectionMatrix.element(1).element(1).mul(screenSize.y)).mul(1.15))).mul(1.25), 0, 1);
+    }
+    if (name === 'machroad') s.emissiveNode = a.mul(color('#ffdfb4')).mul(U.night).mul(0.35);
     if (name === 'zinc' && fine) { const seam = floor(along.div(0.93)); s.roughnessNode = float(0.42).add(hash(seam.add(3000)).mul(0.14)).add(blot.mul(0.2)); s.colorNode = a.mul(hash(seam.add(1000)).mul(0.14).add(0.93)); }
     if (name.startsWith('tact')) { const d = tactile(name === 'tactedge' ? 'edge' : name === 'tactx' ? 'x' : name === 'tactz' ? 'z' : 'dot'); s.colorNode = d.a; s.roughnessNode = d.rough; s.normalNode = transformNormalToView(name === 'tactedge' ? d.normal : turned(d.normal)); }
     if (layer) { m.polygonOffset = true; m.polygonOffsetFactor = -layer; m.polygonOffsetUnits = -layer * 4; }
@@ -467,7 +480,7 @@ export function hillMaterial() {
   const p = positionWorld.xz, wide = texture(noise, p.mul(0.0011)).r, crown = texture(noise, p.mul(0.011)), leafy = texture(noise, p.mul(0.034));
   // 멀리서 본 숲: 나무 하나하나의 둥근 머리가 만드는 얼룩과 요철
   const woods = mix(mix(color('#2b3a22'), color('#4b4f2c'), wide), color('#5d5133'), smoothstep(0.62, 0.8, texture(noise, p.mul(0.004)).r)).mul(crown.a.mul(0.7).add(leafy.a.mul(0.6)).add(0.36));
-  const flat = mix(color('#7f7c6c'), color('#9b9685'), wide), tall = smoothstep(14, 46, positionWorld.y.add(crown.r.mul(12)));
+  const flat = mix(color('#7f7c6c'), color('#9b9685'), wide), wild = smoothstep(700, 1000, positionWorld.z), tall = smoothstep(mix(14, -12, wild), mix(46, 2, wild), positionWorld.y.add(crown.r.mul(12))); // 마창대교 쪽 뭍은 물가까지 숲이다
   m.colorNode = mix(flat, woods, tall);
   const slope = (s: number, k: number) => { const f = (x: number, z: number) => texture(noise, p.add(vec2(x, z)).mul(s)).a; return vec2(f(k, 0).sub(f(-k, 0)), f(0, k).sub(f(0, -k))); };
   const soft = (s: number) => smoothstep(0.02, 0.004, max(fwidth(p.x), fwidth(p.y)).mul(s));
