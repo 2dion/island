@@ -15,13 +15,14 @@ const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=sw
 const phone = { ...devices['iPhone 14'] };
 delete phone.defaultBrowserType;
 
-async function visit(name, options, hash = '', fresh = false) { // fresh: 처음 온 사람(오프닝이 나온다)
+async function visit(name, options, hash = '', fresh = false, before = null) { // fresh: 처음 온 사람(오프닝이 나온다)
   const page = await (await browser.newContext(options)).newPage();
   if (!fresh) await page.addInitScript(() => localStorage.setItem('island-opened', '1'));
+  if (before) await page.addInitScript(before);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-  await page.goto(url + hash);
+  await page.goto((url + hash).replace('pace=6&pace', 'pace'));
   await page.waitForSelector('body[data-ready]', { timeout: 180000 });
   const shot = async (n) => { await page.waitForTimeout(300); await page.screenshot({ path: `shots/${name}-${n}.jpg`, type: 'jpeg', quality: 85 }); };
   // 끌면 화면이 정말 바뀌는지 본다. seated면 앉아서 둘러본 뒤 글로 돌아온다.
@@ -315,13 +316,50 @@ async function opening() {
   console.log('✔ 오프닝: 끝까지 보기, 건너뛰기, 두 번째 방문, 동작 줄이기, 다시 보기');
 }
 
+/** 소리: 처음에는 받지도 내지도 않고, 오프닝의 단추로 켜면 음악이 장면에 맞춰 나오고, 끄면 그치고, 고른 것이 남는다. 나가는 소리의 크기를 직접 잰다. */
+async function sounds() {
+  const { page, press, errors } = await visit('sounds', { viewport: { width: 640, height: 400 } }, '&pace=1', true, () => {
+    const join = AudioNode.prototype.connect;
+    AudioNode.prototype.connect = function (to, ...r) { if (to === this.context.destination) { const a = this.context.createAnalyser(); a.fftSize = 32768; join.call(this, a); window.ears = { a, c: this.context }; } return join.call(this, to, ...r); };
+    const start = AudioBufferSourceNode.prototype.start; window.starts = [];
+    AudioBufferSourceNode.prototype.start = function (...r) { window.starts.push([Math.round(this.buffer.duration * 10) / 10, r[1] ?? 0, !!this.loop]); return start.apply(this, r); };
+  });
+  const got = []; page.on('request', (r) => { if (r.url().includes('.mp3')) got.push(r.url().match(/(\w+)\.mp3/)[1]); });
+  const loud = () => page.evaluate(() => { const { a } = window.ears, d = new Float32Array(a.fftSize); a.getFloatTimeDomainData(d); return Math.round(10 * Math.log10(d.reduce((s, v) => s + v * v, 0) / d.length + 1e-12)); });
+  const most = async (n) => { let m = -120; for (let i = 0; i < n; i++) { await page.waitForTimeout(400); m = Math.max(m, await loud()); } return m; };
+  assert.deepEqual(got, [], '켜기 전에 소리 파일을 받는다'); assert.ok(!(await page.evaluate(() => !!window.ears)));
+  const card = page.locator('#cardButtons');
+  await card.getByRole('button', { name: '소리 켜기' }).focus(); await page.keyboard.press('Enter');
+  await card.getByRole('button', { name: '소리 끄기' }).waitFor(); assert.equal(await page.evaluate(() => document.activeElement.textContent), '소리 끄기', '소리를 켜면 초점이 건너뛰기로 옮겨 간다');
+  await page.waitForFunction(() => window.starts.some((s) => s[0] > 28), null, { timeout: 30000 });
+  const film = await most(6); assert.ok(film > -45, `오프닝 소리가 들리지 않는다(${film})`);
+  await press('건너뛰기'); await page.waitForFunction(() => document.querySelector('#where').textContent === '북쪽 정류장', null, { timeout: 90000 });
+  await page.waitForTimeout(2500); const stop = await most(6); assert.ok(stop > -60 && stop < -15, `정류장의 소리(${stop})`);
+  await page.locator('#soundButton').click(); await page.waitForTimeout(1500); const off = await page.evaluate(() => window.ears.c.state); assert.equal(off, 'suspended', '끄면 그쳐야 한다');
+  await page.locator('#menuButton').click(); assert.equal(await page.isChecked('#sound'), false); await page.locator('#sound').check(); assert.equal(await page.textContent('#soundButton'), '소리 끄기');
+  await page.locator('#placeLevel').selectOption('0'); await page.waitForTimeout(2000); const mute = await most(3); assert.ok(mute < -70, `현장 소리를 꺼도 들린다(${mute})`);
+  await page.locator('#placeLevel').selectOption('1');
+  await page.locator('#replay').click(); await page.waitForSelector('body.opening[data-ready]', { timeout: 180000 }); // 켜 둔 채 다시 보면 바로 들리거나, 막혔으면 단추가 '소리 켜기'로 남아 누르면 들린다
+  const again = card.getByRole('button', { name: '소리 켜기' }); if (await again.isVisible()) await again.click();
+  await card.getByRole('button', { name: '소리 끄기' }).waitFor({ timeout: 20000 }); await page.waitForFunction(() => window.starts.some((s) => s[0] > 28), null, { timeout: 20000 });
+  await page.goto(url.replace('pace=6', 'pace=20')); await page.waitForSelector('body[data-ready]', { timeout: 180000 });
+  assert.equal(await page.textContent('#soundButton'), '소리 끄기', '고른 것이 남지 않는다'); assert.ok(!(await page.evaluate(() => !!window.ears)), '누르기 전에 소리를 연다');
+  await press('바로 내리기'); await page.waitForFunction(() => document.querySelector('#where').textContent === '북쪽 정류장'); await page.waitForFunction(() => window.starts.some((s) => s[2]), null, { timeout: 30000 });
+  await page.waitForSelector('#cue:not([hidden])', { timeout: 90000 }); await page.screenshot({ path: 'shots/sounds-tram.jpg', type: 'jpeg', quality: 85 });
+  await press('여기서 바로 고르기'); await page.locator('#posts button').first().click(); await page.waitForTimeout(2500); const lobby = await most(4);
+  await press('바로 읽기'); await page.waitForSelector('#reader.on', { timeout: 30000 }); await page.waitForTimeout(15000); const reading = await most(3);
+  assert.ok(lobby > -60, `로비의 소리(${lobby})`); assert.ok(reading < -60, `글을 읽는 동안 소리가 난다(${reading})`);
+  assert.deepEqual(errors, []);
+  console.log(`✔ 소리: 오프닝 ${film}, 정류장 ${stop}, 로비 ${lobby}, 읽는 동안 ${reading} dB`);
+}
+
 let failed = false;
 // 소프트웨어로 그려서 느리다. 긴 두 흐름은 함께, 나머지는 그 뒤에 돌린다. 이름을 붙이면 그것만 돌린다: npm run test:flow -- details
 const runs = {
-  pc: () => whole('pc', { viewport: { width: 1280, height: 720 } }), phone: () => whole('phone', { ...phone, deviceScaleFactor: 1 }), details, hall2, lift, ride, ease, bench, opening,
+  pc: () => whole('pc', { viewport: { width: 1280, height: 720 } }), phone: () => whole('phone', { ...phone, deviceScaleFactor: 1 }), details, hall2, lift, ride, ease, bench, opening, sounds,
 };
 const only = process.argv.slice(2);
-for (const group of [['pc', 'phone'], ['hall2', 'lift'], ['details', 'ease'], ['bench', 'ride'], ['opening']]) {
+for (const group of [['pc', 'phone'], ['hall2', 'lift'], ['details', 'ease'], ['bench', 'ride'], ['opening'], ['sounds']]) {
   // 다 본 화면을 열어 두면 뒤의 화면이 그 그리기에 밀려 끝내 뜨지 못한다.
   for (const c of browser.contexts()) await c.close();
   for (const r of await Promise.allSettled(group.filter((n) => !only.length || only.includes(n)).map((n) => runs[n]())))
