@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { buildColliders, doorY, buildHallWalls, buildTactile, buildWalls, buildWindows, drawSeat, floorAt, gait, LIP, hallOf, HALLS, isHall, lift, liftTop, lobbyBoxes, moveWithWalls, refugeOut, onLift, plan, restBenches, roomAt, routeOut, routeToSeat, rowZ, seatName, seats, seatsOf, seatStand, shelfSlots, shutGates, swing, type Point } from '../src/plan.ts';
 
 import { deckAt, PASS, passes, quay, rails, rings, SHORE, SLOPE, strips } from '../src/bridge.ts';
-import { beside, buildings, CARS, crossing, crossings, down, groundAt, haltCrossings, halts, inPolygon, inSight, junctions, keepOnIsland, keepOutside, kerbs, landing, LANES, lengthOf, loop, medianAt, nearest, northWalk, outdoorWalls, outline, paths, pick, platform, RAIL, road, ROAD, roadY, shuttleStops, southWalk, spot, square, toTrack, tracks, up } from '../src/ground.ts';
+import { beside, buildings, CARS, crossing, crossings, down, groundAt, haltCrossings, halts, inPolygon, inSight, junctions, keepOnIsland, keepOutside, kerbs, landing, LANES, lengthOf, loop, medianAt, nearest, northWalk, outdoorWalls, outline, paths, pick, platform, RAIL, road, ROAD, roadY, shuttleStops, slabs, southWalk, spot, square, toTrack, tracks, up } from '../src/ground.ts';
 import { findWay, tryWalk } from '../src/way.ts';
 import site from '../src/site.json' with { type: 'json' };
 import { sunAt } from '../src/sky.ts';
@@ -279,11 +279,33 @@ test('두 정류장에서 건널목을 지나 두 승강장과 서쪽 보도를 
     const u = [Math.cos(h.east.yaw), -Math.sin(h.east.yaw)], out = { x: h.east.x + u[0] * 2.3, z: h.east.z + u[1] * 2.3 };
     let p = go(out, h.east.x + u[0] * 6, h.east.z + u[1] * 6, h.name); p = go(p, wx, wz, h.name); p = go(p, mid.x, mid.z, h.name); go(p, far.x, far.z, h.name);
     p = go(p, ax, az, h.name); go(p, on.x, on.z, `${h.name}의 도로 쪽 승강장`);
-    for (const q of [h.east, h.west]) assert.ok(Math.abs(groundAt(q.x, q.z) - 0.28) < 0.001);
+    for (const q of [h.east, h.west]) assert.ok(Math.abs(groundAt(q.x, q.z) - 0.34) < 0.001);
     const back = { x: on.x - u[0] * 6, z: on.z - u[1] * 6 }, r = walk(on, back); assert.ok(Math.hypot(r.x - on.x, r.z - on.z) < 2.4, '승강장 뒤 난간을 넘어간다');
   });
   const e = beside(crossing.track, 9), w = spot(road, crossing.road, -12);
   go(go({ x: square.x, z: square.z }, e[0], e[1], '광장'), w.x, w.z, '보도교 건널목');
+});
+
+test('선로가 꺾이지 않고 섬 밖까지 이어지며, 승강장과 트램 사이의 틈과 턱이 작다', () => {
+  for (const { line } of tracks) {
+    for (const e of [line[0], line.at(-1)!]) assert.ok(!inPolygon(e[0], e[1], outline) && nearest(e[0], e[1], outline, true).d > 50, '선로가 섬 안에서 끊긴다');
+    for (let i = 1; i + 1 < line.length; i++) {
+      const [p, q, r] = [line[i - 1], line[i], line[i + 1]], u = [q[0] - p[0], q[1] - p[1]], v = [r[0] - q[0], r[1] - q[1]], turn = Math.abs(Math.atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1]));
+      assert.ok(turn < 0.05 && Math.hypot(v[0], v[1]) / (turn || 1e-9) > 40, `(${q.map(Math.round)})에서 선로가 꺾인다`);
+    }
+  }
+  for (const h of halts) for (const [p, t] of [[h.east, up], [h.west, down]] as const) for (let l = -20; l <= 20; l += 2) { // 트램의 반너비 1.325, 갓돌은 1.78까지 나온다
+    const d = nearest(p.x - 1.78 * Math.cos(p.yaw) + l * Math.sin(p.yaw), p.z + 1.78 * Math.sin(p.yaw) + l * Math.cos(p.yaw), t.line).d - 1.325;
+    assert.ok(d > 0.02 && d < 0.1, `${h.name} 승강장의 틈이 ${d.toFixed(3)} m다`);
+  }
+});
+
+test('걷는 길은 양 끝이 모두 포장이나 보도에 이어진다', () => {
+  const paved = (x: number, z: number, i: number) => slabs.some((s) => inPolygon(x, z, s)) || paths.some(([l, w], j) => j !== i && nearest(x, z, l).d <= w / 2 + 0.05)
+    || buildings.some((b) => b.id !== 'cinema' && Math.abs(x - b.at[0]) <= b.half[0] + 9.05 && Math.abs(z - b.at[1]) <= b.half[1] + 9.05) || nearest(x, z, road).d < ROAD.half + ROAD.walk || nearest(x, z, loop).d < ROAD.inner + ROAD.walk || strips.some((s) => s.id.startsWith('gate') && nearest(x, z, lineOf(s.id)).d < 8);
+  const open: string[] = [];
+  paths.forEach(([l, w], i) => { for (const line of [l, [...l].reverse()]) { const p = spot(line, 0); if (![0, 1, -1].some((e) => { const q = spot(line, -0.05, e * (w / 2)); return paved(q.x, q.z, i); })) open.push(`${i}: (${p.x.toFixed(1)}, ${p.z.toFixed(1)})`); } });
+  assert.deepEqual(open, []);
 });
 
 test('정류장은 북쪽과 남쪽에 하나씩이고, 건널목은 교차로와 떨어져 있다. 광장은 시네마테크 정문과 한 줄에 놓인다', () => {

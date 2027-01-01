@@ -38,7 +38,7 @@ def fence(m, x, T, L, S):
             for h in (.16, .4, .64, .88): m.beam((x, top(a) + h, a), (x, top(z) + h, z), .014, .014, 'steel')
 def stop(name, side):
     m = Mesh(name)
-    T, L, W, S = .28, 20, 1.75, 3.4
+    T, L, W, S = .34, 20, 1.75, 4.1
     m.box(-W, -W + .3, 0, T, -L, L, 'granite', 'be'); m.box(-W - .03, -W, T - .07, T, -L, L, 'granite', 'e')
     m.rect('y', T, -W + .3, W, -L, L, 'paving')
     if side: m.box(W - .02, W, 0, T, -L, L, 'granite', 'wtb'); fence(m, W - .09, T, L, S)

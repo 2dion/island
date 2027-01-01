@@ -5,7 +5,15 @@ import { deckAt, keepOnBridge, lowRails } from './bridge.ts';
 import { inPolygon, inset, nearest, offset, outline } from './shape.ts';
 import type { Box, Point } from './plan';
 
-export const road = site.road as number[][];
+/** 지도에서 온 도로의 꺾인 선을 고르게 나누고 이웃한 점과 평균을 내어 굽이로 편다. 양 끝은 그대로다. */
+const fine = (() => {
+  const l = site.road as number[][], out: number[][] = [], S = 9;
+  for (let i = 0; i + 1 < l.length; i++) { const [a, b] = [l[i], l[i + 1]], n = Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 2); for (let k = 0; k < n; k++) out.push([0, 1].map((j) => a[j] + ((b[j] - a[j]) * k) / n)); }
+  out.push(l.at(-1)!);
+  return out.map((_, i) => { const r = Math.min(13, i, out.length - 1 - i), p = [0, 0]; let m = 0; for (let k = -r; k <= r; k++) { const g = Math.exp(-0.5 * ((k * 2) / S) ** 2); m += g; for (const j of [0, 1]) p[j] += out[i + k][j] * g; } return p.map((v) => v / m); });
+})();
+const every = (l: number[][], n: number) => l.filter((_, i) => i % n === 0 || i === l.length - 1);
+export const road = every(fine, 4);
 export { inPolygon, inset, nearest, offset, outline };
 export interface Place { id: string; name: string; topic: string; at: number[]; half: number[]; front: number[]; yaw: number; turn?: number } // turn: 모형을 세울 때 더 돌리는 각도(도)
 export const buildings: Place[] = places;
@@ -35,21 +43,21 @@ export function keepOutside(p: Point): Point {
 
 /** 걷는 길. [점들, 너비] */
 export const paths: [number[][], number][] = [
-  [[[48, 34], [52, -38], [40, -60], [40, -88], [16, -104], [14, -200], [10, -288], [8, -424]], 7], // 시네마테크 동쪽으로 돌아 북쪽 건물들로
-  [[[16, -104], [78, -104]], 9],
-  [[[14, -288], [26, -288]], 9],
+  [[[48, 34], [52, -38], [40, -60], [40, -88], [16, -104], [14, -200], [10, -288], [8, -430]], 7], // 시네마테크 동쪽으로 돌아 북쪽 건물들로
+  [[[16, -104], [96, -104]], 9],
+  [[[10, -288], [26, -288]], 9],
   [[[56, 50], [99, 50]], 8],
   [[[0, 58], [0, 86]], 11],
   [[[0, 138], [0, 160], [-16, 184], [-16, 250], [-20, 365]], 7],
   [[[26, 112], [88, 112]], 7],
-  [[[88, 50], [88, 112], [160, 134], [252, 181], [313, 200]], 7],
+  [[[88, 50], [88, 112], [160, 134], [252, 181], [306, 198]], 7],
   [[[-51, -122], [-30, -98], [-30, 22]], 7],                                                    // 북쪽 정류장에서 시네마테크로
   [[[-142, 316], [-104, 330], [-60, 338], [-20, 344]], 7],                                      // 남쪽 정류장에서 웰니스 센터로
-  [[[-104, 330], [-92, 380], [-92, 440], [-62, 490], [-50, 516]], 9],                            // 메가 아레나로
+  [[[-104, 330], [-92, 380], [-92, 440], [-62, 490], [-50, 516], [-50, 523]], 9],                            // 메가 아레나로
 ];
 /** 여객 터미널까지 걷는 두 길. 북쪽 길에는 비를 긋는 지붕이 있고, 남쪽 길은 마창대교가 보이는 열린 풀밭을 지난다. */
 export const northWalk = rounded([[-51, -128], [16, -104], [70, -92], [92, -88], [92, -60], [120, -44], [236, -6], [252, 24], [252, 181]], 14);
-export const southWalk = rounded([[-143, 302], [-60, 296], [60, 280], [180, 250], [268, 226], [298, 206]], 40);
+export const southWalk = rounded([[-143, 302], [-60, 296], [60, 280], [180, 250], [268, 226], [298, 206], [306, 203]], 40);
 paths.push([northWalk, 6], [southWalk, 6]);
 export const plaza = [[-38, 14.2], [62, 14.2], [62, 62], [-20, 62], [-38, 40]];
 
@@ -73,8 +81,8 @@ export const RAIL = { at: 0.7525, band: 0.34, wide: 1.7 };
 export const LANES = { down: 19, up: 22.5 }; // 도로 가운데에서 잰 거리. 선로 사이 3.5 m라 너비 2.65 m의 트램이 0.85 m를 두고 스친다.
 export interface Track { line: number[][]; length: number; stops: number[]; berths: number[]; way: 1 | -1; at: (s: number) => { x: number; z: number; ux: number; uz: number } }
 const TRAM_MID = 13.85; // 앞 칸의 가운데에서 다섯 칸의 가운데까지
-function lay(d: number, way: 1 | -1, near: number[][]): Track {
-  const line = offset(road, d).filter(([x, z]) => inPolygon(x, z, outline) && nearest(x, z, outline, true).d > 14), run = [0];
+function lay(line: number[][], way: 1 | -1, near: number[][]): Track {
+  const run = [0];
   for (let i = 1; i < line.length; i++) run.push(run[i - 1] + Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]));
   const length = run.at(-1)!, stops = near.map(([x, z]) => { const e = nearest(x, z, line); return run[e.i] + Math.hypot(e.x - line[e.i][0], e.z - line[e.i][1]); });
   return { line, length, stops, way, berths: stops.map((s) => s + way * TRAM_MID), at: (s) => { // berths: 앞 칸의 가운데가 서는 자리. 다섯 칸의 가운데가 승강장 가운데에 온다.
@@ -86,17 +94,26 @@ function lay(d: number, way: 1 | -1, near: number[][]): Track {
   } };
 }
 /** 정류장 둘은 북쪽과 남쪽에 있다. 여덟 건물까지 걷는 거리가 가운데 하나일 때보다 짧고, 광장에서 사람이 흩어진다. */
-export const down = lay(LANES.down, 1, [[-61, -135], [-155, 308]]), up = lay(LANES.up, -1, down.stops.map((s) => { const p = down.at(s); return [p.x, p.z]; }));
+const STOPS = [[-61, -135], [-155, 308]];
+/** 서쪽 선로: 도로와 나란히 섬을 지나 양쪽 다리를 건넌다. 정류장에서는 승강장과 틈이 고르도록 곧게 펴고, 그 앞뒤에서 도로의 굽이로 돌아온다. */
+const west = (() => {
+  const l = offset(fine, LANES.down), run = [0]; for (let i = 1; i < l.length; i++) run.push(run[i - 1] + Math.hypot(l[i][0] - l[i - 1][0], l[i][1] - l[i - 1][1]));
+  const marks = STOPS.map(([x, z]) => { const { i } = nearest(x, z, l), a = l[i - 12], b = l[i + 12], n = Math.hypot(b[0] - a[0], b[1] - a[1]); return { s: run[i], p: [0, 1].map((k) => (l[i][k] + (a[k] + b[k]) / 2) / 2), u: [(b[0] - a[0]) / n, (b[1] - a[1]) / n] }; });
+  return l.map((q, i) => { const m = marks.find((k) => Math.abs(run[i] - k.s) < 80); if (!m) return q; const d = run[i] - m.s, t = Math.max(0, Math.min(1, (80 - Math.abs(d)) / 54)), w = t * t * t * (10 - 15 * t + 6 * t * t); return [0, 1].map((k) => q[k] + (m.p[k] + m.u[k] * d - q[k]) * w); });
+})();
+export const down = lay(west, 1, STOPS), up = lay(offset(west, LANES.up - LANES.down), -1, down.stops.map((s) => { const p = down.at(s); return [p.x, p.z]; }));
 export const tracks = [down, up];
 /** 가장 가까운 선로까지의 거리 */
 export const toTrack = (x: number, z: number) => Math.min(...tracks.map((t) => nearest(x, z, t.line).d));
 /** 승강장의 가운데와 방향. 방향은 +x가 선로에서 멀어지는 쪽이다. back은 뒤가 비탈로 열려 있는지 */
 export interface Platform { x: number; z: number; yaw: number; back: boolean }
 /** 정류장. east는 섬 안쪽의 북행, west는 도로 쪽의 남행 승강장. end는 건널목이 놓인 끝(남쪽이 +)으로, 교차로에서 먼 쪽이다. */
+/** 선로 가운데에서 승강장 가운데까지. 너비 2.65 m의 트램과 승강장 사이에 5 cm만 남아 바퀴가 빠지지 않는다. */
+const REACH = 3.155;
 export interface Halt { name: string; en: string; east: Platform; west: Platform; end: 1 | -1; stop: number }
 export const halts: Halt[] = ([['북쪽 정류장', 'North Stop', -1], ['남쪽 정류장', 'South Stop', 1]] as const).map(([name, en, end], i) => {
   const p = up.at(up.stops[i]), q = down.at(down.stops[i]);
-  return { name, en, end, stop: down.stops[i], east: { x: p.x + p.uz * 3.2, z: p.z - p.ux * 3.2, yaw: Math.atan2(p.ux, p.uz), back: true }, west: { x: q.x - q.uz * 3.2, z: q.z + q.ux * 3.2, yaw: Math.atan2(q.ux, q.uz) + Math.PI, back: false } };
+  return { name, en, end, stop: down.stops[i], east: { x: p.x + p.uz * REACH, z: p.z - p.ux * REACH, yaw: Math.atan2(p.ux, p.uz), back: true }, west: { x: q.x - q.uz * REACH, z: q.z + q.ux * REACH, yaw: Math.atan2(q.ux, q.uz) + Math.PI, back: false } };
 });
 const platforms = halts.flatMap((h) => [h.east, h.west]);
 /** 손님이 처음 내리는 승강장. 시네마테크에 가까운 북쪽 정류장이다. */
@@ -107,7 +124,7 @@ export const landing = { at: [platform.x + 2.3, platform.z + 0.4], yaw: -2.8 };
 /** 트램 다섯 칸. back은 앞 칸의 가운데에서 뒤로 잰 거리, reach는 칸의 앞뒤를 선로에 맞추는 두 점까지의 거리 */
 export const CARS = [['tram_cab', 0, 1.8, 7.3], ['tram_mid', 7.7, 2.6, 7.2], ['tram_cen', 13.85, 0.8, 4.2], ['tram_mid', 20, 2.6, 7.2], ['tram_cab', 27.7, 1.8, 7.3]].map(([part, back, reach, long]) => ({ part, back, reach, long }) as { part: string; back: number; reach: number; long: number });
 
-// ---- 높이: 차도는 연석보다 15 cm 낮고, 승강장은 트램 바닥 가까이 28 cm 높다 ----
+// ---- 높이: 차도는 연석보다 15 cm 낮고, 승강장은 트램 바닥(35 cm)과 1 cm만 차이 나게 34 cm 높다 ----
 /** 선을 따라 잰 거리(s)와 옆으로 벗어난 거리(가는 쪽의 왼쪽, 곧 동쪽이 +). */
 export function along(line: number[][], x: number, z: number) {
   const e = nearest(x, z, line), [ax, az] = line[e.i], [bx, bz] = line[e.i + 1];
@@ -214,7 +231,7 @@ export const crossing = over((() => { const [x, z] = [-100, 138]; return along(d
 /** 정류장마다 교차로에서 먼 끝에 하나씩 */
 export const haltCrossings = halts.map((h) => over(h.stop + h.end * 26.2));
 paths.push(
-  [[beside(crossing.track, PAIR + 1.7), [-60, 126], [-27, 118]], 7],                            // 광장에서 보도교 건널목으로
+  [[beside(crossing.track, PAIR + 1.2), [-60, 126], [-27, 118]], 7],                            // 광장에서 보도교 건널목으로
   [[[-136, 130.1], [-152, 133.5], [-190, 145], [-247, 147]], 7],                                // 건널목에서 보도교로
 );
 const MOUTH = 12, SET = 14.5;
@@ -248,7 +265,7 @@ export function loopY(off: number, s: number) {
   return y * (1 - k);
 }
 
-export const PLAT = { half: 1.75, long: 20, top: 0.28, slope: 3.4 };
+export const PLAT = { half: 1.75, long: 20, top: 0.34, slope: 4.1 };
 /** 승강장의 높이. a는 선로에서 멀어지는 쪽, l은 선로를 따르는 쪽. 뒤와 양 끝은 1/12 비탈이라 휠체어로 오르내린다. */
 export const platformY = (a: number, l: number, back: boolean) => (a < -PLAT.half || (!back && a > PLAT.half) ? 0 : PLAT.top * Math.max(0, Math.min(1, 1 - (a - PLAT.half) / PLAT.slope, 1 - (Math.abs(l) - PLAT.long) / PLAT.slope)));
 /** 바깥 땅의 높이. 다리는 위아래로 겹치므로 지금 높이 y에 가까운 바닥을 고른다. */
@@ -277,11 +294,11 @@ function landAt(x: number, z: number): number {
 }
 
 /** 정류장의 [북쪽 끝, 남쪽 끝]. 건널목까지 돌로 덮는다. */
-export const haltZones = halts.map((h, i) => { const c = haltCrossings[i].track; return [Math.min(h.stop - 24, c - 2.4), Math.max(h.stop + 24, c + 2.4)]; });
-const apron = ([a, b]: number[], p: number, q: number) => [beside(a, p), beside(b, p), beside(b, q), beside(a, q)];
+export const haltZones = halts.map((h, i) => { const c = haltCrossings[i].track; return [Math.min(h.stop - 24.4, c - 2.4), Math.max(h.stop + 24.4, c + 2.4)]; });
+const apron = ([a, b]: number[], p: number, q: number) => { const n = Math.ceil((b - a) / 4), at = Array.from({ length: n + 1 }, (_, i) => a + ((b - a) * i) / n); return [...at.map((s) => beside(s, p)), ...at.reverse().map((s) => beside(s, q))]; };
 slabs.push(
-  ...haltZones.flatMap((z) => [apron(z, PAIR + 1.6, PAIR + 8.4), apron(z, -5.9, -1.6)]), // 승강장과 그 뒤
-  apron([crossing.track - 2.4, crossing.track + 2.4], -5.9, PAIR + 2.4),
+  ...haltZones.flatMap((z) => [apron(z, PAIR + 1.6, PAIR + 9.2), apron(z, -6.9, -1.6)]), // 승강장과 그 뒤
+  apron([crossing.track - 3.6, crossing.track + 3.6], -6.9, PAIR + 2.4),
   [beside(halts[0].stop - 5, PAIR + 8.2), beside(halts[0].stop + 23, PAIR + 8.2), [-33.5, -97], [-26.5, -97], [-15, -111.4], [-17, -119.2]],        // 북쪽 정류장 앞마당: 두 길이 갈라진다
   [beside(halts[1].stop - 17, PAIR + 8.2), beside(halts[1].stop + 17, PAIR + 8.2), [-105, 333.4], [-98, 328], [-116, 303]],                         // 남쪽 정류장 앞마당
   [[-236, 139], [-243, 136.2], [-250.8, 136.2], [-252.4, 149.2], [-253.9, 151.5], [-254.5, 156.6], [-246, 161], [-239, 161]], // 보도교 앞

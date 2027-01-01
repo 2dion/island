@@ -8,12 +8,15 @@ import { haze, loading, loadRest, mirrorOf, probeAt, ROOMS, setSky, surroundMate
 import { readParts } from './models';
 import { download, each, phase } from './progress';
 import { hallOf, type HallId, type Point, type RoomId } from './plan';
-import { level } from './quality';
+import { ios, level } from './quality';
 import { lightFor, sunAt, type When } from './sky';
 import { fontFor } from './type';
 
 /** AgX가 눌러 놓은 대비와 색을 조금 되살린다. */
 const punch = (c: any) => { const g = 0.2; return saturation((c.max(0).div(g).pow(vec3(1.22)) as any).mul(g), 1.14) as any; };
+
+/** 아이폰과 아이패드의 Safari는 이 섬을 WebGPU로 여는 도중 장치가 끊긴다(iOS 27.3에서 확인). WebGL로 연다. ?gpu를 붙이면 WebGPU로 시험할 수 있다. */
+const plainGL = () => { const q = new URLSearchParams(location.search); return q.has('gl') || (ios && !q.has('gpu')); };
 
 export class Stage {
   readonly scene = new Scene();
@@ -34,10 +37,33 @@ export class Stage {
   private bright = 1;
   private expose = 1;
 
+  /**
+   * 그래픽 장치가 끊기면 화면이 멈추거나 빈 채로 남으므로 다시 연다. WebGPU였으면 WebGL로, WebGL이었으면 가벼운 화질로, 그래도 끊기면 글만 보기로.
+   * three.js는 WebGPU가 destroyed로 끊기면 알리지 않아 직접 지켜본다.
+   */
+  private watchDevice(canvas: HTMLCanvasElement) {
+    const device = (this.renderer.backend as { device?: { lost?: Promise<{ reason: string }> } }).device;
+    let leaving = false;
+    addEventListener('pagehide', () => { leaving = true; });
+    addEventListener('pageshow', () => { leaving = false; });
+    const again = (why: string) => {
+      if (leaving) return;
+      // 다른 앱을 보는 사이에 끊긴 것은 화질 탓이 아니다. 돌아왔을 때 그대로 다시 연다.
+      if (document.hidden) { addEventListener('visibilitychange', () => location.reload(), { once: true }); return; }
+      console.warn('그래픽 장치가 끊겨 다시 연다', why);
+      const u = new URL(location.href), q = u.searchParams;
+      if (device) q.set('gl', ''); else if (level !== 'low') q.set('q', 'low'); else q.set('text', '');
+      q.set('skip', ''); location.replace(u.href);
+    };
+    device?.lost?.then((i) => again(i.reason));
+    canvas.addEventListener('webglcontextlost', () => again('WebGL'));
+  }
+
   async init(canvas: HTMLCanvasElement) {
     await phase('wake');
-    this.renderer = new WebGPURenderer({ canvas, antialias: true, alpha: false, forceWebGL: new URLSearchParams(location.search).has('gl') });
+    this.renderer = new WebGPURenderer({ canvas, antialias: true, alpha: false, forceWebGL: plainGL() });
     await this.renderer.init();
+    this.watchDevice(canvas);
     this.backend = (this.renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'WebGPU' : 'WebGL 2';
     this.renderer.toneMapping = CustomToneMapping;
     (this.renderer as any).library.addToneMapping((c: any, exposure: any) => agxToneMapping(punch(c), exposure), CustomToneMapping);
