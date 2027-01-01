@@ -67,13 +67,16 @@ for (const s of strips.filter((q) => q.id.startsWith('pass'))) for (const [a, b]
 }
 
 /** 그릴 삼각형. 땅의 높낮이를 따라가고, uv는 m로 잰 (가는 쪽, 옆) 자리다. */
-export function tactileMesh(mat: Strip['mat']) {
+export function tactileMesh(mat: Strip['mat'] | 'tactedge') {
+  const edge = mat === 'tactedge', seam = edge ? 0.014 : 0, high = edge ? 0.005 : 0.006; // tactedge는 띠보다 조금 넓게 깔아 둘레의 줄눈이 된다
   const pos: number[] = [], uv: number[] = [];
-  for (const s of tactile) if (s.mat === mat) {
+  for (const q of tactile) if (edge || q.mat === mat) {
+    const s = { ...q, w: q.w + seam * 2, line: q.line.map((p): Pt => [...p]) }, last = s.line.length - 1;
+    if (edge) for (const [i, j] of [[0, 1], [last, last - 1]]) s.line[i] = go(q.line[i], [(q.line[i][0] - q.line[j][0]) / len(q.line[i], q.line[j]), (q.line[i][1] - q.line[j][1]) / len(q.line[i], q.line[j])], seam);
     const all = s.line.reduce((t, p, i) => (i ? t + len(p, s.line[i - 1]) : 0), 0), n = Math.max(1, Math.round(all / G)), k = (n * G) / all, L = offset(s.line, s.w / 2), R = offset(s.line, -s.w / 2);
     let run = 0; const pts: Pt[] = []; // [왼쪽 x, z, 오른쪽 x, z, u]
     s.line.forEach((p, i) => { if (!i) { pts.push([...L[0], ...R[0], 0]); return; } const d = len(p, s.line[i - 1]), m = Math.max(1, Math.round(d / G)); for (let j = 1; j <= m; j++) { const t = j / m, f = (a: Pt[], q: number) => a[i - 1][q] + (a[i][q] - a[i - 1][q]) * t; pts.push([f(L, 0), f(L, 1), f(R, 0), f(R, 1), (run + d * t) * k]); } run += d; });
-    const at = pts.map(([a, b, c, d, u]) => [[a, groundAt(a, b) + 0.006, b, u, s.w], [c, groundAt(c, d) + 0.006, d, u, 0]]);
+    const at = pts.map(([a, b, c, d, u]) => [[a, groundAt(a, b) + high, b, u, s.w], [c, groundAt(c, d) + high, d, u, 0]]);
     for (let i = 1; i < at.length; i++) for (const q of [at[i - 1][0], at[i - 1][1], at[i][0], at[i - 1][1], at[i][1], at[i][0]]) { pos.push(q[0], q[1], q[2]); uv.push(q[3], q[4]); }
   }
   return { pos: new Float32Array(pos), uv: new Float32Array(uv) };

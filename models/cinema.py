@@ -524,11 +524,11 @@ for d in plan['doors']:
     if d['axis'] == 'z': o = 1 if d['at'] > 0 else -1; put = lambda u0, u1, y0, y1, v0, v1, m: X.box(u0, u1, y0, y1, *sorted((d['at'] + o * v0, d['at'] + o * v1)), m, 'b')
     else: o = 1 if d['at'] > 0 else -1; put = lambda u0, u1, y0, y1, v0, v1, m: X.box(*sorted((d['at'] + o * v0, d['at'] + o * v1)), y0, y1, u0, u1, m, 'b')
     c, w = d['c'], d['w'] / 2 + .1
-    put(c - w, c + w, .03, .042, T + .02, T + .02 + plan['barrier'], 'steel')
-    for i in range(7): put(c - w + .05, c + w - .05, .042, .048, T + .1 + i * .12, T + .13 + i * .12, 'black')
+    put(c - w, c + w, -.02, .002, T + .02, T + .02 + plan['barrier'], 'steel')
+    for i in range(7): put(c - w + .05, c + w - .05, -.01, .003, T + .1 + i * .12, T + .13 + i * .12, 'black')
     for s in (-1, 1): put(*sorted((c + s * w, c + s * (w + .12))), 0, plan['barrier'] + .1, T, T + .14, 'steel')
-    put(c - w - .3, c + w + .3, .03, .036, T + 1.05, T + 1.3, 'black')
-    for i in range(int((w * 2 + .6) / .06)): put(c - w - .29 + i * .06, c - w - .26 + i * .06, .036, .042, T + 1.06, T + 1.29, 'steel')
+    put(c - w - .3, c + w + .3, -.02, .002, T + 1.05, T + 1.3, 'black')
+    for i in range(int((w * 2 + .6) / .06)): put(c - w - .29 + i * .06, c - w - .26 + i * .06, -.01, .003, T + 1.06, T + 1.29, 'steel')
 # 전기와 기계는 물이 닿지 않는 지붕 위에 둔다.
 for a, b, c, d, h in ((8, 11.4, 1.4, 3.8, 1.9), (12.4, 15.8, 1.4, 3.8, 1.9), (8, 15.8, 5, 6.4, 1.2)):
     X.box(a, b, 6.45, 6.45 + h, c, d, 'zinc', 'b')
