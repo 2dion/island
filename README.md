@@ -35,7 +35,7 @@ npm run deploy      # 검사하고 빌드해서 gh-pages 브랜치에 올린다
 | `src/quality.ts` | 화질 셋과 기기에 맞춘 처음 값 |
 | `src/green.ts` | 나무(가까우면 잎 판, 멀면 열여섯 방향 그림)와 잔디 |
 | `src/cinema.ts` | 문, 키오스크, 게시판, 스크린, 화살표, 막과 영사기의 빛, 비상구 표지, 퇴장 통로의 벽 |
-| `src/sound.ts` | 그 자리에서 만드는 소리(처음에는 꺼짐) |
+| `src/sound.ts` | 소리(처음에는 꺼짐). 오프닝의 음악과 자리마다 깔리는 소리는 `public/sound`, 발소리와 문은 그 자리에서 만든다. 오프닝의 때(`flight.ts`)가 바뀌면 `tools/sound.py`의 박자와 `FILM`도 맞춘다 |
 | `src/flight.ts`, `opening.ts` | 처음 온 사람에게 한 번 보여 주는 오프닝. 카메라 길과 때, 물가의 빛과 이름. 건물이나 다리를 옮기면 `npm test`가 길이 막히는지 알려 준다. 한 장면만 찍기: `node tools/look.mjs o9:dusk:t9` |
 | `src/island.ts`, `sky.ts` | 섬의 바깥, 트램과 셔틀의 움직임, 한국 시간으로 구한 해 |
 | `src/ease.ts` | 사람마다 다른 쓰는 법: 눈높이와 휠체어, 글자 크기, 또렷한 화면, 걷는 빠르기, 화면 단추. 고른 값은 기기에 남는다. 글자 크기를 바꾸면 모두 따라 커지게 `style.css`의 글자는 rem으로 적는다 |
@@ -80,6 +80,7 @@ python3 -I tools/trees.py 모형폴더 && node tools/trees.mjs
 - 재질 사진: [Poly Haven](https://polyhaven.com), [ambientCG](https://ambientcg.com) (CC0)
 - 하늘 사진과 나무 모형: [Poly Haven](https://polyhaven.com) (CC0). 나무는 jacaranda_tree, tree_small_02, pine_tree_01, searsia_lucida를 줄이고 다시 색을 입혔다
 - 글자: [IBM Plex Sans KR, IBM Plex Mono](https://github.com/IBM/plex) (OFL 1.1, `public/font/OFL.txt`). 섬에 쓰인 글자만 남긴 고친 폰트라서 Island Sans, Island Mono라고 부른다
+- 소리: Joseph SARDIN, [BigSoundBank.com](https://bigsoundbank.com/licenses.html) (CC0). 쓴 녹음은 0278, 0904, 1448, 2562, 2573, 3525이다. 음악과 알림음은 `tools/sound.py`가 만든다
 - [three.js](https://threejs.org), [marked](https://marked.js.org) (MIT)
 
 섬의 건물은 실제로 있는 건물이 아니다. OpenStreetMap에 건물이 없는 육지의 주택가는 길을 따라 놓은 가상의 집이다.

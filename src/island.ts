@@ -512,6 +512,13 @@ export class Island {
   /** 정류장에 서 있는 트램이 막는 자리 */
   get parkedWalls() { return [...this.trams.flatMap((t) => t.walls), ...(this.shuttle?.walls ?? [])]; }
   /** 손님을 태우고 정류장까지 left만큼 남은 자리로. 맞은편 트램은 제 갈 길을 간다. */
+  /** 가장 가까운 트램까지의 거리와 그 빠르기 */
+  nearTram(x: number, z: number) {
+    let best: { d: number; v: number } | null = null;
+    for (const t of this.trams) if (t.group.visible) for (const { position: p } of t.cars) { const d = Math.hypot(p.x - x, p.z - z); if (!best || d < best.d) best = { d, v: t.v }; }
+    return best;
+  }
+  onTram(run: (x: number, z: number) => void) { for (const t of this.trams) t.onNear = run; }
   ride(left: number, dt: number) { this.mine.set(up.berths[0] - up.way * left); for (const t of this.trams) if (t !== this.mine) t.idle(dt); this.shuttle?.idle(dt); }
   parked() { this.mine.park(); }
 
@@ -530,6 +537,10 @@ class Tram {
   readonly group = new Group();
   readonly cars: Group[] = [];
   private s: number;
+  /** 지금 빠르기(m/s). 소리의 크기를 정한다 */
+  v = 0;
+  /** 정류장에 들어오기 45 m 앞에서 그 정류장의 자리를 알린다 */
+  onNear: ((x: number, z: number) => void) | null = null;
   private wait: number;
   private line: Track;
   private blocks;
@@ -539,7 +550,7 @@ class Tram {
     const { way, at: on } = this.line;
     this.cars.forEach((g, i) => { const { back, reach } = CARS[i], a = on(this.s - way * (back - reach)), b = on(this.s - way * (back + reach)); g.position.set((a.x + b.x) / 2, 0, (a.z + b.z) / 2); g.rotation.y = Math.atan2(b.x - a.x, b.z - a.z); });
   }
-  set(s: number) { this.s = s; this.wait = 0; this.group.visible = true; this.place(); }
+  set(s: number) { this.s = s; this.v = 0; this.wait = 0; this.group.visible = true; this.place(); }
   park() { this.set(this.line.berths[0]); this.wait = 14; }
   /** 서 있는 정류장. 달리는 중이면 -1 */
   private get stand() { return this.wait > 0 ? this.line.berths.findIndex((b) => Math.abs(this.s - b) < 0.2) : -1; }
@@ -548,12 +559,15 @@ class Tram {
   idle(dt: number) {
     const { way, length, berths } = this.line, from = way > 0 ? 40 : length - 40, to = length - from;
     if (this.wait > 0) {
+      this.v = 0;
       const gone = this.stand < 0; this.wait -= dt;
       if (this.wait <= 0 && gone) { this.s = from; this.group.visible = true; }
       this.place(); return;
     }
     const berth = berths.filter((b) => (b - this.s) * way > 0).sort((a, b) => (a - b) * way)[0] ?? to, left = (berth - this.s) * way; // 다음 정류장까지 남은 거리
     const past = Math.min(...berths.map((b) => ((this.s - b) * way > 0 ? (this.s - b) * way : Infinity))), v = Math.min(12, 0.6 + Math.sqrt(2 * 0.9 * Math.min(left, past))), next = left - v * dt;
+    this.v = dt ? v : 0;
+    if (berth !== to && left > 45 && next <= 45) { const p = this.line.at(berth); this.onNear?.(p.x, p.z); }
     if (berth !== to && next <= 0.05) { this.s = berth + way * 0.01; this.wait = 16; }
     else if ((to - this.s) * way < v * dt) { this.wait = 12; this.group.visible = false; }
     else this.s += way * v * dt;
