@@ -439,6 +439,10 @@ test('대피 공간: 뒤쪽 휠체어석에서 턱 없이 들어가고, 휠체�
   let p = seatStand(r); const start = p.y;
   for (const q of [{ x: -17.6, z: -15 }, { x: -20.3, z: -15 }]) { p = walk(p, q); assert.ok(near(p, q), `(${q.x}, ${q.z})에 가지 못한다 (${p.x}, ${p.z})`); assert.equal(p.y, start); }
   assert.equal(roomAt(p), 'refuge');
+  { const b = R.bench, out = plan.doors.find((d) => d.id === 'out5')!; // 의자는 벽에 접혀 문 앞, 도는 자리, 기다리는 자리를 비운다
+    assert.ok(b.x1 - b.x0 <= 0.1 && b.z0 - out.at >= 1.5, '의자가 문 앞을 막는다');
+    for (const [x, z] of R.spots) assert.ok(b.x1 < x - 0.47 || b.z1 < z - 0.68, '의자가 기다리는 자리에 걸린다');
+    assert.ok(room.x1 - 0.2 - b.x1 >= 1.5, '휠체어가 돌 수 없다'); }
   for (const [x, z] of R.spots) { const q = walk(p, { x, z }); assert.ok(near(q, { x, z })); assert.equal(q.y, start); }
   try { gait.lip = LIP.wheel; // 휠체어로 내려갔다가 다시 올라온다
     for (const [x, z] of refugeOut) { p = walk(p, { x, z }); assert.ok(near(p, { x, z }), `(${x}, ${z})에서 막힌다 (${p.x}, ${p.z})`); }

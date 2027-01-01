@@ -340,7 +340,7 @@ export function buildColliders(): Box[] {
     ...buildWalls().filter((b) => b.y0 < 6), ...HALLS.flatMap((h) => buildSeating(h).solids), ...buildKiosks(),
     { x0: plan.shelf.x0, x1: plan.shelf.x1, y0: 0, y1: 2.2, z0: 0, z1: plan.shelf.z1 }, ...lobbyBoxes(),
     { x0: plan.projector.x - plan.projector.half, x1: plan.projector.x + plan.projector.half, y0: 0, y1: 1.8, z0: plan.projector.z - plan.projector.half, z1: plan.projector.z + plan.projector.half },
-    ...plan.benches.map((b) => ({ ...b, y0: 0, y1: 0.45 })), { ...R.bench, y0: R.top, y1: R.top + 0.45 }, ...ramp.walls,
+    ...plan.benches.map((b) => ({ ...b, y0: 0, y1: 0.45 })), { ...R.bench, y0: R.top, y1: R.top + 0.86 }, ...ramp.walls,
   ];
 }
 
