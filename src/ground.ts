@@ -229,7 +229,7 @@ export const crossing = over((() => { const [x, z] = [-100, 138]; return along(d
 /** 정류장마다 교차로에서 먼 끝에 하나씩 */
 export const haltCrossings = halts.map((h) => over(h.stop + h.end * 26.2));
 paths.push(
-  [[beside(crossing.track, PAIR + 1.2), [-60, 126], [-27, 118]], 7],                            // 광장에서 보도교 건널목으로
+  [[beside(crossing.track, PAIR + 0.6), beside(crossing.track, PAIR + 2.4), [-60, 126], [-27, 118]], 7.2],                            // 광장에서 보도교 건널목으로
   [[[-136, 130.1], [-152, 133.5], [-190, 145], [-247, 147]], 7],                                // 건널목에서 보도교로
 );
 const MOUTH = 12, SET = 14.5;
