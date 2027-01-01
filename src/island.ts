@@ -315,6 +315,22 @@ export class Island {
     const p: number[] = [], nor: number[] = [], tint: number[] = [];
     const walls = [[0.86, 0.84, 0.79], [0.8, 0.78, 0.74], [0.9, 0.89, 0.87], [0.72, 0.62, 0.52], [0.78, 0.8, 0.8], [0.62, 0.42, 0.34]];
     const roofs = [[0.36, 0.55, 0.46], [0.45, 0.45, 0.44], [0.6, 0.36, 0.28], [0.36, 0.44, 0.55]]; // 옥상의 초록 방수칠이 흔하다
+    /** 그려진 산의 높이 */
+    const hillY = (x: number, z: number) => {
+      const u = (x - x0 + half) / step, v = (z + half) / step, i = Math.floor(u), j = Math.floor(v), k = j * n + i, a = u - i, b = v - j;
+      if (i < 0 || j < 0 || i + 1 >= n || j + 1 >= n) return 0;
+      return a + b <= 1 ? y[k] + (y[k + 1] - y[k]) * a + (y[k + n] - y[k]) * b : y[k + n + 1] + (y[k + n] - y[k + n + 1]) * (1 - a) + (y[k + 1] - y[k + n + 1]) * (1 - b);
+    };
+    /** 산비탈의 아파트 둘레를 밝은 마당으로 닦는다. 숲 위에 벽만 서 있으면 멀리서 공중에 뜬 것처럼 보인다. */
+    const yard = (pts: Line) => {
+      const S = 10, R = 20, xs = pts.map((q) => q[0]), zs = pts.map((q) => q[1]), c = [0.62, 0.6, 0.53], up = (x: number, z: number) => [x, hillY(x, z) + 2.5, z];
+      for (let x = Math.floor((Math.min(...xs) - R) / S) * S; x < Math.max(...xs) + R; x += S) for (let z = Math.floor((Math.min(...zs) - R) / S) * S; z < Math.max(...zs) + R; z += S) {
+        const key = `${x},${z}`; if (yards.has(key) || (!inPolygon(x + S / 2, z + S / 2, pts) && nearest(x + S / 2, z + S / 2, pts, true).d > R * (0.6 + 0.4 * Math.sin(x * 0.9 + z * 0.7)))) continue;
+        yards.add(key);
+        for (const q of [up(x, z), up(x, z + S), up(x + S, z), up(x + S, z), up(x, z + S), up(x + S, z + S)]) { p.push(...q); nor.push(0, 1, 0); tint.push(...c); }
+      }
+    };
+    const yards = new Set<string>();
     const block = (pts: Line, base: number, h: number, low: boolean) => {
       const v = pts.map(([x, z]) => new Vector2(x, z)); if (ShapeUtils.area(v) < 0) v.reverse();
       const c = walls[(rnd() * (h > 30 ? 3 : 6)) | 0], r = low ? roofs[(rnd() * 4) | 0].map((q) => q * 1.2) : c, y0 = base - 6, y1 = base + h;
@@ -325,7 +341,7 @@ export class Island {
       });
       for (const f of ShapeUtils.triangulateShape(v, [])) for (const k of [f[0], f[2], f[1]]) { p.push(v[k].x, y1, v[k].y); nor.push(0, 1, 0); tint.push(...r); }
     };
-    for (const [base, h, ...q] of site.town) { const l: Line = []; for (let i = 0; i < q.length; i += 2) l.push([q[i], q[i + 1]]); block(l, base, h, h < 20); }
+    for (const [base, h, ...q] of site.town) { const l: Line = []; for (let i = 0; i < q.length; i += 2) l.push([q[i], q[i + 1]]); block(l, base, h, h < 20); if (base > 18 && h > 20) yard(l); }
     for (const [x, z, deg, w, d, h, base] of site.homes) {
       if (Math.min(toTrack(x, z), nearest(x, z, road).d - ROAD.half) < Math.hypot(w, d) / 2 + 2.5) continue; // 섬으로 들어오는 길과 선로 위에는 집이 없다
       const c = Math.cos((deg * Math.PI) / 180), s = Math.sin((deg * Math.PI) / 180);

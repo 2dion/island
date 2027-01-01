@@ -15,8 +15,9 @@ const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=sw
 const phone = { ...devices['iPhone 14'] };
 delete phone.defaultBrowserType;
 
-async function visit(name, options, hash = '') {
+async function visit(name, options, hash = '', fresh = false) { // fresh: 처음 온 사람(오프닝이 나온다)
   const page = await (await browser.newContext(options)).newPage();
+  if (!fresh) await page.addInitScript(() => localStorage.setItem('island-opened', '1'));
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
@@ -291,13 +292,39 @@ async function bench() {
   console.log('✔ 바깥의 쉴 자리');
 }
 
+/** 처음 온 사람에게만 오프닝이 나오고, 끝까지 보거나 건너뛰면 정류장에 선다. 동작 줄이기를 켠 사람에게는 나오지 않는다. */
+async function opening() {
+  const stop = (page) => page.waitForFunction(() => document.querySelector('#where').textContent === '북쪽 정류장' && !document.body.matches('.opening, .riding'), null, { timeout: 150000 });
+  const view = { viewport: { width: 640, height: 400 } }, phones = { ...phone, deviceScaleFactor: 1 };
+  const through = async () => {
+    const { page, press, errors } = await visit('opening', view, '', true);
+    assert.ok(await page.isHidden('#menuButton')); assert.ok(await page.isHidden('#mapButton'));
+    await page.waitForSelector('#title.on', { timeout: 90000 }); await page.screenshot({ path: 'shots/opening-title.jpg', type: 'jpeg', quality: 85 });
+    await page.waitForSelector('#melt', { timeout: 60000, state: 'attached' });
+    await page.waitForFunction(() => document.body.matches('.riding:not(.opening)')); await page.screenshot({ path: 'shots/opening-cabin.jpg', type: 'jpeg', quality: 85 });
+    await stop(page); await page.waitForSelector('#melt', { state: 'detached' }); await page.screenshot({ path: 'shots/opening-stop.jpg', type: 'jpeg', quality: 85 });
+    await press('키오스크까지 안내'); await press('멈추기');
+    await page.reload(); await page.waitForSelector('body[data-ready]', { timeout: 180000 });
+    assert.ok(await page.isVisible('#menuButton'), '두 번째 방문에도 오프닝이 나온다'); assert.deepEqual(errors, []); await page.close();
+  };
+  const skip = async () => {
+    const { page, errors } = await visit('opening-phone', phones, '', true), b = page.getByRole('button', { name: '건너뛰기' });
+    await page.screenshot({ path: 'shots/opening-phone.jpg', type: 'jpeg', quality: 85 });
+    await b.tap(); await stop(page); assert.equal(await page.evaluate(() => localStorage.getItem('island-opened')), '1'); assert.deepEqual(errors, []); await page.close();
+    const c = await visit('opening-calm', { ...view, reducedMotion: 'reduce' }, '', true);
+    assert.equal(await c.page.textContent('#where'), '북쪽 정류장'); assert.ok(await c.page.isVisible('#menuButton')); assert.deepEqual(c.errors, []);
+  };
+  await Promise.all([through(), skip()]);
+  console.log('✔ 오프닝: 끝까지 보기, 건너뛰기, 두 번째 방문, 동작 줄이기');
+}
+
 let failed = false;
 // 소프트웨어로 그려서 느리다. 긴 두 흐름은 함께, 나머지는 그 뒤에 돌린다. 이름을 붙이면 그것만 돌린다: npm run test:flow -- details
 const runs = {
-  pc: () => whole('pc', { viewport: { width: 1280, height: 720 } }), phone: () => whole('phone', { ...phone, deviceScaleFactor: 1 }), details, shelf, lift, ride, ease, bench,
+  pc: () => whole('pc', { viewport: { width: 1280, height: 720 } }), phone: () => whole('phone', { ...phone, deviceScaleFactor: 1 }), details, shelf, lift, ride, ease, bench, opening,
 };
 const only = process.argv.slice(2);
-for (const group of [['pc', 'phone'], ['shelf', 'lift'], ['details', 'ease'], ['bench', 'ride']]) {
+for (const group of [['pc', 'phone'], ['shelf', 'lift'], ['details', 'ease'], ['bench', 'ride'], ['opening']]) {
   // 다 본 화면을 열어 두면 뒤의 화면이 그 그리기에 밀려 끝내 뜨지 못한다.
   for (const c of browser.contexts()) await c.close();
   for (const r of await Promise.allSettled(group.filter((n) => !only.length || only.includes(n)).map((n) => runs[n]())))

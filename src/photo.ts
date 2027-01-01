@@ -1,5 +1,6 @@
 // tools/look.mjs가 정한 자리에서 사진을 찍을 때만 불러온다(주소에 ?photo).
 import { U } from './look';
+import { Opening } from './opening';
 import { floorAt, isHall, lift, roomAt } from './plan';
 import { nextOf } from './posts';
 import type { Post } from './posts';
@@ -25,6 +26,13 @@ export async function setup(stage: Stage, posts: Post[]) {
       await new Promise(requestAnimationFrame);
     }
     return out;
+  };
+  let show: Opening | null = null;
+  /** 오프닝의 t초 장면 */
+  (window as unknown as Record<string, unknown>).opening = async (when: When, t: number) => {
+    await stage.setTime(when); show ??= new Opening(stage);
+    for (let i = 0; i < 2; i++) { show.hold(t); info.reset(); stage.render('outside', 9, show.focus); await new Promise(requestAnimationFrame); }
+    return `삼각형 ${info.render.triangles}, 그리기 ${info.render.drawCalls}`;
   };
   (window as unknown as Record<string, unknown>).stage = stage;
   document.body.dataset.photo = '1';

@@ -9,6 +9,7 @@ import { U } from './look';
 import { drawSeat, gait, LIP, hallOf, isHall, LIFT, lift, liftTop, onLift, plan, refugeOut, restBenches, roomAt, routeOut, routeToSeat, seatName, seatStand, type HallId, type Seat } from './plan';
 import { directorOf, hallFor, loadPosts, meta, nextOf, postsAt, renderPost, search, type Post } from './posts';
 import { ease as eased } from './ease';
+import { melt, Opening, seen } from './opening';
 import { choose as chooseQuality, chosen, level } from './quality';
 import { Stage } from './scene';
 import type { When } from './sky';
@@ -23,12 +24,14 @@ const canvas = $<HTMLCanvasElement>('view'), reader = $('reader'), article = $('
 const query = new URLSearchParams(location.search), pace = Number(query.get('pace')) || 1; // pace는 화면 검사를 빨리 돌릴 때만 쓴다
 const calmBox = $<HTMLInputElement>('calm');
 
-type Step = 'ride' | 'arrive' | 'ticket' | 'seated' | 'leave' | 'done';
+type Step = 'open' | 'ride' | 'arrive' | 'ticket' | 'seated' | 'leave' | 'done';
 let step: Step = 'arrive';
 let ticket: Post | null = null;
 let seat: Seat = drawSeat('hall', false);  // 표에 찍힌 자리. 표를 받을 때마다 새로 정한다
 let posts: Post[] = [];
 let guiding = false;
+let show: Opening | null = null; // 처음 온 사람에게 보여 주는 오프닝
+let shown = () => {}; // 오프닝이 끝났음을 알린다
 let ride = -1;        // 트램을 타고 온 거리(m), 타지 않으면 -1
 let tall = 1.6;       // 눈높이
 const wheels = () => eased.height === 'wheel';
@@ -96,6 +99,7 @@ function card(says: string | [long: string, short: string], ...all: Btn[]) {
 
 function updateCard() {
   if (flat) return card('이 기기에서는 3D 화면을 열 수 없어 글만 보여 드려요.', ['글 고르기', () => openKiosk()]);
+  if (step === 'open') return card('트램을 타고 섬으로 들어가고 있어요.', ['건너뛰기', getOff]);
   const near = step === 'leave' && bench < 0 && roomAt(walker.pos) === 'after' ? restBenches.findIndex((b) => dist(b.x, b.z) < 2.8) : -1;
   if (guiding && !riding && near >= 0) return card('퇴장 통로를 걷고 있어요. 의자에 앉아 쉴 수 있어요.', ['의자에 앉기', () => rest(near)], ['멈추기', () => walker.stop()]);
   if (guiding && !riding) return card(['안내를 따라 걷고 있어요. 직접 움직이면 안내가 멈춥니다.', '안내를 따라 걷고 있어요.'], ['멈추기', () => walker.stop()]);
@@ -441,14 +445,16 @@ const veil = async (on: boolean) => { $('veil').classList.toggle('on', on); awai
 // ---- 트램으로 도착하기 ----
 const RIDE = 330;
 function getOff() {
-  if (step !== 'ride') return;
+  if (step !== 'ride' && step !== 'open') return;
   step = 'arrive';
   veil(true).then(() => {
-    ride = -1; stage.island.parked();
+    endShow(); ride = -1; stage.island.parked();
     walker.place(landing.at, landing.yaw); dirty = true;
     veil(false); updateCard();
   });
 }
+/** 오프닝을 마친다. 끝까지 보면 객실로 이어지고, 건너뛰면 바로 정류장에 선다. */
+function endShow() { if (!show) return; show.end(); show = null; walker.enabled = true; shown(); }
 const cabin = new Vector3();
 function rideOn(dt: number) {
   const left = RIDE - ride, v = Math.min(19, 0.35 + Math.sqrt(2 * 1.5 * left));
@@ -566,14 +572,14 @@ walker.onPush = () => { if (ride >= 0 || document.body.classList.contains('ridin
 let drawn = '', last = 0, cap = 2, frames = 0, since = 0, slow = 0;
 const ease = (k: number) => k * k * (3 - 2 * k);
 function frame(now: number) {
-  const dt = Math.min(0.05, (now - last) / 1000 || 0) * pace;
+  const real = (now - last) / 1000 || 0, dt = Math.min(0.05, real) * pace;
   last = now;
   walker.trams = stage.island.parkedWalls;
-  if (ride >= 0) { rideOn(dt); walker.rooted = true; walker.update(dt); walker.rooted = false; } else if (walker.enabled) walker.update(dt);
+  if (show) { /* 카메라가 스스로 난다 */ } else if (ride >= 0) { rideOn(dt); walker.rooted = true; walker.update(dt); walker.rooted = false; } else if (walker.enabled) walker.update(dt);
   const go = (v: number, to: number, s: number) => (v < to ? Math.min(to, v + dt * s) : Math.max(to, v - dt * s));
   moveLift(dt);
   // 휴대폰에서 화면을 미는 동안에는 안내와 단추를 치운다.
-  if (!hintTimer && ride < 0 && document.body.dataset.ready) hintTimer = window.setTimeout(endHint, 5000);
+  if (!hintTimer && ride < 0 && !show && document.body.dataset.ready) hintTimer = window.setTimeout(endHint, 5000);
   if (walker.steering) { steered = now; if (more) { more = ''; updateCard(); } if (!$('menu').hidden) closeMenu(); }
   document.body.classList.toggle('steering', now - steered < 450);
   { // 걸은 만큼 발소리를 낸다
@@ -586,8 +592,8 @@ function frame(now: number) {
   house = go(house, houseTo, 0.6);
   down = go(down, sitting ? 1 : 0, 0.9);
   U.house.value = 0.015 + 0.985 * house;
-  const room = ride >= 0 ? 'outside' : roomAt(walker.pos);
-  if (ride < 0 && room === 'outside') stage.island.idle(calm() ? 0 : dt, walker.pos);
+  const room = ride >= 0 || show ? 'outside' : roomAt(walker.pos);
+  if (ride < 0 && !show && room === 'outside') stage.island.idle(calm() ? 0 : dt, walker.pos);
   const shifting = stage.cinema.update(dt, walker.pos, room, calm());
   // 바깥에서는 물과 트램이 움직이므로 계속 그린다.
   const alive = !calm() && !here && (!isHall(room) || (step === 'ticket' && !sitting));
@@ -607,16 +613,18 @@ function frame(now: number) {
   }
   if (!moved && !dirty) return; // 멈춰 있으면 그리지 않아 배터리를 아낀다
   dirty = false;
-  document.body.classList.toggle('riding', ride >= 0);
+  document.body.classList.toggle('riding', ride >= 0 || !!show);
+  const board = show?.update(Math.min(0.1, real) * pace);
   const k = ease(lens);
-  if (ride >= 0) {
+  if (show) { /* 오프닝이 카메라를 이미 놓았다 */ } else if (ride >= 0) {
     stage.island.seatInTram(cabin, 0, 0.35 + tall, -1.9);
     stage.aim(cabin, cabin.y, stage.island.tramYaw + walker.lookYaw, walker.lookPitch, 0);
   } else {
     const s = ease(down); // 앉으면 눈이 낮아지며 등받이 쪽으로 물러난다
     stage.aim({ x: walker.pos.x, z: walker.pos.z + (bench < 0 && isHall(room) ? 0.3 * s : 0) }, walker.foot + tall + (hallOf(seat.hall).eye - tall) * s, walker.lookYaw, walker.lookPitch, k, seat.hall);
   }
-  if (stage.render(room, calm() ? 9 : dt)) dirty = true;
+  if (stage.render(room, calm() ? 9 : dt, show?.focus)) dirty = true;
+  if (board && step === 'open') { melt(canvas); endShow(); step = 'ride'; ride = RIDE - 32; walker.yaw = walker.pitch = 0; }
   { const w = whereNow(); if ($('where').textContent !== w) $('where').textContent = w; } // 바뀔 때만 적어야 낭독기가 한 번만 읽는다
   { const t = stage.island.tramAt, on = ride >= 0; mini.draw({ x: on ? t[0] : walker.pos.x, z: on ? t[1] : walker.pos.z, yaw: walker.lookYaw + (on ? stage.island.tramYaw : 0), inside: room !== 'outside', route: stage.cinema.route, trams: stage.island.tramsAt }); }
   if (step !== 'seated' || looking) updateCard();
@@ -651,11 +659,15 @@ async function start() {
     await fontFor(posts.map((p) => p.title).join(''), posts.map((p) => p.body).join(''));
     stage.cinema.setPosts(postsAt(posts, 'cinema')); stage.cinema.shelf.fill(postsAt(posts, 'cinema'), 'year');
     walker.place(landing.at, landing.yaw);
-    if (!linked && !calm() && !query.has('skip')) { step = 'ride'; ride = 0; walker.yaw = 0; }
+    if (!linked && !calm() && !query.has('skip')) {
+      walker.yaw = 0;
+      if (query.has('opening') || !seen()) { await stage.grow(); step = 'open'; walker.enabled = false; show = new Opening(stage); } else { step = 'ride'; ride = 0; }
+    }
   }
   const at = query.get('at')?.split(',').map(Number); if (at && !flat) walker.place(at, ((at[2] ?? 0) * Math.PI) / 180, at[3]); // 정한 자리에서 시작: x,z,방향,높이
   if (!flat) await firstFrames();
-  ready();
+  await show?.warm(firstFrames);
+  ready(); if (show) show.running = true;
   updateCard();
   if (linked && !flat && linked.place !== 'cinema') {
     const b = buildings.find((q) => q.id === linked.place);
@@ -666,5 +678,5 @@ async function start() {
 }
 start().then(() => {
   if (query.has('photo')) import('./photo').then((m) => m.setup(stage, posts));
-  else if (!flat) stage.rest(() => { dirty = true; });
+  else if (!flat) stage.rest(() => { dirty = true; }, show ? new Promise((r) => { shown = r; }) : undefined);
 });

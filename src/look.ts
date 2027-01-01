@@ -133,7 +133,8 @@ export function skyMaterial() {
   m.colorNode = Fn(() => {
     const d = normalize(positionWorld.sub(cameraPosition)), at = skySpot(d).toVar(), s = dot(d, U.sun);
     // 압축된 그림은 맑은 하늘에 네모난 색 계단이 남는다. 둘레를 고르게 섞은 색을 바탕으로 쓰고, 별과 구름처럼 뚜렷한 것만 원래 그림에서 되살린다.
-    const v = (texture(skyTex, at) as any).level(0).rgb.toVar();
+    // 수평선 가까이는 그림이 위아래로 늘어나 세로줄이 보인다. 높이 뜬 카메라에서 드러나므로 아래로 갈수록 흐리게 읽는다.
+    const v = (texture(skyTex, at) as any).level(smoothstep(0.09, 0.0, d.y).mul(4)).rgb.toVar();
     If(U.night.greaterThan(0.5), () => { // 낮에는 구름이 많아 티가 나지 않는다
       const base = vec3(0).toVar();
       for (let i = 0; i < TAPS; i++) { const r = Math.sqrt((i + 0.5) / TAPS) * 0.011, t = i * 2.39996; base.addAssign((texture(skyTex, at.add(vec2(Math.cos(t) * r * 0.5, Math.sin(t) * r * 2))) as any).level(3).rgb.div(TAPS)); }

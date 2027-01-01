@@ -1,3 +1,4 @@
+import { CUE, flightAt } from '../src/flight.ts';
 import { tactile } from '../src/tactile.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -521,4 +522,19 @@ test('상영관에서 두 단 넘게 떨어지는 가장자리마다 난간이 �
     }
   }
   lift.y = was;
+});
+
+test('오프닝의 카메라는 아무것에도 부딪히지 않고 부드럽게 난다', () => {
+  for (const tall of [false, true]) {
+    let was: number[] | null = null, yaw = 0;
+    for (let t = 0; t <= CUE.board; t += 0.05) {
+      const p = flightAt(t, tall), [x, y, z] = p, where = `${tall ? '세로' : '가로'} ${t.toFixed(2)}초 (${x.toFixed()}, ${y.toFixed()}, ${z.toFixed()})`;
+      assert.ok(y > 5, `${where}: 너무 낮다`);
+      for (const s of strips) for (const q of s.pts) assert.ok(Math.hypot(x - q[0], y - q[1], z - q[2]) > 6, `${where}: 다리에 닿는다`);
+      for (const b of buildings) if (Math.abs(x - b.at[0]) < b.half[0] + 8 && Math.abs(z - b.at[1]) < b.half[1] + 8) assert.ok(y > 60 && b.id !== 'observatory', `${where}: ${b.name}에 부딪힌다`);
+      const now = Math.atan2(x - p[3], z - p[5]);
+      if (was) { const turn = Math.abs(Math.atan2(Math.sin(now - yaw), Math.cos(now - yaw))) / 0.05; assert.ok(turn < 1.1, `${where}: 너무 빨리 돈다 ${turn.toFixed(2)}`); }
+      was = p; yaw = now;
+    }
+  }
 });

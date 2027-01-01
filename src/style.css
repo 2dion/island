@@ -162,3 +162,17 @@ html.sharp #readerClose, html.sharp #readerLook { background: #000; border: 2px 
 body.reading #pad, body.flat #pad, body.riding #pad [data-go^=Key] { display: none; }
 @media (max-height: 460px) { #pad { top: 66px; transform: none; grid-template-columns: repeat(3, 44px); } #pad button { width: 44px; height: 44px; } }
 @media (min-width: 721px) { body:has(#pad:not([hidden])) #ticket { right: 200px; } } /* 표와 걷기 단추가 겹치지 않게 */
+
+/* 오프닝: 건너뛰기 단추만 남기고 모두 치운다 */
+body.opening header, body.opening #mapButton, body.opening #pad, body.opening #menu { display: none; }
+body.opening #card { left: auto; right: max(16px, env(safe-area-inset-right)); transform: none; width: auto; padding: 0; background: none; border: 0; }
+body.opening #cardText { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+body.opening #cardButtons button { flex: none; background: var(--paper); color: var(--ink); border-color: transparent; }
+#title { position: fixed; left: 0; right: 0; top: 13%; text-align: center; color: #fff; pointer-events: none; opacity: 0; transition: opacity .5s; text-shadow: 0 1px 18px rgb(11 26 42 / .55); }
+#title b { display: block; font-size: min(11.5vw, 12.5vh, 8rem); line-height: 1.1; transform: translateY(.18em); transition: transform 2.2s cubic-bezier(.16, .8, .3, 1); }
+#title span { display: block; margin-top: .7em; font-size: max(1rem, min(3.9vw, 4.2vh, 2.7rem)); letter-spacing: .3em; text-indent: .3em; opacity: 0; transition: opacity 1.2s .9s; }
+#title.on { opacity: 1; transition: opacity 1.6s; }
+#title.on b { transform: none; }
+#title.on span { opacity: 1; }
+#melt { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; transition: opacity 1.4s; }
+#melt.off { opacity: 0; }
