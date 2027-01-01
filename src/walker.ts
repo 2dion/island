@@ -1,13 +1,12 @@
 import { keepOutside, outdoorWalls, platform } from './ground';
 import { buildColliders, floorAt, moveWithWalls, shutGates, roomAt, type Box, type Point } from './plan';
 
-const KEYS: Record<string, [number, number]> = {
-  KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyA: [-1, 0], KeyD: [1, 0],
-};
-/** 고개를 돌리는 키 [왼쪽이 +, 위가 +] */
-const TURNS: Record<string, [number, number]> = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], PageUp: [0, 1], PageDown: [0, -1] };
+/** 섬이 쓰는 키는 이 넷과 Shift(빨리 걷기)뿐이다. */
+const KEYS: Record<string, [number, number]> = { KeyW: [0, 1], KeyS: [0, -1], KeyA: [-1, 0], KeyD: [1, 0] };
+/** 고개를 돌리는 화면 단추. 왼쪽이 + */
+const TURNS: Record<string, number> = { left: 1, right: -1 };
 /** 글자를 넣거나 고르는 칸에서는 키를 그 칸에 맡긴다. */
-export const typing = (e: KeyboardEvent) => (e.target as HTMLElement).closest?.('input:not([type=checkbox]), select, textarea, article, [role=listbox]') != null;
+const typing = (e: KeyboardEvent) => (e.target as HTMLElement).closest?.('input:not([type=checkbox]), select, textarea, article, [role=listbox]') != null;
 const turn = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 
 /** 걷기와 둘러보기. 안내를 받는 동안 직접 움직이면 안내가 멈춘다. */
@@ -48,7 +47,7 @@ export class Walker {
   constructor(el: HTMLElement, stickEl: HTMLElement) {
     this.stickEl = stickEl;
     addEventListener('keydown', (e) => {
-      if (!(KEYS[e.code] ?? TURNS[e.code]) || typing(e) || e.ctrlKey || e.metaKey || e.altKey || !this.enabled || document.querySelector('dialog[open]')) return;
+      if (!KEYS[e.code] || typing(e) || e.ctrlKey || e.metaKey || e.altKey || !this.enabled || document.querySelector('dialog[open]')) return;
       this.held.add(e.code); e.preventDefault();
     });
     addEventListener('keyup', (e) => this.held.delete(e.code));
@@ -147,8 +146,7 @@ export class Walker {
     if (Math.abs((this.pos.y ?? 0) - this.foot) < 0.002) this.foot = this.pos.y ?? 0;
     if (this.look.id < 0 && (this.glance.rest -= dt) < 0) { const k = 1 - Math.min(1, dt * 2.5); this.glance.yaw *= k; this.glance.pitch *= k; }
     for (const k of this.held) if (TURNS[k]) { // 앉아 있거나 트램을 타고도 고개는 돌린다
-      const [a, b] = TURNS[k]; if (this.route) { this.glance.yaw = Math.max(-2.6, Math.min(2.6, this.glance.yaw + a * dt * 1.5)); this.glance.rest = 1.2; } else this.yaw += a * dt * 1.5;
-      this.pitch = Math.max(-1.2, Math.min(1.2, this.pitch + b * dt));
+      const a = TURNS[k]; if (this.route) { this.glance.yaw = Math.max(-2.6, Math.min(2.6, this.glance.yaw + a * dt * 1.5)); this.glance.rest = 1.2; } else this.yaw += a * dt * 1.5;
     }
     if (this.rooted) return false;
     let mx = this.stick.dx, my = -this.stick.dy;

@@ -26,7 +26,7 @@
   <label><input type="checkbox" id="sharp"> 또렷한 화면 <small>바탕과 글자의 차이를 크게 하고 테두리를 두릅니다</small></label>
   <label><input type="checkbox" id="padOn"> 화면 단추로 걷기 <small>밀거나 끌지 않고 단추를 눌러 걷고 돌아봅니다</small></label>
   <label><input type="checkbox" id="sound"> 소리 <small>발소리, 문, 상영이 시작되는 소리</small></label>
-  <p class="help">컴퓨터: 위아래 화살표로 걷고 좌우 화살표로 돌아봅니다. W A S D로도 걷고, Page Up과 Page Down으로 위아래를 봅니다. 끌어서 둘러봐도 됩니다. Shift를 누르면 빨리 걷고, E는 카드의 첫 단추입니다. 휴대폰: 화면 왼쪽을 밀어 걷고, 오른쪽을 밀어 둘러봅니다. 왼쪽을 끝까지 밀면 빨리 걷습니다.</p>
+  <p class="help">컴퓨터: W A S D로 걷고, Shift를 누르면 빨리 걷습니다. 화면을 끌어서 둘러봅니다. 휴대폰: 화면 왼쪽을 밀어 걷고, 오른쪽을 밀어 둘러봅니다. 왼쪽을 끝까지 밀면 빨리 걷습니다.</p>
   <p class="pair"><button id="toText" type="button">글만 보기</button></p>
   <p id="stats"></p>
   <details><summary>자료 출처</summary><p id="credits"></p></details>
@@ -34,9 +34,9 @@
 <div id="stick" aria-hidden="true"><i></i></div>
 <div id="pad" role="group" aria-label="걷기 단추" hidden>
   <button type="button" data-go="KeyW" aria-label="앞으로">↑</button>
-  <button type="button" data-go="ArrowLeft" aria-label="왼쪽으로 돌기">↺</button>
+  <button type="button" data-go="left" aria-label="왼쪽으로 돌기">↺</button>
   <button type="button" data-go="KeyS" aria-label="뒤로">↓</button>
-  <button type="button" data-go="ArrowRight" aria-label="오른쪽으로 돌기">↻</button>
+  <button type="button" data-go="right" aria-label="오른쪽으로 돌기">↻</button>
 </div>
 <div id="hint" aria-hidden="true"><span>여기를 밀어 걷기</span><span>여기를 밀어 둘러보기</span></div>
 <main id="card">

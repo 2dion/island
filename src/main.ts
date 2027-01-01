@@ -14,7 +14,7 @@ import { Stage } from './scene';
 import type { When } from './sky';
 import site from './site.json';
 import { sound } from './sound';
-import { typing, Walker } from './walker';
+import { Walker } from './walker';
 import { Vector3 } from 'three/webgpu';
 import { fontFor } from './type';
 
@@ -431,7 +431,6 @@ async function stand() {
   $('cardButtons').querySelector('button')?.focus({ preventScroll: true });
 }
 $('readerClose').onclick = stand;
-addEventListener('keydown', (e) => { if (e.key === 'Escape' && step === 'seated' && (!reader.hidden || (looking && !document.querySelector('dialog[open]')))) stand(); });
 
 function finishWalk() { if (bench >= 0) getUp(); step = 'done'; back = roomAt(walker.pos) === 'lobby'; next = null; stage.cinema.setScreen('hall', null); stage.cinema.curtain(false, true); ticket = null; houseTo = 1; stage.cinema.showArrows(null); updateCard(); }
 let sitting = false, back = false; // back: 퇴장 통로를 지나 로비로 돌아왔다
@@ -502,9 +501,6 @@ walker.onTap = (x, y) => {
   const p = step === 'ticket' ? null : near(0) ?? near(14) ?? near(-14);
   if (p) take(p === picked ? null : p);
 };
-addEventListener('keydown', (e) => {
-  if (e.code === 'KeyE' && !typing(e) && !e.ctrlKey && !e.metaKey && walker.enabled && !document.querySelector('dialog[open]')) $('cardButtons').querySelector('button')?.click();
-});
 
 // ---- 설정 ----
 $('menuButton').onclick = () => {
@@ -549,7 +545,6 @@ for (const b of pad.querySelectorAll('button')) {
   b.oncontextmenu = (e) => e.preventDefault();
 }
 $('toText').onclick = () => { location.search = 'text'; };
-addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('menu').hidden && !document.querySelector('dialog[open]')) { closeMenu(); $('menuButton').focus(); e.stopImmediatePropagation(); } }, true);
 const quality = $<HTMLSelectElement>('quality');
 quality.value = chosen; quality.onchange = () => chooseQuality(quality.value);
 $('credits').textContent = `${site.source} 하늘과 재질 사진, 나무: Poly Haven, ambientCG (CC0). 그리기: three.js, marked (MIT). 글자: IBM Plex Sans KR, IBM Plex Mono (OFL). 건물은 실제 있는 건물이 아니라 새로 지어 본 것입니다.`;
