@@ -9,7 +9,7 @@ import { color, mix, texture } from 'three/tsl';
 import { write } from './cinema';
 import {
   buildings, CARS, corners, crossing, crossings, dipAt, down, haltCrossings, halts, haltZones, inPolygon, inset, inSight, lengthOf, junctions, kerbs, LANES, loop, loopLength, loopY, medianAt, medians, nearest, offset, outline, parkedWalls, paths, pick, northWalk, PLAT, plaza, pockets, RAIL, ROAD, road, roadY,
-  BRIDGEHEAD, deckRests, rests, shuttleStops, slabs, southWalk, spot, square, toTrack, tracks, up, walkY, type Platform, type Track,
+  BRIDGEHEAD, rests, shuttleStops, slabs, southWalk, spot, square, toTrack, tracks, up, walkY, type Platform, type Track,
 } from './ground';
 import { atGate, atPass, green as park, passes, SHORE } from './bridge';
 import { inward } from './shape';
@@ -389,7 +389,7 @@ export class Island {
 
     for (const h of halts) for (const [parts, q] of [[props.stop, h.east], [props.side, h.west]] as const) put(this.group, parts.map((p) => ({ ...p, at: at(q.x, 0, q.z, q.yaw).multiply(p.at) })), look, true);
     this.buildRoof(props.frame);
-    for (const k of ['A', 'B'] as const) scatter(this.group, props[`rest${k}`], [...rests, ...deckRests].filter((r) => r.kind === k).map((r) => at(r.x, r.y, r.z, r.yaw)), look, true);
+    for (const k of ['A', 'B'] as const) scatter(this.group, props[`rest${k}`], rests.filter((r) => r.kind === k).map((r) => at(r.x, 0, r.z, r.yaw)), look, true);
     this.buildSigns(props.sign);
   }
   /** 북쪽 정류장에서 여객 터미널까지 가는 길의 지붕. 찻길을 건너는 자리와 양 끝은 비운다. */
@@ -441,9 +441,10 @@ export class Island {
       { name: '보도교', en: 'Footbridge', icon: 'bridge' as Picto, sub: '건너편 육지의 물가 광장까지 걸어서', note: '계단 없이 휠체어로도 건널 수 있어요', m: at(-241.2, 0, 136.4, 0.9) },
       { name: '중앙광장', en: 'Central Plaza', icon: 'square' as Picto, sub: '북쪽 시네마테크, 도서관, 미술관, 전망대', note: '동쪽 컨벤션 센터, 여객 터미널. 남쪽 웰니스 센터, 메가 아레나', m: at(square.x - 9.5, 0, square.z - 11, -1.15) }];
     scatter(this.group, sign, all.map((a) => a.m), (m) => outside(m) as Material, true);
+    const fine = level === 'low' ? 1 : 1.5; // 휴대폰에서는 그림 메모리를 늘리지 않는다
     for (const a of all) {
-      const el = document.createElement('canvas'); el.width = 768; el.height = 840;
-      const c = el.getContext('2d')!; c.textBaseline = 'top'; c.scale(1.5, 1.5);
+      const el = document.createElement('canvas'); el.width = 512 * fine; el.height = 560 * fine;
+      const c = el.getContext('2d')!; c.textBaseline = 'top'; c.scale(fine, fine);
       c.fillStyle = '#2f2b27'; c.fillRect(0, 0, 512, 560);
       c.fillStyle = '#f3ede0'; c.fillRect(40, 40, 136, 136); c.fillStyle = '#2f2b27'; picto(c, a.icon, 54, 54, 108);
       c.fillStyle = '#f3ede0'; c.font = `700 72px ${FONT}`; const big = Math.max(44, Math.min(72, (72 * 430) / c.measureText(a.name).width)); // 이름은 판의 너비에 맞춰 크게

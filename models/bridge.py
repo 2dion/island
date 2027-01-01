@@ -56,7 +56,7 @@ def shared(own, p):
 PASS, SOLID, OUT = B['PASS'], B['SOLID'], -B['inward']      # OUT: 둘레길에서 물가 쪽. 달리는 길을 그쪽에 깐다.
 order = {'pass1': 0, 'pass2': 0, 'near': 0, 'far': 0, 'over': 1, 'under': 1, 'gateA': 2, 'gateB': 2, 'stairs': 2, 'ramp': 2}
 for s in B['strips']:
-    F, ring = frames(s); W = s['w']; drop = Vector((0, -.004 * order.get(s['id'], 1), 0)); steps = s.get('steps')
+    F, ring = frames(s); W = s['w']; drop = Vector((0, -.004 * order[s['id']], 0)); steps = s.get('steps')
     # 옆으로 [거리, 높이]의 단면. 가장자리에 화강석 띠와 강철 보를 두르고 밑은 배 모양 상자 보다.
     def section(w):
         h = w / 2; return [(h, .035), (h - .1, .035), (h - .1, 0), (h - .42, 0)]
@@ -78,16 +78,9 @@ for s in B['strips']:
             q = [at(a, h0 - .42, 0), at(b, h1 - .42, 0), at(b, -h1 + .42, 0), at(a, -h0 + .42, 0)]; o = (h0 - .42, h1 - .42); quad(q, 'bridgedeck', UP, [(o[0] / size, run / size), (o[1] / size, (run + l) / size), (-o[1] / size, (run + l) / size), (-o[0] / size, run / size)])
             for e in (1, -1):
                 q = [at(a, e * (h0 - .1), 0), at(b, e * (h1 - .1), 0), at(b, e * (h1 - .42), 0), at(a, e * (h0 - .42), 0)]; quad(q, 'granite', UP)
-        if s['id'].startswith('bay'):      # 낮은 쉼터는 밑을 옹벽으로 채워 머리를 부딪히지 않게 한다
-            wall = F[a][0].y < SOLID
-            if wall:
-                for e in (1, -1):
-                    low = lambda i: F[i][0] + F[i][1] * (e * (h0 - .14)) - UP * (F[i][0].y + .15); quad([at(a, e * (h0 - .14), -LIP + .05), at(b, e * (h0 - .14), -LIP + .05), low(b), low(a)], 'concrete', F[a][1] * e)
-                for j, z in ((0, -1), (len(F) - 1, 1)):
-                    p = F[j][0]; n = F[j][1] * (h0 - .14); quad([p + n - UP * LIP, p - n - UP * LIP, p - n - UP * (p.y + .15), p + n - UP * (p.y + .15)], 'concrete', F[j][2] * z)
         for e in (1, -1):
-            n = F[a][1] * e; open_ = not steps and shared(s['id'], (at(a, e * h0, 0) + at(b, e * h1, 0)) / 2); calm = open_ and s['id'][:3] in ('pas', 'bay'); Y = -.006 if calm else -.02 if steps or open_ else .035
-            quad([at(a, e * h0, Y), at(b, e * h1, Y), at(b, e * (h1 - .1), Y), at(a, e * (h0 - .1), Y)], 'granite' if calm else 'bridgeblue', UP)
+            n = F[a][1] * e; Y = -.02 if steps or shared(s['id'], (at(a, e * h0, 0) + at(b, e * h1, 0)) / 2) else .035
+            quad([at(a, e * h0, Y), at(b, e * h1, Y), at(b, e * (h1 - .1), Y), at(a, e * (h0 - .1), Y)], 'bridgeblue', UP)
             quad([at(a, e * (h0 - .1), Y), at(b, e * (h1 - .1), Y), at(b, e * (h1 - .1), -.02), at(a, e * (h0 - .1), -.02)], 'bridgeblue', -n)
             quad([at(a, e * h0, Y), at(b, e * h1, Y), at(b, e * h1, -LIP), at(a, e * h0, -LIP)], 'bridgeblue', n)
             if wall: continue
