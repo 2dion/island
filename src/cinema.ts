@@ -172,10 +172,10 @@ export class Cinema {
     }
     const l = plan.lift, g = this.liftParts = new Group(); g.position.set((l.x0 + l.x1) / 2, 0, (l.z0 + l.z1) / 2);
     put(g, parts.lift, (m) => probe('hall', m)); this.rooms.hall.add(g);
-    // 아래층 문은 통로를 막지 않게 벽을 따라 미닫이로, 위층 문은 여닫이로 열린다. 바닥이 그 층에 와 있고 사람이 다가올 때만 열린다.
+    // 아래층 문은 통로를 막지 않게 벽을 따라 미닫이로, 위층 문도 휠체어석 앞 난간을 따라 미닫이로 열린다. 바닥이 그 층에 와 있고 사람이 다가올 때만 열린다.
     liftGates.forEach((b, i) => {
       const q = new Group(); put(q, parts.gate, (m) => probe('hall', m)); this.rooms.hall.add(q);
-      if (i) q.position.set(b.x0, b.y0, (b.z0 + b.z1) / 2); else { q.position.set(b.x0 - 0.04, b.y0, b.z0); q.rotation.y = -Math.PI / 2; q.scale.x = (l.z1 - l.z0) / (l.x1 - l.x0); }
+      if (i) q.position.set(b.x0, b.y0, b.z1 + 0.03); else { q.position.set(b.x0 - 0.04, b.y0, b.z0); q.rotation.y = -Math.PI / 2; q.scale.x = (l.z1 - l.z0) / (l.x1 - l.x0); }
       // 칸의 문. 바닥에 붙어 함께 움직이고, 한쪽으로 접힌다. 층의 문과 함께 열리고, 둘 다 닫혀야 움직인다.
       const car = new Group(), wide = (i ? 1 : (l.z1 - l.z0) / (l.x1 - l.x0)) * 0.97, hx = (l.x1 - l.x0) / 2 - 0.02, hz = (l.z1 - l.z0) / 2 - 0.02;
       put(car, parts.gate, (m) => probe('hall', m)); g.add(car); car.scale.x = wide;
@@ -479,7 +479,7 @@ export class Cinema {
     if (this.liftParts && this.liftParts.position.y !== lift.y) { this.liftParts.position.y = lift.y; moved = true; }
     for (const [i, g] of this.gates.entries()) {
       const near = !lift.going && Math.abs(lift.y - g.y) < 0.02 && Math.abs((p.y ?? 0) - g.y) < 0.4 && Math.hypot(p.x - g.x, p.z - g.z) < 2.6, next = step(g.open, near ? 1 : 0, 2);
-      if (next !== g.open) { g.open = lift.open[i] = next; g.car.scale.x = g.wide * (1 - 0.86 * ease(next)); if (g.y) g.q.rotation.y = (-Math.PI / 2) * ease(next); else g.q.position.z = plan.lift.z0 - 1.55 * ease(next); moved = true; }
+      if (next !== g.open) { g.open = lift.open[i] = next; g.car.scale.x = g.wide * (1 - 0.86 * ease(next)); if (g.y) g.q.position.x = plan.lift.x0 - 1.36 * ease(next); else g.q.position.z = plan.lift.z0 - 1.55 * ease(next); moved = true; }
     }
     // 막: 양쪽으로 접히며 걷힌다. 다 걷힐 즈음 스크린의 빛이 객석에 닿는다.
     this.open = step(this.open, this.openTo, 0.36);
