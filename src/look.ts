@@ -8,7 +8,7 @@ import table from './materials.json';
 import tops from './light.json';
 import { asset } from './asset';
 import { hallOf, isHall, plan, type HallId } from './plan';
-import { level } from './quality';
+import { level, small } from './quality';
 
 // 셈의 형 선언이 벡터와 수를 섞는 쓰임을 다 담지 못해 느슨하게 쓴다.
 const {abs, atan, attribute, cameraPosition, clamp, color, dot, exp, exp2, float, floor, Fn, If, fract, dFdx, dFdy, fwidth, hash, max, min, mix, normalize, normalMap, normalWorld, normalWorldGeometry, output, pmremTexture, positionWorld, pow, reflect, screenCoordinate, select, smoothstep, step, texture, time, transformNormalToView, uniform, uv, vec2, vec3, vec4} = TSL as any;
@@ -29,8 +29,19 @@ export async function loadRest(redraw: () => void) {
   for (let i = 0; i < later.length; i += 4) { await Promise.all(later.slice(i, i + 4).map((j) => j().catch((e) => console.warn(e)))); redraw(); }
   later.length = 0;
 }
-const fetchImage = (url: string, flip: boolean) => fetch(asset(url)).then((r) => { if (!r.ok) throw new Error(url); return r.blob(); })
-  .then((b) => createImageBitmap(b, { imageOrientation: flip ? 'flipY' : 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }));
+const plain = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' } as const;
+async function fetchImage(url: string, flip: boolean, most = Infinity) {
+  const r = await fetch(asset(url)); if (!r.ok) throw new Error(url);
+  const i = await createImageBitmap(await r.blob(), { imageOrientation: flip ? 'flipY' : 'none', ...plain });
+  const k = most / Math.max(i.width, i.height);
+  if (k >= 1) return i;
+  const s = await createImageBitmap(i, { resizeWidth: i.width * k, resizeHeight: i.height * k, resizeQuality: 'high', ...plain });
+  i.close(); return s;
+}
+/** 그래픽 장치에 올린 그림의 원본은 바로 비운다. 두면 같은 크기의 메모리를 한 번 더 쓴다. 크기만 남긴다. */
+function letGo(t: Texture) {
+  t.onUpdate = () => { const i = t.image as unknown; if (i instanceof ImageBitmap) { t.image = { width: i.width, height: i.height } as unknown as HTMLImageElement; i.close(); } };
+}
 const textures = new Map<string, Texture>();
 const blank = (() => { const c = document.createElement('canvas'); c.width = c.height = 4; const x = c.getContext('2d')!; x.fillStyle = 'rgb(128 128 200)'; x.fillRect(0, 0, 4, 4); return c; })();
 interface Load { srgb?: boolean; repeat?: boolean; lite?: string; lazy?: boolean }
@@ -41,10 +52,11 @@ export function image(url: string, o: Load = {}): Texture {
   const t = new Texture(blank as unknown as HTMLImageElement);
   t.colorSpace = o.srgb ? SRGBColorSpace : NoColorSpace;
   if (o.repeat) { t.wrapS = t.wrapT = RepeatWrapping; t.anisotropy = fine ? 8 : 4; }
-  t.minFilter = LinearMipmapLinearFilter; t.generateMipmaps = true; t.flipY = false; t.needsUpdate = true;
-  const set = async (u: string) => { const i = await fetchImage(u, !!o.repeat); t.dispose(); t.image = i as unknown as HTMLImageElement; t.needsUpdate = true; };
+  t.minFilter = LinearMipmapLinearFilter; t.generateMipmaps = true; t.flipY = false; t.needsUpdate = true; letGo(t);
+  const most = !small ? Infinity : url.startsWith('./model/') ? 1024 : 512; // 구운 빛은 벽 전체를 덮으므로 덜 줄인다
+  const set = async (u: string) => { const i = await fetchImage(u, !!o.repeat, most); t.dispose(); t.image = i as unknown as HTMLImageElement; t.needsUpdate = true; };
   const first = () => set(o.lite ?? url).catch(() => { console.warn('그림을 읽지 못했다', url); });
-  if (o.lazy) afterStart(first); else { loading.push(first()); if (o.lite && fine) afterStart(() => set(url)); }
+  if (o.lazy) afterStart(first); else { loading.push(first()); if (o.lite && fine && !small) afterStart(() => set(url)); }
   textures.set(url, t);
   return t;
 }
@@ -94,16 +106,14 @@ export const noise = (() => {
 
 // ---- 하늘 ----
 /** 지금 걸린 하늘 그림. setSky가 안의 그림을 바꿔 낀다. */
-const skyTex = (() => { const t = new Texture(blank as unknown as HTMLImageElement); t.colorSpace = NoColorSpace; t.flipY = false; t.wrapS = RepeatWrapping; t.generateMipmaps = true; t.minFilter = LinearMipmapLinearFilter; t.needsUpdate = true; return t; })();
-const skies = new Map<string, Promise<ImageBitmap>>();
+const skyTex = (() => { const t = new Texture(blank as unknown as HTMLImageElement); t.colorSpace = NoColorSpace; t.flipY = false; t.wrapS = RepeatWrapping; t.generateMipmaps = true; t.minFilter = LinearMipmapLinearFilter; t.needsUpdate = true; letGo(t); return t; })();
 let hung = '';
 export async function setSky(name: string) {
   if (hung === name) return;
   hung = name;
-  const url = `./sky/${fine ? '' : 'lite/'}${name}.webp`;
-  if (!skies.has(url)) skies.set(url, fetchImage(url, false));
-  const i = await skies.get(url)!;
-  if (hung !== name) return;
+  const url = `./sky/${fine && !small ? '' : 'lite/'}${name}.webp`;
+  const i = await fetchImage(url, false);
+  if (hung !== name) return i.close();
   skyTex.dispose(); skyTex.image = i as unknown as HTMLImageElement; skyTex.needsUpdate = true;
 }
 /** 어느 쪽을 보든 찍은 하늘에서 그 방향의 빛을 읽는다. 해의 실제 높이에 맞게 위아래를 고쳐 편다. */

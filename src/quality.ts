@@ -11,6 +11,10 @@ function guess(): Level {
   if (n.connection?.saveData || (n.deviceMemory ?? 8) < 4 || n.hardwareConcurrency < 4) return 'low';
   return matchMedia('(pointer: coarse)').matches || n.hardwareConcurrency < 8 ? 'mid' : 'high';
 }
+/** 아이폰, 아이패드의 Safari (아이패드는 Mac이라고 밝힌다) */
+export const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+/** 휴대폰은 한 페이지가 쓸 수 있는 메모리가 적어, 화질이 같아도 그림을 작게 줄여 올린다. */
+export const small = ios || (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600);
 const asked = new URLSearchParams(location.search).get('q') ?? kept();
 export const chosen: Level | 'auto' = levels.includes(asked!) ? (asked as Level) : 'auto';
 export const level: Level = chosen === 'auto' ? guess() : chosen;
