@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { buildColliders, split, POST, through, buildSeating, doorY, buildHallWalls, buildTactile, buildWalls, buildWindows, drawSeat, floorAt, gait, LIP, hallOf, HALLS, isHall, lift, liftTop, lobbyBoxes, moveWithWalls, refugeOut, onLift, plan, ramp, restBenches, roomAt, routeOut, routeToSeat, rowZ, seatName, seats, seatsOf, seatStand, shelfSlots, shutGates, swing, type Point } from '../src/plan.ts';
 
 import { deckAt, PASS, passes, quay, rails, rings, SHORE, SLOPE, strips } from '../src/bridge.ts';
-import { beside, buildings, CARS, crossing, crossings, down, groundAt, haltCrossings, halts, inPolygon, inSight, junctions, keepOnIsland, keepOutside, kerbs, landing, LANES, lengthOf, loop, medianAt, nearest, northWalk, outdoorWalls, outline, paths, pick, platform, RAIL, restPads, rests, restSpot, road, ROAD, roadY, SIT, shuttleStops, slabs, southWalk, spot, square, toTrack, tracks, up } from '../src/ground.ts';
+import { beside, buildings, CARS, crossing, crossings, down, groundAt, haltCrossings, halts, inPolygon, inSight, junctions, keepOnIsland, keepOutside, kerbs, landing, LANES, loop, medianAt, nearest, outdoorWalls, outline, paths, pick, platform, RAIL, restPads, rests, restSpot, road, ROAD, roadY, SIT, shuttleStops, slabs, spot, square, toTrack, tracks, up } from '../src/ground.ts';
 import { findWay, tryWalk } from '../src/way.ts';
 import site from '../src/site.json' with { type: 'json' };
 import { sunAt } from '../src/sky.ts';
@@ -339,16 +339,11 @@ test('중앙광장 어디서나 마창대교 전체가 건물에 가리지 않�
     assert.ok(inSight((eye[0] + far[0]) / 2, (eye[1] + far[1]) / 2));
     for (let d = 0; d <= 0.3; d += 0.001) { const x = eye[0] + (far[0] - eye[0]) * d, z = eye[1] + (far[1] - eye[1]) * d; for (const q of buildings) assert.ok(Math.abs(x - q.at[0]) > q.half[0] + 9 || Math.abs(z - q.at[1]) > q.half[1] + 9, `${q.name}이 마창대교를 가린다`); }
   }
-  assert.ok(northWalk.every(([x, z]) => !inSight(x, z, 6)), '북쪽 길의 지붕이 시야에 걸린다');
 });
 
-test('두 정류장에서 여객 터미널까지 걷는 길 둘이 이어진다', () => {
-  for (const [l, h] of [[northWalk, halts[0]], [southWalk, halts[1]]] as const) {
-    assert.ok(Math.hypot(l[0][0] - h.east.x, l[0][1] - h.east.z) < 14, '길이 정류장에서 떨어져 있다');
-    let p: Point = { x: l[0][0], z: l[0][1] }; for (const [x, z] of l.slice(1)) { p = walk(p, { x, z }); assert.ok(near(p, { x, z }), `(${x.toFixed(1)}, ${z.toFixed(1)}) 앞에서 막힌다`); }
-    const port = buildings.find((b) => b.id === 'port')!; p = walk(p, { x: port.front[0], z: port.front[1] }); assert.ok(near(p, { x: port.front[0], z: port.front[1] }));
-    assert.ok(lengthOf(l) > 400 && lengthOf(l) < 600);
-  }
+test('두 정류장에서 여객 터미널까지 걸어갈 수 있다', () => {
+  const port = buildings.find((b) => b.id === 'port')!, front = { x: port.front[0], z: port.front[1] };
+  for (const h of halts) { const way = findWay({ x: h.east.x + 2.3, z: h.east.z, y: groundAt(h.east.x + 2.3, h.east.z) }, [[front.x - 8, front.z], [front.x, front.z]]); assert.ok(way && near({ x: way.at(-1)![0], z: way.at(-1)![1] }, front), `${h.name}에서 여객 터미널까지 걸어갈 수 없다`); }
   // 셔틀은 건널목을 막고 서지 않는다
   for (const s of shuttleStops) for (const c of crossings) if (c.on === 'loop') assert.ok(Math.abs(c.s - s) > c.half + 4, '셔틀이 건널목에 선다');
 });
@@ -493,7 +488,7 @@ test('휠체어: 턱과 계단으로 가지 않고도 정류장, 키오스크, �
   } finally { gait.lip = LIP.walk; }
 });
 
-test('쉴 자리: 길과 찻길을 막지 않고, 걸어서도 휠체어로도 다가가며, 여객 터미널 가는 길에서 멀지 않게 이어진다', () => {
+test('쉴 자리: 길과 찻길을 막지 않고, 걸어서도 휠체어로도 다가간다', () => {
   const walls = outdoorWalls.filter((b) => b.y1 < 1);
   rests.forEach((r, i) => {
     const name = `${r.kind} (${r.x}, ${r.z})`, go = (from: number[], to: number[], lip: number) => { let p: Point = { x: from[0], z: from[1] }; for (let k = 0; k < 400; k++) { const dx = to[0] - p.x, dz = to[1] - p.z, d = Math.hypot(dx, dz); if (d < 0.03) return true; const s = Math.min(0.05, d) / d; p = moveWithWalls(p, dx * s, dz * s, outdoorWalls, keepOutside, plan.body, lip); } return false; };
@@ -509,10 +504,6 @@ test('쉴 자리: 길과 찻길을 막지 않고, 걸어서도 휠체어로도 �
     assert.ok(!go(front, restSpot(r, SIT.seat[0], -1), LIP.walk), `${name}의 의자를 뚫고 지나간다`);
   });
   assert.ok(walls.length > 0);
-  for (const [l, most] of [[northWalk, 75], [southWalk, 75]] as const) { // 가장 가까운 쉴 자리까지
-    const far = pick(l, 30, lengthOf(l) - 20, 5).map(([x, z]) => Math.min(...rests.map((r) => Math.hypot(r.x - x, r.z - z))));
-    assert.ok(Math.max(...far) < most, `쉴 자리에서 ${Math.max(...far).toFixed(0)} m 떨어진 곳이 있다`);
-  }
 });
 
 test('상영관에서 두 단 넘게 떨어지는 가장자리마다 난간이 있고, 난간이 앉은 눈에서 화면을 가리지 않는다', () => {

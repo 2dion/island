@@ -2,7 +2,7 @@ import './font.css';
 import './style.css';
 import { deckAt, quay, strips } from './bridge';
 import { findWay } from './way';
-import { buildings, halts, inPolygon, landing, northWalk, outline, loop, restFace, rests, restSpot, road, SIT, southWalk, square, type Rest } from './ground';
+import { buildings, halts, inPolygon, landing, outline, loop, restFace, rests, restSpot, road, SIT, square, type Rest } from './ground';
 import { Minimap } from './minimap';
 import { phase, ready } from './progress';
 import { U } from './look';
@@ -14,7 +14,7 @@ import { Stage } from './scene';
 import type { When } from './sky';
 import site from './site.json';
 import { sound } from './sound';
-import { typing, Walker } from './walker';
+import { Walker } from './walker';
 import { Vector3 } from 'three/webgpu';
 import { fontFor } from './type';
 
@@ -431,7 +431,6 @@ async function stand() {
   $('cardButtons').querySelector('button')?.focus({ preventScroll: true });
 }
 $('readerClose').onclick = stand;
-addEventListener('keydown', (e) => { if (e.key === 'Escape' && step === 'seated' && (!reader.hidden || (looking && !document.querySelector('dialog[open]')))) stand(); });
 
 function finishWalk() { if (bench >= 0) getUp(); step = 'done'; back = roomAt(walker.pos) === 'lobby'; next = null; stage.cinema.setScreen('hall', null); stage.cinema.curtain(false, true); ticket = null; houseTo = 1; stage.cinema.showArrows(null); updateCard(); }
 let sitting = false, back = false; // back: 퇴장 통로를 지나 로비로 돌아왔다
@@ -460,7 +459,7 @@ function rideOn(dt: number) {
 // ---- 섬 지도 ----
 function drawMap() {
   const pts = (l: number[][]) => l.map((p) => p.join()).join(' ');
-  $('mapDrawing').innerHTML = `<svg viewBox="-375 -565 790 1330"><polygon points="${pts(outline)}" fill="#c9cfb4"/><polyline points="${pts(loop)}" fill="none" stroke="#a3a19c" stroke-width="8"/>${[northWalk, southWalk].map((l) => `<polyline points="${pts(l)}" fill="none" stroke="#f4f3ef" stroke-width="8"/>`).join('')}<polyline points="${pts(road)}" fill="none" stroke="#8b8a86" stroke-width="16"/>${strips.map((s) => `<polyline points="${s.pts.map((p) => `${p[0]},${p[2]}`).join(' ')}" fill="none" stroke="#e6dfce" stroke-width="7"/>`).join('')}<circle cx="${square.x}" cy="${square.z}" r="${square.r}" fill="#e6dfce"/><text x="${square.x}" y="${square.z + 9}" text-anchor="middle" font-size="24" font-weight="700" fill="#1b1b1a">광장</text>${halts.map((h) => `<circle cx="${h.east.x}" cy="${h.east.z}" r="9" fill="#f4f3ef" stroke="#2a86e8" stroke-width="6"/><text x="${h.east.x - 38}" y="${h.east.z + 8}" text-anchor="end" font-size="24" font-weight="700" fill="#1b1b1a">${h.name}</text>`).join('')}${
+  $('mapDrawing').innerHTML = `<svg viewBox="-375 -565 790 1330"><polygon points="${pts(outline)}" fill="#c9cfb4"/><polyline points="${pts(loop)}" fill="none" stroke="#a3a19c" stroke-width="8"/><polyline points="${pts(road)}" fill="none" stroke="#8b8a86" stroke-width="16"/>${strips.map((s) => `<polyline points="${s.pts.map((p) => `${p[0]},${p[2]}`).join(' ')}" fill="none" stroke="#e6dfce" stroke-width="7"/>`).join('')}<circle cx="${square.x}" cy="${square.z}" r="${square.r}" fill="#e6dfce"/><text x="${square.x}" y="${square.z + 9}" text-anchor="middle" font-size="24" font-weight="700" fill="#1b1b1a">광장</text>${halts.map((h) => `<circle cx="${h.east.x}" cy="${h.east.z}" r="9" fill="#f4f3ef" stroke="#2a86e8" stroke-width="6"/><text x="${h.east.x - 38}" y="${h.east.z + 8}" text-anchor="end" font-size="24" font-weight="700" fill="#1b1b1a">${h.name}</text>`).join('')}${
     buildings.map((b) => `<rect x="${b.at[0] - b.half[0]}" y="${b.at[1] - b.half[1]}" width="${b.half[0] * 2}" height="${b.half[1] * 2}" fill="${b.id === 'cinema' ? '#d9480f' : '#5e5d59'}"/>`).join('')
   }<circle cx="${walker.pos.x}" cy="${walker.pos.z}" r="17" fill="#1b1b1a" stroke="#f4f3ef" stroke-width="7"/></svg>`;
 }
@@ -502,9 +501,6 @@ walker.onTap = (x, y) => {
   const p = step === 'ticket' ? null : near(0) ?? near(14) ?? near(-14);
   if (p) take(p === picked ? null : p);
 };
-addEventListener('keydown', (e) => {
-  if (e.code === 'KeyE' && !typing(e) && !e.ctrlKey && !e.metaKey && walker.enabled && !document.querySelector('dialog[open]')) $('cardButtons').querySelector('button')?.click();
-});
 
 // ---- 설정 ----
 $('menuButton').onclick = () => {
@@ -549,7 +545,6 @@ for (const b of pad.querySelectorAll('button')) {
   b.oncontextmenu = (e) => e.preventDefault();
 }
 $('toText').onclick = () => { location.search = 'text'; };
-addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('menu').hidden && !document.querySelector('dialog[open]')) { closeMenu(); $('menuButton').focus(); e.stopImmediatePropagation(); } }, true);
 const quality = $<HTMLSelectElement>('quality');
 quality.value = chosen; quality.onchange = () => chooseQuality(quality.value);
 $('credits').textContent = `${site.source} 하늘과 재질 사진, 나무: Poly Haven, ambientCG (CC0). 그리기: three.js, marked (MIT). 글자: IBM Plex Sans KR, IBM Plex Mono (OFL). 건물은 실제 있는 건물이 아니라 새로 지어 본 것입니다.`;

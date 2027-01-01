@@ -53,13 +53,10 @@ export const paths: [number[][], number][] = [
   [[[26, 112], [88, 112]], 7],
   [[[88, 50], [88, 112], [160, 134], [252, 181], [306, 198]], 7],
   [[[-51, -122], [-30, -98], [-30, 22]], 7],                                                    // 북쪽 정류장에서 시네마테크로
+  [[[-51, -128], [16, -104]], 6],                                                               // 북쪽 정류장에서 도서관과 북쪽 건물들로
   [[[-142, 316], [-104, 330], [-60, 338], [-20, 344]], 7],                                      // 남쪽 정류장에서 웰니스 센터로
   [[[-104, 330], [-92, 380], [-92, 440], [-62, 490], [-50, 516], [-50, 523]], 9],                            // 메가 아레나로
 ];
-/** 여객 터미널까지 걷는 두 길. 북쪽 길에는 비를 긋는 지붕이 있고, 남쪽 길은 마창대교가 보이는 열린 풀밭을 지난다. */
-export const northWalk = rounded([[-51, -128], [16, -104], [70, -92], [92, -88], [92, -60], [120, -44], [236, -6], [252, 24], [252, 181]], 14);
-export const southWalk = rounded([[-143, 302], [-60, 296], [60, 280], [180, 250], [268, 226], [298, 206], [306, 203]], 40);
-paths.push([northWalk, 6], [southWalk, 6]);
 export const plaza = [[-38, 14.2], [62, 14.2], [62, 62], [-20, 62], [-38, 40]];
 
 /** 중앙광장: 시네마테크 정문에서 곧게 남쪽, 섬의 한가운데. 남동쪽으로 마창대교가 보인다. */
@@ -232,14 +229,14 @@ export const crossing = over((() => { const [x, z] = [-100, 138]; return along(d
 /** 정류장마다 교차로에서 먼 끝에 하나씩 */
 export const haltCrossings = halts.map((h) => over(h.stop + h.end * 26.2));
 paths.push(
-  [[beside(crossing.track, PAIR + 1.2), [-60, 126], [-27, 118]], 7],                            // 광장에서 보도교 건널목으로
+  [[beside(crossing.track, PAIR + 0.6), beside(crossing.track, PAIR + 2.4), [-60, 126], [-27, 118]], 7.2],                            // 광장에서 보도교 건널목으로
   [[[-136, 130.1], [-152, 133.5], [-190, 145], [-247, 147]], 7],                                // 건널목에서 보도교로
 );
 const MOUTH = 12, SET = 14.5;
 export const crossings: Crossing[] = [
   ...[crossing, ...haltCrossings].map((c) => cross('road', c.road, 2)), cross('road', junctions[0] + SET, 2), cross('road', junctions[1] - SET, 2),
   cross('loop', MOUTH, 1.7, ROAD.inner + 0.96), cross('loop', loopLength - MOUTH, 1.7, ROAD.inner + 0.96),
-  ...[[40, -74], [272, 189], [-16, 204], [-30, -74], [92, -74]].map(([x, z]) => cross('loop', along(loop, x, z).s, 2.6)),
+  ...[[40, -74], [272, 189], [-16, 204], [-30, -74]].map(([x, z]) => cross('loop', along(loop, x, z).s, 2.6)),
 ];
 /** 연석을 낮춘 정도(0에서 1). x, z는 연석 위의 점 */
 export const dipAt = (x: number, z: number) => Math.max(0, ...crossings.map((c) => Math.min(1, (c.half + 1.8 - Math.min(...c.ends.map(([a, b]) => Math.hypot(x - a, z - b)))) / 1.5)));
