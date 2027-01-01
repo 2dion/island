@@ -44,7 +44,7 @@ export class Minimap {
       c.lineCap = 'butt';
       stroke(d.axis === 'z' ? [[d.c - d.w / 2, d.at], [d.c + d.w / 2, d.at]] : [[d.at, d.c - d.w / 2], [d.at, d.c + d.w / 2]], d.emergency ? '#0a7a45' : '#f4f3ef', 0.9); c.lineCap = 'round';
     }
-    if (s.route) { c.setLineDash([5 * dot / k, 5 * dot / k]); stroke(s.route, MARK, 2.2 * dot / k); c.setLineDash([]); }
+    if (s.route) { stroke(s.route, '#fff', 5 * dot / k); c.setLineDash([5 * dot / k, 5 * dot / k]); stroke(s.route, MARK, 2.2 * dot / k); c.setLineDash([]); }
     if (!s.inside) for (const [x, z] of s.trams) { c.fillStyle = '#2a86e8'; c.beginPath(); c.arc(x, z, 4 * dot / k, 0, 7); c.fill(); }
 
     c.setTransform(dot, 0, 0, dot, 0, 0);

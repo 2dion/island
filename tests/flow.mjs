@@ -215,7 +215,7 @@ async function shelf() {
 async function lift() {
   const { page, shot, press, errors } = await visit('lift', { viewport: { width: 720, height: 480 } });
   await press('바로 내리기'); await page.waitForTimeout(1200);
-  await press('설정'); await page.locator('#height').selectOption('1.2'); await page.locator('#sound').check(); await press('설정');
+  await press('설정'); await page.locator('#height').selectOption('wheel'); await page.locator('#sound').check(); await press('설정');
   for (let i = 0; ; i++) { // 뒤쪽 자리(H열)가 나올 때까지 표를 다시 뽑는다
     assert.ok(i < 80, '뒤쪽 휠체어석이 나오지 않는다');
     if (await page.getByText(/표를 받았어요/).count()) { await press('섬 지도'); await page.locator('#places button').first().click(); await page.waitForTimeout(700); }
@@ -235,13 +235,35 @@ async function lift() {
   console.log('✔ 휠체어 승강기로 오르내리기');
 }
 
+/** 저마다 다른 쓰는 법: 키보드만으로 설정을 바꾸고 돌아보고, 화면 단추로 걷고, 글자를 키우고, 고른 값이 남는지 */
+async function ease() {
+  const { page, press, shot, errors } = await visit('ease', { viewport: { width: 900, height: 600 }, reducedMotion: 'reduce' }, '');
+  const value = (id) => page.inputValue(`#${id}`), frame = () => page.screenshot({ clip: { x: 300, y: 80, width: 300, height: 200 } });
+  await page.keyboard.press('Tab'); await page.keyboard.press('Enter'); await page.focus('#when'); await page.keyboard.press('ArrowDown');
+  assert.equal(await value('when'), 'day', '설정의 선택 칸이 화살표로 바뀌지 않는다');
+  await page.locator('#height').selectOption('wheel'); await page.locator('#text').selectOption('1.5'); await page.locator('#sharp').check(); await page.locator('#padOn').check();
+  await page.keyboard.press('Escape'); assert.ok(await page.isHidden('#menu'));
+  await page.waitForTimeout(800); const a = await frame(); await page.keyboard.press('ArrowRight', { delay: 500 }); await page.waitForTimeout(500); const b = await frame(); assert.ok(!a.equals(b), '화살표로 돌아볼 수 없다');
+  await page.locator('#pad [data-go=KeyS]').press('Enter'); await page.waitForTimeout(900); assert.ok(!b.equals(await frame()), '화면 단추로 걸을 수 없다');
+  await shot('1-walk'); await press('여기서 바로 고르기'); await shot('2-list'); await page.locator('#posts button').first().click();
+  assert.match(await page.locator('#ticket i').textContent(), /휠체어석/); await shot('3-ticket');
+  await press('바로 읽기'); await page.waitForSelector('#reader.on'); await page.waitForTimeout(600); await shot('4-read');
+  await page.reload(); await page.waitForSelector('body[data-ready]', { timeout: 90000 });
+  assert.deepEqual([await value('height'), await value('text'), await page.isChecked('#sharp'), await page.isVisible('#menu')], ['wheel', '1.5', true, false], '고른 값이 남지 않는다');
+  assert.deepEqual(errors, []);
+  const z = await visit('ease-zoom', { viewport: { width: 320, height: 256 }, reducedMotion: 'reduce' }); // 1280 너비에서 400%로 키운 화면
+  const cut = await z.page.evaluate(() => [...document.querySelectorAll('#cardButtons button')].filter((q) => q.scrollWidth > q.clientWidth + 1).map((q) => q.textContent));
+  await z.shot('1'); assert.deepEqual(cut, [], '크게 키우면 단추의 글자가 잘린다');
+  console.log('✔ 키보드, 화면 단추, 큰 글자, 휠체어');
+}
+
 let failed = false;
 // 소프트웨어로 그려서 느리다. 긴 두 흐름은 함께, 나머지는 그 뒤에 돌린다. 이름을 붙이면 그것만 돌린다: npm run test:flow -- details
 const runs = {
-  pc: () => whole('pc', { viewport: { width: 1280, height: 720 } }), phone: () => whole('phone', { ...phone, deviceScaleFactor: 1 }), details, shelf, lift,
+  pc: () => whole('pc', { viewport: { width: 1280, height: 720 } }), phone: () => whole('phone', { ...phone, deviceScaleFactor: 1 }), details, shelf, lift, ease,
 };
 const only = process.argv.slice(2);
-for (const group of [['pc', 'phone'], ['shelf', 'lift'], ['details']]) {
+for (const group of [['pc', 'phone'], ['shelf', 'lift'], ['details', 'ease']]) {
   // 다 본 화면을 열어 두면 뒤의 화면이 그 그리기에 밀려 끝내 뜨지 못한다.
   for (const c of browser.contexts()) await c.close();
   for (const r of await Promise.allSettled(group.filter((n) => !only.length || only.includes(n)).map((n) => runs[n]())))

@@ -52,7 +52,7 @@ class Panel {
   draw(f: Draw) { f(this.c, this.c.canvas.width, this.c.canvas.height); this.tex.needsUpdate = true; }
 }
 
-const INK = '#1d1b19', PAPER = '#f1eee6', MARK = '#e2561a';
+const INK = '#1d1b19', PAPER = '#f1eee6';
 
 /** 바닥의 자리(x, z)가 구운 빛 그림의 어디인지: 그 자리를 덮는 바닥 삼각형에서 [x, z, 1]에 곱할 계수를 구한다. */
 function floorLight(parts: Part[], mat: string, p: Point): number[][] {
@@ -364,7 +364,7 @@ export class Cinema {
         c.fillStyle = '#6a665d'; write(c, meta(p), 36, next + 2, w - 72, 24, 1, 400);
         y = next + 52;
       }
-      c.fillStyle = MARK; c.beginPath(); c.roundRect(36, h - 126, w - 72, 86, 10); c.fill();
+      c.fillStyle = '#b8420f'; c.beginPath(); c.roundRect(36, h - 126, w - 72, 86, 10); c.fill();
       c.fillStyle = '#fff'; c.textAlign = 'center'; write(c, posts.length > 4 ? `${posts.length}편에서 고르기` : '눌러서 고르기', w / 2, h - 101, w, 32, 1); c.textAlign = 'left';
     });
     this.schedule.draw((c, w, h) => {
