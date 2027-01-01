@@ -102,7 +102,7 @@ export class Stage {
   grow() { return (this.grown ??= this.island.grow()); }
 
   /** 첫 장면이 열린 뒤에 큰 그림과 나무를 마저 받는다. */
-  async rest(redraw: () => void, calm: Promise<void> = Promise.resolve()) { // calm: 오프닝이 끝날 때. 방을 둘러 찍는 일은 무거워 그 뒤로 미룬다
+  async rest(redraw: () => void, calm: Promise<void> = Promise.resolve()) { // calm: 트램에서 내릴 때. 방을 둘러 찍는 일은 무거워 그 뒤로 미룬다
     await this.grow();
     await loadRest(redraw); await calm;
     this.shadowAt.x = 1e6; this.captureRooms(); redraw();

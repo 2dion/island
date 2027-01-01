@@ -31,7 +31,7 @@ let seat: Seat = drawSeat('hall', false);  // 표에 찍힌 자리. 표를 받�
 let posts: Post[] = [];
 let guiding = false;
 let show: Opening | null = null; // 처음 온 사람에게 보여 주는 오프닝
-let shown = () => {}; // 오프닝이 끝났음을 알린다
+let gotOff = () => {}; // 트램에서 내렸음을 알린다. 무거운 준비는 그때 한다
 let ride = -1;        // 트램을 타고 온 거리(m), 타지 않으면 -1
 let tall = 1.6;       // 눈높이
 const wheels = () => eased.height === 'wheel';
@@ -422,13 +422,13 @@ function getOff() {
   if (step !== 'ride' && step !== 'open') return;
   step = 'arrive';
   veil(true).then(() => {
-    endShow(); ride = -1; stage.island.parked();
+    endShow(); ride = -1; stage.island.parked(); gotOff();
     walker.place(landing.at, landing.yaw); dirty = true;
     veil(false); updateCard();
   });
 }
 /** 오프닝을 마친다. 끝까지 보면 객실로 이어지고, 건너뛰면 바로 정류장에 선다. */
-function endShow() { if (!show) return; show.end(); show = null; walker.enabled = true; shown(); }
+function endShow() { if (!show) return; show.end(); show = null; walker.enabled = true; }
 const cabin = new Vector3();
 function rideOn(dt: number) {
   const left = RIDE - ride, v = Math.min(19, 0.35 + Math.sqrt(2 * 1.5 * left));
@@ -464,7 +464,7 @@ async function jump(id: string) {
   const b = buildings.find((q) => q.id === id)!;
   $<HTMLDialogElement>('map').close();
   await veil(true);
-  if (step === 'ride') { step = 'arrive'; ride = -1; stage.island.parked(); }
+  if (step === 'ride') { step = 'arrive'; ride = -1; stage.island.parked(); gotOff(); }
   if (looking) { looking = sitting = walker.rooted = false; down = lens = lensTo = 0; step = 'leave'; try { history.replaceState(null, '', location.pathname + location.search); } catch { /* 위와 같다 */ } }
   if (riding) { riding = walker.rooted = false; landed = null; } lift.y = liftTo = 0;
   if (step === 'leave') finishWalk();
@@ -643,5 +643,5 @@ async function start() {
 }
 start().then(() => {
   if (query.has('photo')) import('./photo').then((m) => m.setup(stage, posts));
-  else if (!flat) stage.rest(() => { dirty = true; }, show ? new Promise((r) => { shown = r; }) : undefined);
+  else if (!flat) stage.rest(() => { dirty = true; }, step === 'open' || step === 'ride' ? new Promise((r) => { gotOff = r; }) : undefined);
 });

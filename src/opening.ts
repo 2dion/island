@@ -40,8 +40,10 @@ export class Opening {
   /** 가림막 뒤에서 몇 장면을 미리 그려, 날아가는 도중에 준비하느라 멈칫하지 않게 한다. */
   async warm(frame: () => Promise<unknown>) {
     for (const t of [3.4, 9, 13, 16, 20]) { this.t = t; this.shore.mesh.visible = true; await frame(); }
+    this.cabin = true; await frame(); this.cabin = false;
     this.t = 0; await frame();
   }
+  private cabin = false;
   running = false;
   /** 한 장면만큼 나아간다. 객실로 넘어갈 때가 되면 true */
   update(dt: number): boolean {
@@ -49,6 +51,7 @@ export class Opening {
     const { t, shore } = this, aspect = innerWidth / innerHeight, [x, y, z, a, b, c] = flightAt(t, aspect < 1);
     this.stage.island.ride(tramLeft(t), this.running ? dt : 0);
     this.stage.fly(x, y, z, a, b, c, flightFov(t, aspect));
+    if (this.cabin) { this.stage.island.ride(32, 0); const s = this.stage.island.seatInTram(new Vector3(), 0, 1.95, -1.9), w = this.stage.island.tramYaw; this.stage.fly(s.x, s.y, s.z, s.x - Math.sin(w), s.y, s.z - Math.cos(w), 62); }
     const [tx, tz] = this.stage.island.tramAt; this.focus.set(tx, 0, tz);
     if (this.running) shore.mesh.visible = t > CUE.glow[0];
     shore.reach.value = soft((t - CUE.glow[0]) / (CUE.glow[1] - CUE.glow[0])) * 1.02;
