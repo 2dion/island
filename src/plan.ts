@@ -185,7 +185,7 @@ export function buildSeating(h: HallId) {
       steps.push({ ...X(s * a0, s * a1), y0, y1: y1 - S.rise / 2, z0, z1: z0 + S.half, half: true }, { ...X(s * a0, s * a1), y0: y1 - S.rise / 2, y1, z0: z0 + S.half, z1 });
   }
   // 옆 통로와 객석 사이의 벽. 앞줄에서는 난간, 1관 뒷줄 밑에서는 통로의 벽이 된다.
-  const guards: (Box & { under?: boolean; rail?: boolean })[] = [], t = 0.12;
+  const guards: (Box & { under?: boolean; front?: boolean })[] = [], t = 0.12;
   for (const s of [-1, 1]) {
     for (let i = 1; i < Math.min(S.wideFrom, S.rows); i++) {
       const g = { ...X(s * S.narrow, s * (S.narrow - t)), y0: 0, y1: tierY(i, h) + 0.95, z0: rowZ(i, h), z1: rowZ(i + 1, h) };
@@ -200,8 +200,8 @@ export function buildSeating(h: HallId) {
     if (s < 0) guards.push( // 승강기 통의 벽 셋과, 넓은 단과 그 옆줄 사이의 난간
       { x0: L.x0 + t, x1: L.x1 + t, y0: 0, y1: tierY(L.row - 2) + 0.95, z0: L.z0 - t, z1: L.z0 }, { x0: L.x1, x1: L.x1 + t, y0: 0, y1: tierY(L.row - 1) + 0.95, z0: L.z0, z1: L.z1 },
       { x0: L.x0 + t, x1: L.x1, y0: 0, y1: liftTop - 0.02, z0: L.z1, z1: L.z1 + t }, { x0: L.x1, x1: L.x1 + t, y0: liftTop, y1: tierY(L.row + 1) + 0.95, z0: rowZ(L.row + 1), z1: rowZ(L.row + 2) },
-      // 휠체어석 뒤로 두 단이 한꺼번에 높아지는 가장자리. 앉은 눈에서 화면 아래 끝을 보는 선보다 낮은 살 난간이다
-      { x0: -S.wide, x1: L.x1, y0: tierY(L.row + 2), y1: tierY(L.row + 2) + 0.95, z0: rowZ(L.row + 2) - 0.07, z1: rowZ(L.row + 2) - 0.02, rail: true });
+      // 휠체어석 뒤로 두 단이 한꺼번에 높아지는 가장자리의 낮은 벽. 단의 앞면을 그대로 올린 것이고, 앉은 눈에서 화면 아래 끝을 보는 선보다 낮다
+      { x0: -S.wide, x1: L.x1, y0: liftTop, y1: tierY(L.row + 2) + 0.95, z0: rowZ(L.row + 2) - t, z1: rowZ(L.row + 2), front: true });
   }
   if (h === 'hall2') guards.push({ ...X(-S.narrow, S.narrow), y0: 0, y1: tierY(S.rows - 1, h) + 0.95, z0: S.rear, z1: S.rear + t });
   // 등받이. 앉은 사람 앞으로는 지나가고, 줄을 넘어가지는 못한다.

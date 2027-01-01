@@ -422,7 +422,6 @@ def hall(k):
             H.rect('x', s['x0'], s['z0'], s['z1'], s['y1'], top, 'carpet', 1); H.rect('x', s['x1'], s['z0'], s['z1'], s['y1'], top, 'carpet', -1)
             H.rect('z', s['z0'] - .004, s['x0'] + .08, s['x1'] - .08, s['y1'] - .06, s['y1'] - .04, 'lamp', -1)
     for g in D2['guards']:
-        if g.get('rail'): continue      # 살 난간은 승강기 문과 함께 따로 만든다
         under = g.get('under')      # 뒷줄 밑의 통로 벽
         H.box(g['x0'], g['x1'], g['y0'], g['y1'], g['z0'], g['z1'], 'oak' if under else 'hallwall', 'bt' if under else '' if g['y0'] else 'b')
         if not under and g['y1'] % 1 > .3: H.rbox(g['x0'] - .02, g['x1'] + .02, g['y1'], g['y1'] + .04, g['z0'], g['z1'], 'zinc' if abs(g['y1'] - D['liftTop'] + .02) < .001 else 'oak', .01)      # 승강기 앞 문턱은 금속
@@ -584,12 +583,6 @@ for x in (.02, gw - .06): GT.box(x, x + .04, .06, 1.1, -.02, .02, 'steel')
 for y0, y1 in ((.06, .1), (1.05, 1.1)): GT.box(.06, gw - .06, y0, y1, -.02, .02, 'steel')
 for i in range(1, 12): GT.box(.06 + i * (gw - .12) / 12 - .006, .06 + i * (gw - .12) / 12 + .006, .1, 1.05, -.006, .006, 'steel', 'bt')
 GT.box(gw - .2, gw - .08, .9, .94, .02, .06, 'oak')
-RL = Mesh('rail')      # 높은 단 앞의 살 난간: 단의 옆면에 붙인 기둥, 10 cm보다 촘촘한 살, 나무 손잡이
-for g in (g for h in D['halls'].values() for g in h['guards'] if g.get('rail')):
-    a, b, y0, y1, z0, z1 = (g[k] for k in ('x0', 'x1', 'y0', 'y1', 'z0', 'z1')); zc = (z0 + z1) / 2; n = math.ceil((b - a) / .1); posts = math.ceil((b - a) / 1.2)
-    RL.rbox(a, b, y1 - .04, y1, zc - .03, zc + .03, 'oak', .012); RL.box(a, b, y1 - .07, y1 - .04, zc - .015, zc + .015, 'steel'); RL.box(a, b, y0 + .05, y0 + .08, zc - .015, zc + .015, 'steel')
-    for i in range(1, n): x = a + (b - a) * i / n; RL.box(x - .006, x + .006, y0 + .08, y1 - .07, zc - .006, zc + .006, 'steel', 'bt')
-    for i in range(posts + 1): x = a + .03 + (b - a - .06) * i / posts; RL.box(x - .02, x + .02, y0 - .22, y1 - .07, zc - .02, z1 + .02, 'steel', 't')
 def drape(name, folds, deep):      # 폭 1, 높이 1인 막. 사이트가 크기를 정하고 옆으로 걷는다
     c, n = Mesh(name), folds * 8
     f = lambda i: (i / n, deep * (math.sin(i / 8 * math.tau) + .25 * math.sin(i / 8 * math.tau * .37 + 1)))
@@ -599,8 +592,8 @@ def drape(name, folds, deep):      # 폭 1, 높이 1인 막. 사이트가 크기
     return c
 CA, CB = drape('curtain', 34, .16), drape('curtain2', 16, .09)
 meshes = {k: m.make() for k, m in M.items()}
-glass, chair, kb, kh, slats, *extra = [m.make() for m in (G, C, KB, KH, SL, LF, GT, RL, FP, CA, CB)]
-for o in extra[4:]:      # 막의 주름은 부드럽게
+glass, chair, kb, kh, slats, *extra = [m.make() for m in (G, C, KB, KH, SL, LF, GT, FP, CA, CB)]
+for o in extra[3:]:      # 막의 주름은 부드럽게
     for p in o.data.polygons: p.use_smooth = True
     o.data.validate(); bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active = o
     bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.mesh.remove_doubles(threshold=1e-5); bpy.ops.object.mode_set(mode='OBJECT')

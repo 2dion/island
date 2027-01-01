@@ -472,7 +472,7 @@ test('상영관에서 두 단 넘게 떨어지는 가장자리마다 난간이 �
       const y = floorAt(x, z, 99);
       for (const [a, b] of [[0.1, 0], [0, 0.1], [0, -0.1]]) if (y - floorAt(x + a, z + b, y) > S.rise + 0.01 && z + b < S.rear) assert.ok(blocked(x, z, y) || blocked(x + a, z + b, y), `${h} (${x.toFixed(1)}, ${z.toFixed(1)}) ${y} m에 난간이 없다`);
     }
-    for (const g of guards.filter((q) => q.rail)) for (const s of seatsOf(h).filter((q) => q.y === g.y0 && q.x > g.x0 && q.x < g.x1)) {
+    for (const g of guards.filter((q) => q.front)) for (const s of seatsOf(h).filter((q) => q.y === g.y1 - 0.95 && q.x > g.x0 && q.x < g.x1)) {
       const k = (s.z - g.z0) / (s.z - S.screen.z), eye = s.y + S.eye;
       assert.ok(eye + (S.screen.y - eye) * k > g.y1 + 0.05, `${seatName(s)}에서 난간이 화면을 가린다`);
     }
