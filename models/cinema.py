@@ -54,7 +54,8 @@ def faces(w):
     for y0, y1 in zip(ys, ys[1:]):
         for ax, at, s in (('x', w['x1'], 1), ('x', w['x0'], -1), ('z', w['z1'], 1), ('z', w['z0'], -1), ('y', y1, 1), ('y', y0, -1)):
             cut = [y0, y1]
-            if ax != 'y':      # 창이나 문에 닿은 벽 끝은 그 구멍의 위아래에서도 나눈다. 나누지 않으면 구멍 모서리의 옆면이 빠진다
+            m, e = ((w['x0'] + w['x1']) / 2, (y0 + y1) / 2, (w['z0'] + w['z1']) / 2), s * .05
+            if ax != 'y' and where((at + e, *m[1:]) if ax == 'x' else (*m[:2], at + e)) not in ('hall', 'hall2'):      # 창이나 문에 닿은 벽 끝은 그 구멍의 위아래에서도 나눈다. 나누지 않으면 구멍 모서리의 옆면이 빠진다
                 u = 'z' if ax == 'x' else 'x'
                 cut = sorted({y0, y1, *[o[k] for o in walls for k in ('y0', 'y1') if o is not w and y0 < o[k] < y1 and abs(o[ax + ('0' if s > 0 else '1')] - at) < .001 and o[u + '0'] < w[u + '1'] and o[u + '1'] > w[u + '0']]})
             yield from ((a, b, ax, at, s) for a, b in zip(cut, cut[1:]))
