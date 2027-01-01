@@ -333,7 +333,7 @@ async function sounds() {
   await card.getByRole('button', { name: '소리 끄기' }).waitFor(); assert.equal(await page.evaluate(() => document.activeElement.textContent), '소리 끄기', '소리를 켜면 초점이 건너뛰기로 옮겨 간다');
   await page.waitForFunction(() => window.starts.some((s) => s[0] > 28), null, { timeout: 30000 });
   const film = await most(6); assert.ok(film > -45, `오프닝 소리가 들리지 않는다(${film})`);
-  await press('건너뛰기'); await page.waitForFunction(() => document.querySelector('#where').textContent === '북쪽 정류장', null, { timeout: 90000 });
+  await press('건너뛰기'); await page.waitForFunction(() => document.querySelector('#where').textContent === '이디온섬 북쪽 정류장', null, { timeout: 90000 });
   await page.waitForTimeout(2500); const stop = await most(6); assert.ok(stop > -60 && stop < -15, `정류장의 소리(${stop})`);
   await page.locator('#soundButton').click(); await page.waitForTimeout(1500); const off = await page.evaluate(() => window.ears.c.state); assert.equal(off, 'suspended', '끄면 그쳐야 한다');
   await page.locator('#menuButton').click(); assert.equal(await page.isChecked('#sound'), false); await page.locator('#sound').check(); assert.equal(await page.textContent('#soundButton'), '소리 끄기');
@@ -344,7 +344,7 @@ async function sounds() {
   await card.getByRole('button', { name: '소리 끄기' }).waitFor({ timeout: 20000 }); await page.waitForFunction(() => window.starts.some((s) => s[0] > 28), null, { timeout: 20000 });
   await page.goto(url.replace('pace=6', 'pace=20')); await page.waitForSelector('body[data-ready]', { timeout: 180000 });
   assert.equal(await page.textContent('#soundButton'), '소리 끄기', '고른 것이 남지 않는다'); assert.ok(!(await page.evaluate(() => !!window.ears)), '누르기 전에 소리를 연다');
-  await press('바로 내리기'); await page.waitForFunction(() => document.querySelector('#where').textContent === '북쪽 정류장'); await page.waitForFunction(() => window.starts.some((s) => s[2]), null, { timeout: 30000 });
+  await press('바로 내리기'); await page.waitForFunction(() => document.querySelector('#where').textContent === '이디온섬 북쪽 정류장'); await page.waitForFunction(() => window.starts.some((s) => s[2]), null, { timeout: 30000 });
   await page.waitForSelector('#cue:not([hidden])', { timeout: 90000 }); await page.screenshot({ path: 'shots/sounds-tram.jpg', type: 'jpeg', quality: 85 });
   await press('여기서 바로 고르기'); await page.locator('#posts button').first().click(); await page.waitForTimeout(2500); const lobby = await most(4);
   await press('바로 읽기'); await page.waitForSelector('#reader.on', { timeout: 30000 }); await page.waitForTimeout(15000); const reading = await most(3);
