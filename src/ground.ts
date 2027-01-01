@@ -1,6 +1,7 @@
 // 섬의 땅: 윤곽, 길, 건물 자리. 그리는 쪽과 걷는 쪽이 같은 자료를 쓴다. three.js를 쓰지 않아 검사에서 바로 불러온다.
 import site from './site.json' with { type: 'json' };
 import places from './places.json' with { type: 'json' };
+import spots from './rests.json' with { type: 'json' };
 import { deckAt, keepOnBridge, lowRails } from './bridge.ts';
 import { inPolygon, inset, nearest, offset, outline } from './shape.ts';
 import type { Box, Point } from './plan';
@@ -296,13 +297,39 @@ function landAt(x: number, z: number): number {
 /** 정류장의 [북쪽 끝, 남쪽 끝]. 건널목까지 돌로 덮는다. */
 export const haltZones = halts.map((h, i) => { const c = haltCrossings[i].track; return [Math.min(h.stop - 24.4, c - 2.4), Math.max(h.stop + 24.4, c + 2.4)]; });
 const apron = ([a, b]: number[], p: number, q: number) => { const n = Math.ceil((b - a) / 4), at = Array.from({ length: n + 1 }, (_, i) => a + ((b - a) * i) / n); return [...at.map((s) => beside(s, p)), ...at.reverse().map((s) => beside(s, q))]; };
+export const BRIDGEHEAD = [[-236, 139], [-243, 136.2], [-250.8, 136.2], [-252.4, 149.2], [-253.9, 151.5], [-254.5, 156.6], [-246, 161], [-239, 161]];
 slabs.push(
   ...haltZones.flatMap((z) => [apron(z, PAIR + 1.6, PAIR + 9.2), apron(z, -6.9, -1.6)]), // 승강장과 그 뒤
   apron([crossing.track - 3.6, crossing.track + 3.6], -6.9, PAIR + 2.4),
   [beside(halts[0].stop - 5, PAIR + 8.2), beside(halts[0].stop + 23, PAIR + 8.2), [-33.5, -97], [-26.5, -97], [-15, -111.4], [-17, -119.2]],        // 북쪽 정류장 앞마당: 두 길이 갈라진다
   [beside(halts[1].stop - 17, PAIR + 8.2), beside(halts[1].stop + 17, PAIR + 8.2), [-105, 333.4], [-98, 328], [-116, 303]],                         // 남쪽 정류장 앞마당
-  [[-236, 139], [-243, 136.2], [-250.8, 136.2], [-252.4, 149.2], [-253.9, 151.5], [-254.5, 156.6], [-246, 161], [-239, 161]], // 보도교 앞
+  BRIDGEHEAD, // 보도교 앞
 );
+
+/** 바깥의 쉴 자리. 걷는 길에는 곧은 의자(A), 정류장 앞마당과 광장 둘레에는 둥근 의자(B)를 놓는다. 모형은 models/rest.py.
+ *  rests.json의 한 줄은 [모양, 등받이 가운데의 x, z, 앞이 보는 쪽(도, 남쪽이 0이고 동쪽이 90)]. 가운데 1.2 m는 휠체어 자리로 비어 있다. */
+export interface Rest { kind: 'A' | 'B'; x: number; z: number; yaw: number }
+export const rests: Rest[] = (spots as [string, number, number, number][]).map(([kind, x, z, deg]) => ({ kind: kind as 'A' | 'B', x, z, yaw: (deg * Math.PI) / 180 }));
+const BOW = 3.5; // 둥근 의자의 반지름
+/** 의자를 따라 u, 앞으로 d만큼 간 자리. 둥근 의자는 u를 따라 휜다. */
+export function restSpot(r: Rest, u: number, d: number): number[] {
+  const a = r.kind === 'B' ? u / BOW : 0, x = r.kind === 'B' ? (BOW - d) * Math.sin(a) : u, z = r.kind === 'B' ? BOW - (BOW - d) * Math.cos(a) : d, c = Math.cos(r.yaw), s = Math.sin(r.yaw);
+  return [r.x + x * c + z * s, r.z - x * s + z * c];
+}
+/** 그 자리에 앉은 사람이 보는 쪽(걷는 사람의 yaw) */
+export const restFace = (r: Rest, u: number) => r.yaw + Math.PI - (r.kind === 'B' ? u / BOW : 0);
+/** 앉는 자리 [u, d]. 의자는 48 cm 높이의 가운데 칸, 휠체어는 빈 가운데에 그대로 선다. */
+export const SIT = { seat: [-2.05, 0.3], wheel: [0, 0.42] };
+/** 쉴 자리 밑의 포장. 길의 포장과 겹치게 이어 깐다. */
+export const restPads = rests.map((r) => (r.kind === 'A' ? [[-4, -0.45], [3.8, -0.45], [3.8, 1.9], [-4, 1.9]].map(([u, d]) => restSpot(r, u, d))
+  : Array.from({ length: 29 }, (_, i) => { const a = -1.7 + (i / 28) * 3.4, c = Math.cos(r.yaw), s = Math.sin(r.yaw), x = 4.2 * Math.sin(a), z = BOW - 4.2 * Math.cos(a); return [r.x + x * c + z * s, r.z - x * s + z * c]; })));
+slabs.push(...restPads);
+export const restWalls: Box[] = rests.flatMap((r) => {
+  const ends = r.kind === 'A' ? [-3.6, 3.4] : [-3.7, 3.7], out: Box[] = [], block = (u: number, d: number, h: number, y0: number, y1: number) => { const [x, z] = restSpot(r, u, d); out.push({ x0: x - h, x1: x + h, y0, y1, z0: z - h, z1: z + h }); };
+  for (const [a, b] of [[ends[0], -0.6], [0.6, ends[1]]]) { const n = Math.ceil((b - a - 0.5) / 0.6); for (let i = 0; i <= n; i++) block(a + 0.25 + ((b - a - 0.5) * i) / n, 0.25, 0.25, 0, 0.94); }
+  for (const u of [-0.4, 0, 0.4]) block(u, -0.03, 0.05, 0.65, 0.94); // 휠체어 자리 뒤의 등받이
+  return out;
+});
 
 /** 정류장에 서 있는 트램. 비스듬해서 짧은 상자를 이어 막는다. */
 export const parkedWalls = (t: Track, berth: number): Box[] => Array.from({ length: 36 }, (_, i) => { const p = t.at(berth + t.way * (3.3 - i * 0.985)); return { x0: p.x - 1.24, x1: p.x + 1.24, y0: 0, y1: 3.4, z0: p.z - 0.5, z1: p.z + 0.5 }; });
@@ -314,6 +341,6 @@ const shelter: Box[] = platforms.flatMap((p) => [-5.4, -4.5, -3.6, -2.7, -1.9, 1
   .concat(halts.flatMap((h) => Array.from({ length: 47 }, (_, i) => post(h.west, 1.66, -20.7 + i * 0.9, 1.4))));
 /** 육교 비탈의 낮은 쪽 난간과 옹벽. 옆에서 올라서거나 밑으로 지나가지 못한다. */
 const ramps: Box[] = lowRails.map(([x, y, z]) => ({ x0: x - 0.2, x1: x + 0.2, y0: -1, y1: y + 1.1, z0: z - 0.2, z1: z + 0.2 }));
-export const outdoorWalls: Box[] = shelter.concat(ramps, buildings.filter((b) => b.id !== 'cinema').map((b) => ({
+export const outdoorWalls: Box[] = shelter.concat(ramps, restWalls, buildings.filter((b) => b.id !== 'cinema').map((b) => ({
   x0: b.at[0] - b.half[0], x1: b.at[0] + b.half[0], y0: 0, y1: 3, z0: b.at[1] - b.half[1], z1: b.at[1] + b.half[1],
 })));

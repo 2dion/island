@@ -1,0 +1,65 @@
+"""바깥의 쉴 자리. 걷는 길의 곧은 의자(restA)와 정류장 앞마당, 광장 둘레의 둥근 의자(restB). 놓는 자리는 src/rests.json.
+쓰는 법: python3.11 models/rest.py && node tools/pack.mjs rest
+치수: 앉는 높이 42, 48, 58 cm(380~580 사이에서 고르게), 팔걸이는 자리 위 20 cm, 등받이는 자리 위 30 cm 이상,
+휠체어 자리 너비 1.2 m, 그 옆 자리는 팔걸이 없이 옮겨 앉는다.
+"""
+import sys, os
+sys.path.insert(0, os.path.dirname(__file__))
+from lib import *
+
+class Rest(Mesh):
+    """u는 의자를 따라, d는 앞으로, y는 위로. R을 주면 앞쪽의 가운데를 둘러 휜다."""
+    def __init__(self, name, R=None): super().__init__(name); self.R = R
+    def at(self, u, y, d):
+        if not self.R: return (u, y, d)
+        a = u / self.R; return ((self.R - d) * math.sin(a), y, self.R - (self.R - d) * math.cos(a))
+    def bar(self, u0, u1, sec, mat):
+        """단면 [(d, y)]을 u를 따라 밀어 낸다."""
+        n = max(1, math.ceil((u1 - u0) / .16)) if self.R else 1; s = MATS[mat].get('size', 1)
+        U = [u0 + (u1 - u0) * i / n for i in range(n + 1)]
+        area = sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(sec, sec[1:] + sec[:1]))
+        if area > 0: sec = sec[::-1]
+        run = 0
+        for (d0, y0), (d1, y1) in zip(sec, sec[1:] + sec[:1]):
+            w = math.hypot(d1 - d0, y1 - y0)
+            for a, b in zip(U, U[1:]):
+                self.quad([self.at(a, y0, d0), self.at(a, y1, d1), self.at(b, y1, d1), self.at(b, y0, d0)], mat, [(p, q) if mat != 'timber' else (q, p) for p, q in ((a / s, run / s), (a / s, (run + w) / s), (b / s, (run + w) / s), (b / s, run / s))])   # 나뭇결은 길이를 따라간다
+            run += w
+        for u, l in ((u0, sec[::-1]), (u1, sec)): self.quad([self.at(u, y, d) for d, y in l], mat, [(d / s, y / s) for d, y in l])
+    def box2(self, u0, u1, y0, y1, d0, d1, mat, r=.006, tilt=0, c=None):
+        q = [(d0 + r, y0), (d1 - r, y0), (d1, y0 + r), (d1, y1 - r), (d1 - r, y1), (d0 + r, y1), (d0, y1 - r), (d0, y0 + r)]
+        if tilt:
+            k, s = math.cos(tilt), math.sin(tilt); q = [(c[0] + (d - c[0]) * k - (y - c[1]) * s, c[1] + (d - c[0]) * s + (y - c[1]) * k) for d, y in q]
+        self.bar(u0, u1, q, mat)
+
+LEAN = math.radians(9); TOP, LOW = .94, .655
+# 청소: 좌판은 틈 없는 한 장이고 뒤로 2도 기울었다. 빗물과 먼지는 등받이 앞의 7 cm 트인 곳으로 땅에 떨어진다.
+# 등받이도 한 장이고 좌판과 손이 들어가게 떨어져 있다. 팔걸이는 뒤에서만 받쳐 좌판 위에 구석이 생기지 않는다.
+def back(m, u0, u1):
+    m.box2(u0, u1, LOW, TOP, -.01, .022, 'timber', .012, LEAN, (0, .45))
+def post(m, u, h):
+    m.box2(u - .025, u + .025, h - .15, TOP - .03, -.034, -.012, 'bronze', .003, LEAN, (0, .45)); m.box2(u - .025, u + .025, h - .15, h - .125, -.0, .1, 'bronze', .003)
+def seat(m, u0, u1, h, arms):
+    m.box2(u0 + .03, u1 - .03, 0, h - .06, .09, .37, 'paleconcrete', .012)          # 앞을 10 cm 물려 발을 뒤로 당길 수 있다. 바닥과도 틈이 없다
+    m.box2(u0 + .003, u1 - .003, h - .05, h, .06, .47, 'timber', .016, math.radians(2), (.47, h))
+    n = max(1, round((u1 - u0) / 1.1))
+    for u in {*arms, *(u0 + .2 + (u1 - u0 - .4) * i / n for i in range(n + 1) if all(abs(u0 + .2 + (u1 - u0 - .4) * i / n - q) > .3 for q in arms))}: post(m, u, h)
+    for u in arms:
+        m.box2(u - .025, u + .025, h + .172, h + .205, -.02, .42, 'timber', .012); m.box2(u - .018, u + .018, h + .157, h + .172, -.045, .39, 'bronze', .002)
+
+def line(name, R, left, right):
+    """가운데가 휠체어 자리다. left, right는 가운데에서 바깥으로 [길이, 앉는 높이, 팔걸이]."""
+    m = Rest(name, R); ends = []
+    for side, runs in ((-1, left), (1, right)):
+        u = .6
+        for long, h, arms in runs:
+            a, b = sorted((side * u, side * (u + long))); seat(m, a, b, h, [side * (u + k) for k in arms]); back(m, a, b); u += long
+        ends.append(side * u)
+    back(m, -.6, .6)  # 휠체어 자리 뒤로도 등받이 줄이 이어진다
+    return m
+
+out = [line('restA', None, [[3.0, .48, [.95, 1.95, 2.92]]], [[1.5, .42, [1.42]], [1.3, .58, [1.22]]]),
+       line('restB', 3.5, [[3.1, .48, [.98, 2.02, 3.02]]], [[1.7, .42, [1.62]], [1.4, .58, [1.32]]])]
+
+export(os.path.join(ROOT, 'build/rest.glb'), [o.make() for o in out])
+for o in out: print(o.name, sum(len(f) - 2 for f in o.f))

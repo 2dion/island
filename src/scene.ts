@@ -78,11 +78,11 @@ export class Stage {
     this.pmrem = new PMREMGenerator(this.renderer);
     const dome = new Mesh(new SphereGeometry(50, 32, 24), surroundMaterial()); dome.frustumCulled = false; this.env.add(dome);
     await phase('models');
-    const [files] = await Promise.all([download(['cinema', 'town', 'props', 'tram', 'bridge'].map((n) => `./model/${n}.glb`)), fontFor('섬')]);
+    const [files] = await Promise.all([download(['cinema', 'town', 'props', 'tram', 'bridge', 'rest'].map((n) => `./model/${n}.glb`)), fontFor('섬')]);
     await phase('build');
-    const [cinema, town, props, tram, bridge] = await Promise.all(files.map(readParts));
+    const [cinema, town, props, tram, bridge, rest] = await Promise.all(files.map(readParts));
     this.cinema.build(cinema);
-    this.island.build(town, props, tram, bridge);
+    this.island.build(town, { ...props, ...rest }, tram, bridge);
     this.scene.add(this.cinema.group, this.island.group, this.sun, this.sun.target);
     const d = positionView.length();
     (this.scene as any).fogNode = fog(haze() as any, float(1).sub(exp(d.div(4300).pow(1.25).negate())).mul(0.92));

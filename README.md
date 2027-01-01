@@ -24,6 +24,7 @@ npm run deploy      # 검사하고 빌드해서 gh-pages 브랜치에 올린다
 | --- | --- |
 | `src/plan.json`, `plan.ts` | 시네마테크 도면. 벽, 문, 창, 좌석, 처마, 안내 길의 치수가 여기에만 있고 보이는 벽과 막히는 벽이 같은 상자다 |
 | `src/places.json`, `ground.ts` | 여덟 건물의 자리, 섬의 길과 광장, 도로의 단면과 교차로와 건널목, 땅의 높이, 복선 트램 선로와 두 정류장, 여객 터미널까지 걷는 두 길, 셔틀이 서는 자리, 광장에서 마창대교까지 비워 두는 시야(`sight`) |
+| `src/rests.json` | 바깥의 쉴 자리 53곳. 걷는 길에는 곧은 의자(A), 정류장 앞마당과 광장 둘레에는 둥근 의자(B). 부딪히는 상자와 앉는 자리는 `ground.ts`, 모형은 `models/rest.py`. 길이나 건물을 옮기면 `npm test`가 막힌 자리를 알려 준다 |
 | `src/way.ts` | 안내를 받은 자리에서 벽과 건물을 돌아가는 길 찾기 |
 | `src/shape.ts` | 섬의 윤곽선과, 그 선에서 안팎으로 물린 선을 구하는 셈 |
 | `src/bridge.ts` | 보도교와 둘레길 육교 둘. 상판의 선과 높이, 난간, 다리 위에서 걷는 자리. 모형(`models/bridge.py`)도 이 자료를 읽는다 |
@@ -52,7 +53,7 @@ Python 3.11에 `bpy`가 필요하다.
 node tools/plan-out.ts                 # 도면을 Blender가 읽을 모양으로
 python3.11 models/cinema.py --draft    # 30초. 모양과 밝기를 볼 때
 python3.11 models/cinema.py            # 약 20분. 올릴 품질. --rooms hall2 --layer lamp 처럼 하나만 구울 수도 있다. 메모리가 모자라면 끊기니 다른 무거운 일과 함께 돌리지 않는다
-python3.11 models/town.py && python3.11 models/props.py && python3.11 models/tram.py && python3.11 models/bridge.py && python3.11 models/shuttle.py
+python3.11 models/town.py && python3.11 models/props.py && python3.11 models/tram.py && python3.11 models/bridge.py && python3.11 models/shuttle.py && python3.11 models/rest.py
 node tools/pack.mjs                    # build/*.glb를 줄여 public/model/로
 NODE_PATH=$(npm root -g) node tools/look.mjs plaza:day:-20,44,-15,0.06,1.6   # 정한 자리에서 사진 찍기
 ```
