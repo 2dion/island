@@ -37,9 +37,9 @@ let house = 1;        // 상영관 조명
 let lensTo = 0, houseTo = 1;
 let down = 0;         // 0 섬, 1 앉음
 let picked: Post | null = null;   // 서가에서 꺼내 든 포스터나 DVD
-let next: ReturnType<typeof nextOf> = null; // 여운 길에 걸린 이어 읽을 글
+let next: ReturnType<typeof nextOf> = null; // 퇴장 통로에 걸린 이어 읽을 글
 const read = new Set<string>();
-let bench = -1;       // 앉아 있는 여운 길의 의자
+let bench = -1;       // 앉아 있는 퇴장 통로의 의자
 let perch: Rest | null = null; // 앉아 있는 바깥의 쉴 자리
 let liftTo = 0, riding = false;
 let looking = false;  // 앉아서 글 대신 상영관을 둘러보는 동안
@@ -97,10 +97,20 @@ function card(says: string | [long: string, short: string], ...all: Btn[]) {
 function updateCard() {
   if (flat) return card('이 기기에서는 3D 화면을 열 수 없어 글만 보여 드려요.', ['글 고르기', () => openKiosk()]);
   const near = step === 'leave' && bench < 0 && roomAt(walker.pos) === 'after' ? restBenches.findIndex((b) => dist(b.x, b.z) < 2.8) : -1;
-  if (guiding && !riding && near >= 0) return card('여운 길을 걷고 있어요. 의자에 앉아 쉴 수 있어요.', ['의자에 앉기', () => rest(near)], ['멈추기', () => walker.stop()]);
+  if (guiding && !riding && near >= 0) return card('퇴장 통로를 걷고 있어요. 의자에 앉아 쉴 수 있어요.', ['의자에 앉기', () => rest(near)], ['멈추기', () => walker.stop()]);
   if (guiding && !riding) return card(['안내를 따라 걷고 있어요. 직접 움직이면 안내가 멈춥니다.', '안내를 따라 걷고 있어요.'], ['멈추기', () => walker.stop()]);
   if (step === 'ride') return card(['무인 수소트램이 북쪽 정류장으로 가고 있어요. 끌어서 둘러볼 수 있어요.', '북쪽 정류장으로 가고 있어요.'], ['바로 내리기', getOff]);
   if (perch) return card(wheels() ? '쉴 자리 가운데에 멈춰 쉬고 있어요.' : '바깥 의자에 앉아 쉬고 있어요.', [wheels() ? '다시 가기' : '일어서기', getUp], ['섬 지도', openMap]);
+  if (riding) return card(liftTo ? '승강기로 뒤쪽 휠체어석에 올라가고 있어요.' : '승강기로 내려가고 있어요.');
+  // 승강기와 대피 공간의 단추는 글을 골랐는지와 상관없이 늘 나온다
+  if (step !== 'seated' && bench < 0) {
+    if (roomAt(walker.pos) === 'refuge') return card(['불이 나면 방화문을 닫고 경사로로 나가요. 도움이 필요하면 여기서 기다리며 인터폰으로 직원을 불러요.', '불이 났을 때 나가거나 기다리는 곳이에요.'], ['경사로로 나가기', () => guide(refugeOut, Math.PI)]);
+    if (roomAt(walker.pos) === 'hall' && onLift(walker.pos)) return card('휠체어 승강기예요.', lift.y ? ['내려가기', () => ride2(0)] : ['올라가기', () => ride2(liftTop)]);
+    const up = (walker.pos.y ?? 0) > 1, here = up ? liftTop : 0;
+    if (byLift() && (up ? !(step === 'ticket' && atSeat()) : step === 'arrive' || step === 'done')) return lift.y === here
+      ? card(up ? '휠체어 승강기 앞이에요. 아래층 통로로 내려가요.' : '휠체어 승강기 앞이에요. 뒤쪽 휠체어석으로 올라가요.', [up ? '타고 내려가기' : '타고 올라가기', () => board(up ? 0 : liftTop)])
+      : liftTo === here ? card('승강기가 오고 있어요.') : card('승강기가 아래층에 있어요.', ['승강기 부르기', () => { liftTo = here; sound.lift(); updateCard(); }]);
+  }
   if (step === 'arrive' || step === 'done') {
     const r = roomAt(walker.pos) === 'outside' && nearRest();
     if (r) return card(wheels() ? ['쉴 자리예요. 가운데가 휠체어 자리로 비어 있어요.', '가운데가 휠체어 자리예요.'] : ['쉴 자리예요. 앉아서 둘러볼 수 있어요.', '쉴 자리예요.'], [wheels() ? '휠체어 자리에 멈추기' : '의자에 앉기', () => settle(r)], ['섬 지도', openMap]);
@@ -116,13 +126,10 @@ function updateCard() {
     return atKiosk ? card('키오스크에서 읽을 글을 고르세요.', ['글 고르기', () => openKiosk()])
       : card(['시네마테크 로비의 키오스크나 서가에서 읽을 글을 고를 수 있어요.', '시네마테크에서 읽을 글을 골라 보세요.'], ['키오스크까지 안내', () => toKiosk()], ['서가까지 안내', () => toShelf()], ['여기서 바로 고르기', () => openKiosk()]);
   }
-  if (step === 'seated') return looking && card(['자리에 앉아 있어요. 끌어서 상영관을 둘러볼 수 있어요.', '끌어서 상영관을 둘러보세요.'], ['글로 돌아가기', backToText], ['여운 길로 나가기', stand]);
-  if (riding) return card(liftTo ? '승강기로 뒤쪽 휠체어석에 올라가고 있어요.' : '승강기로 내려가고 있어요.');
+  if (step === 'seated') return looking && card(['자리에 앉아 있어요. 끌어서 상영관을 둘러볼 수 있어요.', '끌어서 상영관을 둘러보세요.'], ['글로 돌아가기', backToText], ['퇴장 통로로 나가기', stand]);
   if (bench >= 0) return next
     ? card(`이어 읽을 글은 「${next.post.title}」예요(${next.why}).`, ['이 글 표 뽑기', () => again(next!.post)], ['일어서기', getUp])
-    : card('여운 길의 의자에 앉아 있어요.', ['일어서기', getUp]);
-  if (roomAt(walker.pos) === 'refuge') return card(['불이 나면 방화문을 닫고 경사로로 나가요. 도움이 필요하면 여기서 기다리며 인터폰으로 직원을 불러요.', '불이 났을 때 나가거나 기다리는 곳이에요.'], ['경사로로 나가기', () => guide(refugeOut, Math.PI)]);
-  if (roomAt(walker.pos) === 'hall' && onLift(walker.pos)) return card('휠체어 승강기예요.', lift.y ? ['내려가기', () => ride2(0)] : ['올라가기', () => ride2(liftTop)]);
+    : card('퇴장 통로의 의자에 앉아 있어요.', ['일어서기', getUp]);
   if (step === 'ticket') return atSeat()
     ? card([`여기가 ${seatName(seat)}, 표에 적힌 자리예요. 앉으면 불이 꺼지고 글이 시작됩니다.`, `${seatName(seat)}, 표에 적힌 자리예요.`], ['자리에 앉기', sit])
     : card([`「${ticket!.title}」 표를 받았어요. 자리는 ${hallName(seat.hall)} ${seatName(seat)}이고, 바닥의 화살표가 이어집니다.`, `표를 받았어요. 자리는 ${hallName(seat.hall)} ${seatName(seat)}이에요.`], ['자리까지 안내', () => guide(routeToSeat(seat, from), ...facing(), seat.y)], ['바로 읽기', sit]);
@@ -130,7 +137,7 @@ function updateCard() {
     if (roomAt(walker.pos) === 'lobby' || roomAt(walker.pos) === 'outside') return finishWalk();
     const sitDown: Btn[] = near >= 0 ? [['의자에 앉기', () => rest(near)]] : [], out: Btn = ['로비까지 안내', stroll];
     if (near === 2 && next) return card([`벽에 이어 읽을 글이 걸려 있어요. 「${next.post.title}」(${next.why}).`, '벽에 이어 읽을 글이 걸려 있어요.'], ['이 글 표 뽑기', () => again(next!.post)], ...sitDown, out);
-    return card('여운 길을 지나 로비로 돌아갈 수 있어요.', out, ...sitDown, ['다른 글 고르기', () => openKiosk()]);
+    return card('퇴장 통로를 지나 로비로 돌아갈 수 있어요.', out, ...sitDown, ['다른 글 고르기', () => openKiosk()]);
   }
   if (step === 'done') return card('다 읽고 나왔어요.', ['다른 글 고르기', () => openKiosk()], ['섬 지도', openMap]);
 }
@@ -157,7 +164,7 @@ function toShelf() {
   guide(plan.routes.toShelf, 0);
 }
 
-// ---- 여운 길의 의자 ----
+// ---- 퇴장 통로의 의자 ----
 function rest(i: number) {
   bench = i; walker.stop(); walker.place([restBenches[i].x, restBenches[i].z], Math.PI / 2); walker.pitch = 0.09; walker.rooted = true; sitting = true;
   if (calm()) down = 1;
@@ -184,7 +191,7 @@ function getUp() {
 }
 async function again(p: Post) { walker.stop(); getUp(); if (!calm()) await veil(true); choose(p); veil(false); }
 
-/** 여운 길을 천천히 걸어 로비로 돌아간다. 이어 읽을 글이 걸린 마지막 벽 앞에서 한 번 멈춘다. */
+/** 퇴장 통로를 천천히 걸어 로비로 돌아간다. 이어 읽을 글이 걸린 마지막 벽 앞에서 한 번 멈춘다. */
 function stroll() {
   const route = routeOut(seat), wall = restBenches[2].z, i = route.findIndex((p) => p[0] === 21.4) + 1;
   if (next && !(roomAt(walker.pos) === 'after' && walker.pos.z > wall - 1.5)) return guide([...route.slice(0, i), [21.8, wall]], Math.PI / 2);
@@ -193,6 +200,16 @@ function stroll() {
 
 // ---- 휠체어 승강기 ----
 let landed: (() => void) | null = null;
+/** 승강기 문 앞에 서 있는지 */
+const byLift = () => roomAt(walker.pos) === 'hall' && walker.pos.x < plan.lift.x0 && dist(plan.lift.x0, LIFT[1]) < 1.7 && [0, liftTop].some((y) => Math.abs((walker.pos.y ?? 0) - y) < 0.1);
+/** 문 앞에서 타고, 다른 층에 내려 문 앞에 선다. */
+async function board(to: number) {
+  const out = [-hallOf('hall').side[0], LIFT[1]];
+  if (calm()) { lift.y = liftTo = to; walker.place(out, walker.yaw, to); dirty = true; return updateCard(); }
+  guiding = true; updateCard();
+  if (await walker.follow([[walker.pos.x, walker.pos.z], LIFT], Math.PI / 2) && onLift(walker.pos)) { await ride2(to); await walker.follow([[walker.pos.x, walker.pos.z], out], Math.PI / 2); }
+  guiding = false; updateCard();
+}
 function ride2(to: number): Promise<void> {
   if (lift.y === to) return Promise.resolve();
   if (calm()) { lift.y = liftTo = to; walker.pos.y = walker.foot = to; dirty = true; return Promise.resolve(); }
@@ -206,6 +223,7 @@ function moveLift(dt: number) {
   if (!lift.going) { if (riding && lift.open[liftTo ? 1 : 0] > 0.8) { riding = walker.rooted = false; landed?.(); landed = null; updateCard(); } return; }
   const was = lift.y; lift.y = was < liftTo ? Math.min(liftTo, was + dt * 0.6) : Math.max(liftTo, was - dt * 0.6);
   if (riding) walker.pos = { ...walker.pos, y: lift.y };
+  else if (lift.y === liftTo) updateCard();
 }
 
 function toKiosk() {
@@ -330,7 +348,7 @@ async function sit() {
   const end = document.createElement('div');
   end.className = 'end';
   const out = document.createElement('button');
-  out.type = 'button'; out.className = 'main'; out.textContent = flat ? '다른 글 고르기' : here ? '다 읽었어요' : '다 읽었어요, 여운 길로'; out.onclick = stand;
+  out.type = 'button'; out.className = 'main'; out.textContent = flat ? '다른 글 고르기' : here ? '다 읽었어요' : '다 읽었어요, 퇴장 통로로'; out.onclick = stand;
   end.append(out);
   if (/^https:/.test(post.permalink)) {
     const a = document.createElement('a');
@@ -416,7 +434,7 @@ $('readerClose').onclick = stand;
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && step === 'seated' && (!reader.hidden || (looking && !document.querySelector('dialog[open]')))) stand(); });
 
 function finishWalk() { if (bench >= 0) getUp(); step = 'done'; back = roomAt(walker.pos) === 'lobby'; next = null; stage.cinema.setScreen('hall', null); stage.cinema.curtain(false, true); ticket = null; houseTo = 1; stage.cinema.showArrows(null); updateCard(); }
-let sitting = false, back = false; // back: 여운 길을 지나 로비로 돌아왔다
+let sitting = false, back = false; // back: 퇴장 통로를 지나 로비로 돌아왔다
 
 const veil = async (on: boolean) => { $('veil').classList.toggle('on', on); await wait(on ? 380 : 0); };
 

@@ -1,6 +1,6 @@
 """시네마테크의 실내와 외형, 가구를 도면(build/plan-out.json)에서 만들고 방마다 빛을 굽는다.
 쓰는 법: node tools/plan-out.ts && python3.11 models/cinema.py [--draft] [--rooms lobby,hall,after,hall2]
-방마다 빛을 두 겹으로 굽는다. 로비와 여운 길은 (조명, 낮의 창빛), 상영관은 (조명, 스크린 빛). 사이트가 두 겹을 섞어 낮밤과 상영을 만든다.
+방마다 빛을 두 겹으로 굽는다. 로비와 퇴장 통로는 (조명, 낮의 창빛), 상영관은 (조명, 스크린 빛). 사이트가 두 겹을 섞어 낮밤과 상영을 만든다.
 """
 import sys, os, json, time
 sys.path.insert(0, os.path.dirname(__file__))
@@ -105,7 +105,7 @@ north, south = T, 14 - T
 B = plan['boards']['schedule']
 # 북쪽 벽의 참나무 루버. 상영관 입구, 시간표, 포스터 자리는 비운다.
 P = plan['boards']['posters']
-IN = [(d['c'] - d['w'] / 2, d['c'] + d['w'] / 2) for d in plan['doors'] if d['axis'] == 'z' and d['at'] == 0]      # 1관 입구와 여운 길에서 돌아오는 문
+IN = [(d['c'] - d['w'] / 2, d['c'] + d['w'] / 2) for d in plan['doors'] if d['axis'] == 'z' and d['at'] == 0]      # 1관 입구와 퇴장 통로에서 돌아오는 문
 gaps = [(a - .15, b + .15, 0, 2.6) for a, b in IN] + [(B['x0'] - .06, B['x1'] + .06, B['y0'] - .06, B['y1'] + .06)] + [(x - P['w'] / 2 - .06, x + P['w'] / 2 + .06, P['y0'] - .06, P['y1'] + .06) for x in P['x']]
 # 살 하나하나에 빛을 구우면 가는 줄마다 어긋나 물결무늬가 생긴다. 뒤판에만 굽고 살은 그 빛을 나눠 쓴다.
 WEST, EAST, LOW, TOP = -18.78, 23.76, .12, 5.9
@@ -491,18 +491,25 @@ def hall(k):
         LAMPS[k].append((x, h - .2, zc, .5, .5, 620 if big else 95, (1, .9, .78)))
 for k in HALLS: hall(k)
 
-# ---- 여운 길 ----
+# ---- 퇴장 통로 ----
 A = M['after']
 E = plan['boards']['echo']
+dusk = lambda z: .22 * (1.3 / .22) ** ((z + 35.8) / 35.6)      # 조명의 세기. 상영관 문 쪽이 가장 어둡고 로비로 갈수록 여섯 배까지 밝아져, 눈이 걸으면서 적응한다
 for zc in E['z']:
     A.box(19.2, 19.26, E['y0'] - .12, E['y1'] + .12, zc - E['w'] / 2 - .12, zc + E['w'] / 2 + .12, 'oak', 'w')
     A.box(19.2, 19.42, E['y1'] + .42, E['y1'] + .5, zc - E['w'] / 2, zc + E['w'] / 2, 'bronze', 'w')
     A.rect('y', E['y1'] + .415, 19.24, 19.4, zc - E['w'] / 2, zc + E['w'] / 2, 'lamp', -1)
-    LAMPS['after'].append((19.33, E['y1'] + .4, zc, .12, E['w'], 110, (1, .92, .82)))
+    LAMPS['after'].append((19.33, E['y1'] + .4, zc, .12, E['w'], 13 * dusk(zc), (1, .86, .7)))
 A.box(23.5, 23.8, 4.28, 4.34, -35.8, -.2, 'plaster', 'e')
 A.rect('y', 4.345, 23.52, 23.78, -35.8, -.2, 'lamp', 1)
-LAMPS['after'].append((23.65, 4.36, -18, .2, 35.4, 153, (1, .92, .82), 'up'))
-LAMPS['after'].append((21.5, 4.3, -18, 2.6, 35, 297, (1, .94, .87)))   # 긴 홈에서 번지는 빛을 고르게 채운다
+for i in range(18): zc = -34.8 + i * 1.97; LAMPS['after'].append((23.65, 4.36, zc, .2, 1.97, 15 * dusk(zc), (1, .88, .74), 'up'))
+# 긴 의자 밑에 숨긴 발밑 조명
+for b in plan['benches']:
+    if b['x0'] > 20: zc = (b['z0'] + b['z1']) / 2; LAMPS['after'].append(((b['x0'] + b['x1']) / 2, .34, zc, .3, b['z1'] - b['z0'] - .2, 6 * dusk(zc), (1, .82, .62)))
+# 창에는 빛을 막는 천을 내려 둔다. 어두운 상영관에서 나온 눈이 바깥 빛을 바로 보지 않는다
+for w in plan['windows']:
+    if w['at'] == 24:
+        for c in w['c']: A.box(23.74, 23.77, w['y0'] - .06, w['y1'] + .02, c - w['w'] / 2 - .08, c + w['w'] / 2 + .08, 'hallwall'); A.rbox(23.7, 23.8, w['y1'] + .02, w['y1'] + .12, c - w['w'] / 2 - .1, c + w['w'] / 2 + .1, 'bronze', .01)
 for zc in range(-34, 0, 4): A.box(19.2, 23.8, 4.34, 4.5, zc - .06, zc + .06, 'oak', 'twe')
 
 # ---- 대피 공간: 뒤쪽 휠체어석과 같은 높이의 방 ----
@@ -576,24 +583,34 @@ def walkway(line, half, wall, sides=(1, 1)):      # line: (x, z, 바닥 높이, 
         t = Vector((-N[i].z, 0, N[i].x)) * back; y, u = line[i][2], line[i][3]
         for sg, on in ((1, sides[0]), (-1, sides[1])):
             if on == 1: q(at(i, sg * half, -.1), at(i, sg * (half + wall), -.1), at(i, sg * (half + wall), u + .035), at(i, sg * half, u + .035), 'limestone', t)
+                f = [Vector(at(i, sg * (half - .02), u - .01)), Vector(at(i, sg * (half + wall + .02), u - .01)), Vector(at(i, sg * (half + wall + .02), u + .035)), Vector(at(i, sg * (half - .02), u + .035))]; q(*[tuple(v + t * .002) for v in f], 'bronze', t)      # 상판의 마구리
 Z, J = D['ramp'], plan['refuge']['ramp']; half, wall, tz0, tz1, ty = J['half'], J['wall'], Z['turn']['z0'], Z['turn']['z1'], Z['turn']['y']
 def line(a): return [(p['x'], p['z'], p['y'], p['top']) for p in a]
 split = next(i for i, p in enumerate(Z['outer']) if p['z'] >= Z['inner'][0]['z'] - .01)      # 안쪽 길과 벽 하나를 함께 쓰는 곳까지
-walkway(line(Z['inner']), half, wall); walkway(line(Z['outer'][:split + 1]), half, wall, (2, 1)); walkway(line(Z['outer'][split:]), half, wall)
+walkway(line(Z['inner']), half, wall); walkway(line(Z['outer'][:split + 1]), half, wall, (2, 1)); # 대피 공간의 벽과 겹치는 데서는 낮은 벽과 상판을 세우지 않는다. 건물 모서리에서 다시 시작한다
+low = line(Z['outer'][split:]); zs = rooms['refuge']['z1'] + T; a, b = low[0], low[1]; f = (zs - a[1]) / (b[1] - a[1]); assert 0 < f < 1
+mid = tuple(u + (v - u) * f for u, v in zip(a, b)); walkway([a, mid], half, wall, (2, 1)); walkway([mid] + low[1:], half, wall)
 east, west, t1, t0 = J['in'] + half + wall, J['out'] - half - wall, Z['inner'][-1]['top'], Z['outer'][0]['top']      # 도는 참
 walkway([(east, (tz0 + tz1) / 2, ty, t1), (west, (tz0 + tz1) / 2, ty, t0)], half, wall, (0, 1))
 for x0, x1, t in ((west, west + wall, t0), (east - wall, east, t1)):
     X.box(x0, x1, -.1, t, tz0 - wall, tz1, 'limestone', 'b'); X.box(x0 - .02, x1 + .02, t - .01, t + .035, tz0 - wall - .02, tz1, 'bronze')
-def rail(path, hs=(.86, .65), s=.019):      # 손잡이 두 줄. path는 (x, 바닥 높이, z, 벽 쪽). 꺾이는 곳마다 두 토막을 한 단면으로 맞물려 끊기지 않는다
-    P = [Vector(p[:3]) for p in path]; flat = [Vector((b.x - a.x, 0, b.z - a.z)).normalized() for a, b in zip(P, P[1:])]
+def rail(path, hs=(.86, .65), s=.02):      # 손잡이 두 줄. path는 (x, 바닥 높이, z, 벽 쪽). 꺾이는 곳마다 둥글게 휘어 끊기지 않는다
+    A = [Vector(p[:3]) for p in path]; P = [A[0]]
+    for a, b, c in zip(A, A[1:], A[2:]):
+        u, v = a - b, c - b; turn = Vector((u.x, 0, u.z)).normalized().dot(Vector((v.x, 0, v.z)).normalized()) > -.9
+        if u.normalized().dot(v.normalized()) < -.99999: P.append(b); continue
+        l = min(.13 if turn else .3, u.length * .48, v.length * .48); e, g = b + u.normalized() * l, b + v.normalized() * l
+        P += [e * (1 - k) ** 2 + b * 2 * k * (1 - k) + g * k * k for k in (i / 8 for i in range(9))]
+    P.append(A[-1]); n = 10
     for h in hs:
         rings = []
         for i, p in enumerate(P):
-            a, b = flat[max(i - 1, 0)], flat[min(i, len(flat) - 1)]; n, m = Vector((a.z, 0, -a.x)), Vector((b.z, 0, -b.x)); o = (n + m).normalized(); o *= s / o.dot(n)
-            c = p + Vector((0, h, 0)); up = Vector((0, s, 0)); rings.append((c, [c - o - up, c + o - up, c + o + up, c - o + up]))
+            t = ((p - P[i - 1]).normalized() if i else Vector()) + ((P[i + 1] - p).normalized() if i + 1 < len(P) else Vector()); t.normalize()
+            o = Vector((t.z, 0, -t.x)).normalized(); up = t.cross(o); c = p + Vector((0, h, 0))
+            rings.append((c, [c + (o * math.cos(k * math.tau / n) + up * math.sin(k * math.tau / n)) * s for k in range(n)]))
         for (c, R), (d, S) in zip(rings, rings[1:]):
-            for j in range(4):
-                k = (j + 1) % 4; f = [R[j], R[k], S[k], S[j]]; mid = sum(f, Vector()) / 4 - (c + d) / 2
+            for j in range(n):
+                k = (j + 1) % n; f = [R[j], R[k], S[k], S[j]]; mid = sum(f, Vector()) / 4 - (c + d) / 2
                 X.quad([tuple(v) for v in (f if (f[1] - f[0]).cross(f[2] - f[0]).dot(mid) > 0 else f[::-1])], 'timber')
     for p, q, w in zip(path, path[1:], path):      # 벽에 붙드는 받침
         if not w[3]: continue
@@ -761,7 +778,7 @@ def bake(room, layer, objs, sky):
     a = np.empty(n * n * 4, np.float32); img.pixels.foreach_get(a); a = a.reshape(n, n, 4)
     rgb, mask = np.maximum(a[..., :3], 0), (a[..., 3:] > 0).astype(np.float32)
     clean = denoise(rgb); rgb = clean if DRAFT else clean * .85 + smooth(rgb, mask) * .15
-    top = float(np.percentile(rgb.max(2)[mask[..., 0] > 0], 99.7))
+    top = float(np.percentile(rgb.max(2)[mask[..., 0] > 0], 97.5 if room == 'after' else 99.7))
     enc = np.sqrt(np.clip(rgb / top, 0, 1))
     from PIL import Image
     Image.fromarray((enc[::-1] * 255 + .5).astype(np.uint8)).save(os.path.join(ROOT, f'public/model/{room}-{layer}.webp'), quality=86, method=6)

@@ -5,7 +5,7 @@
   "rooms": [
     { "id": "lobby", "name": "로비", "x0": -19, "x1": 24, "z0": 0, "z1": 14, "h": 6 },
     { "id": "hall", "name": "1관", "x0": -19, "x1": 19, "z0": -42, "z1": 0, "h": 26 },
-    { "id": "after", "name": "여운 길", "x0": 19, "x1": 24, "z0": -36, "z1": 0, "h": 4.5 },
+    { "id": "after", "name": "퇴장 통로", "x0": 19, "x1": 24, "z0": -36, "z1": 0, "h": 4.5 },
     { "id": "hall2", "name": "2관", "x0": 24, "x1": 38.4, "z0": -18, "z1": 4.6, "h": 9 },
     { "id": "refuge", "name": "대피 공간", "x0": -22, "x1": -19, "z0": -16.6, "z1": -12, "h": 6 }
   ],
@@ -15,11 +15,11 @@
     { "id": "after", "name": "1관 출구", "axis": "x", "at": 19, "c": -33, "w": 2.4, "h": 2.4, "from": "hall", "to": "after" },
     { "id": "hall2", "name": "2관 입구", "axis": "x", "at": 24, "c": 2.9, "w": 1.8, "h": 2.4, "from": "lobby", "to": "hall2" },
     { "id": "after2", "name": "2관 출구", "axis": "x", "at": 24, "c": -12.5, "w": 1.8, "h": 2.4, "from": "hall2", "to": "after" },
-    { "id": "exit", "name": "여운 길 출구", "axis": "z", "at": 0, "c": 21.5, "w": 2.4, "h": 2.4, "from": "after", "to": "lobby" },
+    { "id": "exit", "name": "퇴장 통로 출구", "axis": "z", "at": 0, "c": 21.5, "w": 2.4, "h": 2.4, "from": "after", "to": "lobby" },
     { "id": "out1", "name": "1관 앞쪽 비상구", "axis": "x", "at": -19, "c": -33, "w": 2.4, "h": 2.4, "from": "hall", "to": "outside", "emergency": true },
     { "id": "out2", "name": "1관 뒤쪽 비상구", "axis": "x", "at": 19, "c": -2.2, "w": 2.4, "h": 2.4, "from": "hall", "to": "after", "emergency": true },
     { "id": "out3", "name": "2관 비상구", "axis": "x", "at": 38.4, "c": -12.5, "w": 1.8, "h": 2.4, "from": "hall2", "to": "outside", "emergency": true },
-    { "id": "out4", "name": "여운 길 비상구", "axis": "z", "at": -36, "c": 21.5, "w": 1.8, "h": 2.4, "from": "after", "to": "outside", "emergency": true },
+    { "id": "out4", "name": "퇴장 통로 비상구", "axis": "z", "at": -36, "c": 21.5, "w": 1.8, "h": 2.4, "from": "after", "to": "outside", "emergency": true },
     { "id": "refuge", "name": "대피 공간 방화문", "axis": "x", "at": -19, "c": -15, "w": 1, "h": 2.1, "y": 3.5, "from": "hall", "to": "refuge", "emergency": true },
     { "id": "out5", "name": "대피 공간 경사로 문", "axis": "z", "at": -16.6, "c": -21.1, "w": 1.2, "h": 2.1, "y": 3.5, "from": "refuge", "to": "outside", "emergency": true }
   ],

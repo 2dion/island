@@ -113,7 +113,7 @@ function go(p: Point, list: number[][], what: string): Point {
   }
   return p;
 }
-test('키오스크와 서가에서 어느 자리든 걸어가 앉고, 여운 길로 걸어 나온다', () => {
+test('키오스크와 서가에서 어느 자리든 걸어가 앉고, 퇴장 통로로 걸어 나온다', () => {
   for (const s of seats) {
     if (!s.bay && s.hall === 'hall' && (s.n + s.row) % 7) continue; // 큰 상영관은 일곱에 하나꼴로 걸어 본다
     for (const from of [plan.kioskStand, plan.shelfStand]) {
@@ -193,7 +193,7 @@ test('점자블록이 끊기지 않고, 가구에 막히지 않고, 문과 키�
   for (const t of tiles) if (roomAt(t) === 'lobby') assert.ok(seen.has(key(t.x, t.z)), `(${t.x}, ${t.z})의 점자블록이 정문과 이어지지 않는다`);
 });
 
-test('서가의 칸이 글보다 많고, 벤치 맞은편에 여운 길 벽이 있다', () => {
+test('서가의 칸이 글보다 많고, 벤치 맞은편에 퇴장 통로 벽이 있다', () => {
   assert.equal(new Set(shelfSlots.map((s) => `${s.x.toFixed(2)},${s.y}`)).size, 95);
   assert.ok(shelfSlots.every((s) => s.x >= plan.shelf.x0 && s.x + s.w <= plan.shelf.x1 && s.y + s.h <= 2.1));
   restBenches.forEach((b, i) => assert.ok(Math.abs(b.z - plan.boards.echo.z[i]) < 0.5));
@@ -473,7 +473,7 @@ test('대피 공간: 뒤쪽 휠체어석에서 턱 없이 들어가고, 휠체�
   assert.ok(room.x1 - room.x0 - plan.wall >= 1.5);
 });
 
-test('휠체어: 턱과 계단으로 가지 않고도 정류장, 키오스크, 서가, 모든 휠체어석, 여운 길, 보도교 건너편까지 다닌다', () => {
+test('휠체어: 턱과 계단으로 가지 않고도 정류장, 키오스크, 서가, 모든 휠체어석, 퇴장 통로, 보도교 건너편까지 다닌다', () => {
   lift.y = 0; gait.lip = LIP.wheel;
   try {
     const go = (p: Point, route: number[][], why: string) => { for (const [x, z] of route) { p = walk(p, { x, z }); assert.ok(near(p, { x, z }), `${why}: (${x}, ${z}) 앞에서 막힌다`); } return p; };

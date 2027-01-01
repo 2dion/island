@@ -1,4 +1,4 @@
-// 정문 앞에서 글을 고르고, 걸어가 앉아 읽고, 여운 길로 나올 때까지를 실제 화면에서 끝까지 해 본다.
+// 정문 앞에서 글을 고르고, 걸어가 앉아 읽고, 퇴장 통로로 나올 때까지를 실제 화면에서 끝까지 해 본다.
 // 쓰는 법: npm run build && npm run test:flow   (그림은 shots/에 남는다)
 import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -71,12 +71,12 @@ async function whole(name, options) {
   });
   assert.ok(layout.title && !layout.over, '글이 스크린 밖으로 넘친다');
   await looks('안내가 끝난 자리', true);
-  await press('다 읽었어요, 여운 길로');
+  await press('다 읽었어요, 퇴장 통로로');
   await page.waitForTimeout(2500);
   await looks('일어난 뒤');
   await shot('7-leave');
   await press('로비까지 안내');
-  await page.waitForFunction(() => document.querySelector('#where').textContent === '여운 길', null, { timeout: 90000 });
+  await page.waitForFunction(() => document.querySelector('#where').textContent === '퇴장 통로', null, { timeout: 90000 });
   await page.getByText(/이어 읽을 글이 걸려/).waitFor({ timeout: 90000 });
   await shot('8-after');
   await press('로비까지 안내');
@@ -178,7 +178,7 @@ async function details() {
   console.log('✔ 키보드로 정문을 지나 로비까지');
 }
 
-/** 서가에서 포스터를 눌러 1분짜리 글을 고르고, 2관에서 읽고, 여운 길 의자에 앉아 이어 읽을 글의 표를 뽑는다. */
+/** 서가에서 포스터를 눌러 1분짜리 글을 고르고, 2관에서 읽고, 퇴장 통로 의자에 앉아 이어 읽을 글의 표를 뽑는다. */
 async function shelf() {
   const { page, shot, press, errors } = await visit('shelf', { viewport: { width: 900, height: 560 } });
   await press('바로 내리기'); await page.waitForTimeout(1200);
@@ -201,14 +201,14 @@ async function shelf() {
   assert.equal(await page.textContent('#where'), '2관'); await shot('5-hall2');
   await press('자리에 앉기'); await page.waitForTimeout(700); await shot('6-title');
   await page.waitForSelector('#reader.on', { timeout: 30000 }); await page.waitForTimeout(1500); await shot('7-read');
-  await press('다 읽었어요, 여운 길로'); await press('로비까지 안내');
+  await press('다 읽었어요, 퇴장 통로로'); await press('로비까지 안내');
   await page.getByText(/이어 읽을 글이 걸려/).waitFor({ timeout: 90000 });
   await press('의자에 앉기'); await page.getByText(/이어 읽을 글은/).waitFor({ timeout: 10000 }); await page.waitForTimeout(1200); await shot('8-bench');
   await press('이 글 표 뽑기');
   await page.getByText(/표를 받았어요/).waitFor({ timeout: 30000 });
   assert.equal(await page.textContent('#where'), '로비');
   assert.deepEqual(errors, []);
-  console.log('✔ 서가, 2관, 여운 길 의자, 이어 읽을 글');
+  console.log('✔ 서가, 2관, 퇴장 통로 의자, 이어 읽을 글');
 }
 
 /** 휠체어 눈높이로 자리를 받아 승강기를 타고 오르내린다. */
@@ -228,9 +228,9 @@ async function lift() {
   await page.getByText(/올라가고 있어요/).waitFor({ timeout: 90000 }); await page.waitForTimeout(3600); await shot('1-up');
   await page.getByText('표에 적힌 자리예요').waitFor({ timeout: 90000 }); await shot('2-seat');
   await press('자리에 앉기'); await page.waitForSelector('#reader.on', { timeout: 30000 });
-  await press('다 읽었어요, 여운 길로'); await press('로비까지 안내');
+  await press('다 읽었어요, 퇴장 통로로'); await press('로비까지 안내');
   await page.getByText(/내려가고 있어요/).waitFor({ timeout: 90000 });
-  await page.waitForFunction(() => document.querySelector('#where').textContent === '여운 길', null, { timeout: 90000 });
+  await page.waitForFunction(() => document.querySelector('#where').textContent === '퇴장 통로', null, { timeout: 90000 });
   assert.deepEqual(errors, []);
   console.log('✔ 휠체어 승강기로 오르내리기');
 }

@@ -515,14 +515,14 @@ const lean = (room: Room, n: any) => {
   return clamp(s(n).div(s(normalWorldGeometry)), 0.3, 1.8);
 };
 
-/** 실내의 껍데기. 미리 구운 빛 두 겹을 지금의 조명과 바깥 밝기로 섞고, 창으로 든 햇빛은 실시간으로 더한다. */
+/** 실내의 껍데기. 미리 구운 빛 두 겹을 지금의 조명과 바깥 밝기로 섞고, 창으로 든 햇빛은 실시간으로 더한다. 퇴장 통로는 창을 가려 햇빛을 받지 않는다(로비 창의 해가 사이의 벽을 지나 비치던 것도 막는다). */
 export function baked(room: Room, name: string, mirrored = false) {
   const t = tops as Record<Room, Record<string, number>>, e = entry(name);
-  if (e.emit) { const m = new MeshBasicNodeMaterial({ fog: false }); m.colorNode = color(e.color).mul(isHall(room) ? U.house.mul(3).add(0.08) : float(3.2)); return m; }
+  if (e.emit) { const m = new MeshBasicNodeMaterial({ fog: false }); m.colorNode = color(e.color).mul(isHall(room) ? U.house.mul(3).add(0.08) : float(room === 'after' ? 0.6 : 3.2)); return m; }
   const second = isHall(room) ? 'screen' : 'day';
   const layer = (k: string) => { const s = texture(image(`./model/${room}-${k}.webp`), uv(1)).rgb; return s.mul(s).mul(t[room][k]); };
   const light = layer('lamp').mul(isHall(room) ? U.house : float(1)).add(layer(second).mul(isHall(room) ? U.screen : U.sky)).toVar();
-  const lit = !mirrored && !isHall(room), m: any = lit ? new MeshStandardNodeMaterial({ fog: false }) : new MeshBasicNodeMaterial({ fog: false });
+  const lit = !mirrored && !isHall(room) && room !== 'after', m: any = lit ? new MeshStandardNodeMaterial({ fog: false }) : new MeshBasicNodeMaterial({ fog: false });
   const a = albedo(name).toVar(), metal = fine ? e.metal ?? 0 : 0, body = a.mul(1 - metal);
   if (mirrored) { m.colorNode = body.mul(light).add(a.mul(metal * 0.4).mul(light)); return m; }
   const strength = ({ plaster: 0.9, oak: 0.8, terrazzo: 0, carpet: 1, hallpanel: 1 } as Record<string, number>)[name] ?? 0.7;
@@ -560,7 +560,8 @@ export function probe(room: Room, name: string, face?: { room: Room; out: boolea
   if (isHall(room)) {
     const front = max(n.z.negate(), 0).mul(0.75).add(max(n.y, 0).mul(0.35)), foot = flat ? float(1.3) : smoothstep(-0.1, 0.9, fract(positionWorld.y.div(0.45)).mul(0.4).add(n.y.mul(0.5)).add(0.4));
     light = color('#ffe3c4').mul(U.house).mul(n.y.mul(0.55).add(0.45)).mul(foot).mul(0.5).add(color('#fff4e6').mul(U.screen).mul(front).mul(0.5));
-  } else light = color('#fff1e0').mul(0.8).add(U.sky.mul(0.18)).mul(n.y.mul(0.24).add(n.z.mul(0.1)).add(0.66));
+  } else if (room === 'after') light = color('#ffe6cc').mul(exp(clamp(positionWorld.z.div(36).add(1), 0, 1).mul(1.77)).mul(0.07)).mul(n.y.mul(0.24).add(0.8)); // 구운 빛처럼 로비로 갈수록 밝아진다
+  else light = color('#fff1e0').mul(0.8).add(U.sky.mul(0.18)).mul(n.y.mul(0.24).add(n.z.mul(0.1)).add(0.66));
   m.colorNode = a.mul(1 - metal * 0.9).mul(light).add(reflection(room, n, float(entry(name).rough ?? 0.6), f0Of(name, a)).mul(isHall(room) ? 0.35 : 1));
   if (face?.out) m.colorNode = a.mul(color('#f1efe9').mul(dot(U.sky, vec3(0.3, 0.5, 0.2)).mul(0.42)).add(U.sunColor.mul(max(dot(n, U.sun), 0)).mul(0.12)).add(color('#ffc890').mul(U.night).mul(0.16)));
   if (face) { const o = (face.axis === 'x' ? positionWorld.x : positionWorld.z).sub(face.at).mul(face.dir); m.colorNode = mix(m.colorNode as any, probe(face.room, name, undefined, isHall(face.room)).colorNode as any, step(-0.14, o).mul(step(o, 0.3))); }

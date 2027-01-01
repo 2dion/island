@@ -211,7 +211,7 @@ export class Cinema {
     };
     const [one, two] = HALLS.map((h) => plan.doors.find((d) => d.id === h)!);
     name('1관', 1.5, 0.6, one, 1, 3.05, 0.09); name('2관', 1.5, 0.6, two, -1, 3.2, 0.03);
-    name('여운 길', 1.3, 0.42, plan.doors.find((d) => d.id === 'exit')!, 1, 2.92, 0.09);
+    name('퇴장 통로', 1.6, 0.42, plan.doors.find((d) => d.id === 'exit')!, 1, 2.92, 0.09);
     // 대피 공간: 상영관 쪽과 안쪽의 불 켜진 표지, 기다리는 법, 인터폰, 승강기의 비상 전원
     const R = plan.refuge, fire = plan.doors.find((d) => d.id === 'refuge')!;
     const chair = (c: CanvasRenderingContext2D, x: number, y: number, k: number) => { // 휠체어를 탄 사람
@@ -238,7 +238,7 @@ export class Cinema {
     const m = new MeshBasicNodeMaterial({ fog: false, side: 2 });
     m.colorNode = U.sky.mul(0.9);
     for (const w of buildWindows()) {
-      if (w.x0 === -22 || (w.x0 === 24 && w.z1 < 0) !== (r === 'after')) continue;
+      if (r === 'after' || w.x0 === -22 || (w.x0 === 24 && w.z1 < 0)) continue;
       const wide = Math.max(w.x1 - w.x0, w.z1 - w.z0), q = new Mesh(new PlaneGeometry(wide, w.y1 - w.y0), m);
       q.position.set((w.x0 + w.x1) / 2, (w.y0 + w.y1) / 2, (w.z0 + w.z1) / 2);
       if (w.x0 === w.x1) q.rotation.y = Math.PI / 2;
@@ -340,7 +340,7 @@ export class Cinema {
       c.textAlign = 'left';
     });
     this.board('lobby', this.menu, M.z1 - M.z0, M.y1 - M.y0, 24 - t - 0.19, (M.y0 + M.y1) / 2, (M.z0 + M.z1) / 2, -Math.PI / 2, 1.05);
-    e.z.forEach((z, i) => this.board('after', this.echo[i], e.w, e.y1 - e.y0, 19 + t + 0.065, (e.y0 + e.y1) / 2, z, Math.PI / 2, 0.85));
+    e.z.forEach((z, i) => this.board('after', this.echo[i], e.w, e.y1 - e.y0, 19 + t + 0.065, (e.y0 + e.y1) / 2, z, Math.PI / 2, 0.3 + 0.08 * i));
     // 스크린: 쉴 때는 흰 천, 글이 걸리면 제목이 비치고, 앉아 읽을 때는 어두운 바탕이 된다.
     for (const h of HALLS) {
       const sc = hallOf(h).screen, st = this.stages[h], m = new MeshBasicNodeMaterial({ fog: false });
@@ -387,12 +387,12 @@ export class Cinema {
     this.setEcho(null);
   }
 
-  /** 여운 길의 벽. 방금 읽은 글의 제목과 문장을 남기고, 마지막 벽에는 이어 읽을 글을 건다. */
+  /** 퇴장 통로의 벽. 방금 읽은 글의 제목과 문장을 남기고, 마지막 벽에는 이어 읽을 글을 건다. */
   setEcho(p: Post | null, next: ReturnType<typeof nextOf> = null) {
     const line = p ? firstLines(p, 1)[0] ?? meta(p) : '', bg = ['#efeadf', '#efeadf', next ? '#24504d' : '#efeadf'];
     this.echo.forEach((panel, i) => panel.draw((c, w, h) => {
       c.fillStyle = bg[i]; c.fillRect(0, 0, w, h);
-      if (!p) { c.fillStyle = '#8a8375'; return void write(c, ['여운 길', '글을 읽고 나오면 그 글의 문장이 여기에 걸려요.', '이어 읽을 글이 걸리는 자리예요.'][i], 64, 74, w - 128, i ? 46 : 68, 3, i ? 500 : 700, 1.4); }
+      if (!p) { c.fillStyle = '#8a8375'; return void write(c, ['퇴장 통로', '글을 읽고 나오면 그 글의 문장이 여기에 걸려요.', '이어 읽을 글이 걸리는 자리예요.'][i], 64, 74, w - 128, i ? 46 : 68, 3, i ? 500 : 700, 1.4); }
       if (i === 2 && !next) return;
       if (i === 2) {
         c.fillStyle = '#bfe0d2'; write(c, `이어 읽을 글 · ${next!.why}`, 64, 74, w - 128, 30, 1, 500);

@@ -284,7 +284,7 @@ export function routeOut(s: Seat): number[][] {
   return [...climb(s).reverse(), ...(s.rear ? [[-S.side[0], front]] : []), [S.side[1], front], [S.side[1], d.c], ...end];
 }
 
-/** 여운 길의 긴 의자와 그 앞의 벽 */
+/** 퇴장 통로의 긴 의자와 그 앞의 벽 */
 export const restBenches = data.benches.filter((b) => b.x0 > 20).map((b) => ({ x: (b.x0 + b.x1) / 2, z: (b.z0 + b.z1) / 2 }));
 
 /** 서가의 칸. 한 짝마다 위에는 포스터 여섯, 가운데에는 DVD 넷과 소품, 아래에는 DVD 아홉이 놓인다. 한 짝을 다 채우고 다음 짝으로 간다. x, y는 왼쪽 아래다. */

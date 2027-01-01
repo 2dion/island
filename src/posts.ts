@@ -61,7 +61,7 @@ export function renderPost(p: Post): string {
   return `<h2 id="articleTitle">${esc(p.title)}</h2><p class="meta">${esc(meta(p))}</p>${marked.parse(p.body, { async: false })}`;
 }
 
-/** 글의 처음 문장 몇 개를 꾸밈 없이 꺼낸다. 여운 길의 벽에 쓴다. */
+/** 글의 처음 문장 몇 개를 꾸밈 없이 꺼낸다. 퇴장 통로의 벽에 쓴다. */
 export function firstLines(p: Post, n: number): string[] {
   const text = p.body.replace(/```[\s\S]*?```/g, ' ').split('\n').filter((l) => l.trim() && !/^\s*(#|\||!\[|<|[-*+]\s|\d+\.\s)/.test(l)).join(' ')
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\\([^\w\s])/g, '$1').replace(/[*_`~]|^> ?/g, '').replace(/\s+/g, ' ').trim();
