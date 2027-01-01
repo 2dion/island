@@ -491,6 +491,8 @@ $('menuButton').onclick = () => {
   $('menuButton').setAttribute('aria-expanded', String(open));
 };
 
+$('replay').onclick = () => { const q = new URLSearchParams(location.search); q.delete('skip'); q.set('opening', ''); location.href = `${location.pathname}?${q}`; };
+
 const noisy = $<HTMLInputElement>('sound');
 noisy.checked = sound.on; noisy.onchange = () => { sound.set(noisy.checked); if (step === 'seated') sound.projector(true); };
 stage.cinema.onDoor = () => sound.door();
@@ -629,7 +631,7 @@ async function start() {
     await fontFor(posts.map((p) => p.title).join(''), posts.map((p) => p.body).join(''));
     stage.cinema.setPosts(postsAt(posts, 'cinema'));
     walker.place(landing.at, landing.yaw);
-    if (!linked && !calm() && !query.has('skip')) {
+    if (!linked && (query.has('opening') || !calm()) && !query.has('skip')) { // 직접 다시 보기를 고른 사람에게는 동작 줄이기를 켰어도 보여 준다
       walker.yaw = 0;
       if (query.has('opening') || !seen()) { await stage.grow(); step = 'open'; walker.enabled = false; show = new Opening(stage); } else { step = 'ride'; ride = 0; }
     }

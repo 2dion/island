@@ -8,6 +8,7 @@ import { deckAt, PASS, passes, quay, rails, rings, SHORE, SLOPE, strips } from '
 import { beside, buildings, CARS, crossing, crossings, down, groundAt, haltCrossings, halts, inPolygon, inSight, junctions, keepOnIsland, keepOutside, kerbs, landing, LANES, loop, medianAt, nearest, outdoorWalls, outline, paths, pick, platform, RAIL, restPads, rests, restSpot, road, ROAD, roadY, SIT, shuttleStops, slabs, spot, square, toTrack, tracks, up } from '../src/ground.ts';
 import { findWay, tryWalk } from '../src/way.ts';
 import site from '../src/site.json' with { type: 'json' };
+import dotseom from '../src/dotseom.json' with { type: 'json' };
 import { sunAt } from '../src/sky.ts';
 
 const solids = [...buildColliders(), ...outdoorWalls];
@@ -352,6 +353,12 @@ test('중앙광장 어디서나 마창대교 전체가 건물에 가리지 않�
     assert.ok(inSight((eye[0] + far[0]) / 2, (eye[1] + far[1]) / 2));
     for (let d = 0; d <= 0.3; d += 0.001) { const x = eye[0] + (far[0] - eye[0]) * d, z = eye[1] + (far[1] - eye[1]) * d; for (const q of buildings) assert.ok(Math.abs(x - q.at[0]) > q.half[0] + 9 || Math.abs(z - q.at[1]) > q.half[1] + 9, `${q.name}이 마창대교를 가린다`); }
   }
+});
+
+test('광장에서 돝섬이 건물에 가리지 않고, 오프닝의 카메라가 돝섬에 부딪히지 않는다', () => {
+  assert.ok(Math.max(...dotseom.y) > 38 && dotseom.y.length % dotseom.nx === 0);
+  for (const [x, z] of dotseom.shore) for (let d = 0; d <= 0.5; d += 0.001) { const a = square.x + (x - square.x) * d, b = square.z + (z - square.z) * d; for (const q of buildings) assert.ok(Math.abs(a - q.at[0]) > q.half[0] || Math.abs(b - q.at[1]) > q.half[1], `${q.name}이 돝섬을 가린다`); }
+  for (const tall of [false, true]) for (let t = 0; t < CUE.board; t += 0.05) { const [x, y, z] = flightAt(t, tall); assert.ok(y > 75 || (!inPolygon(x, z, dotseom.shore) && nearest(x, z, dotseom.shore, true).d > 60), `${t.toFixed(1)}초에 돝섬에 부딪힌다`); }
 });
 
 test('두 정류장에서 여객 터미널까지 걸어갈 수 있다', () => {

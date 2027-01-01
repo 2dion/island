@@ -14,7 +14,7 @@ npm run build && npm run test:flow   # 트램 도착부터 퇴장 통로까지 �
 npm run deploy      # 검사하고 빌드해서 gh-pages 브랜치에 올린다
 ```
 
-주소 끝에 붙이는 것: `?gl` WebGPU 대신 WebGL 2(아이폰과 아이패드는 처음부터 WebGL 2, `?gpu`로 WebGPU 시험), `?text` 글만 보기, `?opening` 이미 본 기기에서도 오프닝 다시 보기, `?skip` 트램을 건너뛰고 정류장에서 시작, `?skip&at=x,z,방향,높이` 정한 자리에서 시작(검사용), `#read-글id` 그 글을 바로 읽기, `?q=low|mid|high` 화질 정하기(설정 창에서도 고른다).
+주소 끝에 붙이는 것: `?gl` WebGPU 대신 WebGL 2(아이폰과 아이패드는 처음부터 WebGL 2, `?gpu`로 WebGPU 시험), `?text` 글만 보기, `?opening` 이미 본 기기에서도 오프닝 다시 보기(설정의 단추와 같다), `?skip` 트램을 건너뛰고 정류장에서 시작, `?skip&at=x,z,방향,높이` 정한 자리에서 시작(검사용), `#read-글id` 그 글을 바로 읽기, `?q=low|mid|high` 화질 정하기(설정 창에서도 고른다).
 
 화질은 기기의 메모리와 코어 수를 보고 셋 가운데 하나로 시작한다. 가벼움은 작은 재질 사진과 나무 그림만, 보통은 가까운 나무 모형과 요철을 더하고, 높음은 틈의 그늘과 빛 번짐까지 더한다. 화면이 느리면 스스로 한 단계씩 덜어 낸다.
 
@@ -30,6 +30,7 @@ npm run deploy      # 검사하고 빌드해서 gh-pages 브랜치에 올린다
 | `src/bridge.ts` | 보도교와 둘레길 육교 둘. 상판의 선과 높이, 난간, 다리 위에서 걷는 자리. 모형(`models/bridge.py`)도 이 자료를 읽는다 |
 | `src/progress.ts` | 처음 불러올 때의 진행 막대 |
 | `src/site.json` | 실제 섬 윤곽, 도로, 해안선, 육지 건물, 산 (`tools/site/`가 만든다) |
+| `src/dotseom.json`, `dotseom.ts` | 광장에서 마창대교 왼쪽에 보이는 돝섬. 물가와 땅 높이는 `tools/site/dotseom.py`가 만들고, 숲과 선착장과 지붕은 `dotseom.ts`가 세운다. 걸어갈 수 없다 |
 | `src/materials.json`, `look.ts` | 재질과 하늘, 바다, 유리, 구운 방에 비치는 빛 |
 | `src/quality.ts` | 화질 셋과 기기에 맞춘 처음 값 |
 | `src/green.ts` | 나무(가까우면 잎 판, 멀면 열여섯 방향 그림)와 잔디 |
@@ -74,7 +75,7 @@ python3 -I tools/trees.py 모형폴더 && node tools/trees.mjs
 
 ## 자료 출처
 
-- 섬 윤곽, 도로, 해안선, 육지 건물: © OpenStreetMap contributors, [ODbL](https://www.openstreetmap.org/copyright). `src/site.json`도 ODbL을 따른다.
+- 섬 윤곽, 도로, 해안선, 육지 건물: © OpenStreetMap contributors, [ODbL](https://www.openstreetmap.org/copyright). `src/site.json`과 `src/dotseom.json`도 ODbL을 따른다.
 - 산: Copernicus DEM GLO-30, © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved.
 - 재질 사진: [Poly Haven](https://polyhaven.com), [ambientCG](https://ambientcg.com) (CC0)
 - 하늘 사진과 나무 모형: [Poly Haven](https://polyhaven.com) (CC0). 나무는 jacaranda_tree, tree_small_02, pine_tree_01, searsia_lucida를 줄이고 다시 색을 입혔다

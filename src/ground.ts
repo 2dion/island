@@ -1,5 +1,6 @@
 // 섬의 땅: 윤곽, 길, 건물 자리. 그리는 쪽과 걷는 쪽이 같은 자료를 쓴다. three.js를 쓰지 않아 검사에서 바로 불러온다.
 import site from './site.json' with { type: 'json' };
+import dotseom from './dotseom.json' with { type: 'json' };
 import places from './places.json' with { type: 'json' };
 import spots from './rests.json' with { type: 'json' };
 import { deckAt, keepOnBridge, lowRails } from './bridge.ts';
@@ -62,13 +63,20 @@ export const plaza = [[-38, 14.2], [62, 14.2], [62, 62], [-20, 62], [-38, 40]];
 /** 중앙광장: 시네마테크 정문에서 곧게 남쪽, 섬의 한가운데. 남동쪽으로 마창대교가 보인다. */
 export const square = { x: 0, z: 112, r: 30 };
 const circle = Array.from({ length: 64 }, (_, i) => { const a = (i / 64) * Math.PI * 2; return [square.x + square.r * Math.cos(a), square.z + square.r * Math.sin(a)]; });
+/** 점들을 감싸는 볼록한 둘레 */
+const hull = (pts: number[][]) => {
+  const all = pts.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+  const half = (l2: number[][]) => { const out: number[][] = []; for (const p of l2) { while (out.length > 1 && (out.at(-1)![0] - out.at(-2)![0]) * (p[1] - out.at(-2)![1]) - (out.at(-1)![1] - out.at(-2)![1]) * (p[0] - out.at(-2)![0]) <= 0) out.pop(); out.push(p); } return out.slice(0, -1); };
+  return [...half(all), ...half(all.reverse())];
+};
 /** 비워 두는 시야: 광장 어디서나 마창대교 전체(가운데에서 양쪽 870 m)가 보이도록 건물과 큰 나무를 두지 않는 볼록한 자리 */
 export const sight = (() => {
   const [a, b] = site.machang, l = Math.hypot(b[0] - a[0], b[1] - a[1]), far = [-870, 870].map((s) => [0, 1].map((k) => (a[k] + b[k]) / 2 + ((b[k] - a[k]) / l) * s));
-  const all = [...circle, ...far].sort((p, q) => p[0] - q[0] || p[1] - q[1]);
-  const half = (l2: number[][]) => { const out: number[][] = []; for (const p of l2) { while (out.length > 1 && (out.at(-1)![0] - out.at(-2)![0]) * (p[1] - out.at(-2)![1]) - (out.at(-1)![1] - out.at(-2)![1]) * (p[0] - out.at(-2)![0]) <= 0) out.pop(); out.push(p); } return out.slice(0, -1); };
-  return [...half(all), ...half(all.reverse())];
+  return hull([...circle, ...far]);
 })();
+/** 광장 가운데에서 돝섬까지. 큰 나무를 두지 않는다. */
+const isleSight = hull([...circle.map(([x, z]) => [square.x + (x - square.x) / 5, square.z + (z - square.z) / 5]), ...dotseom.shore]);
+export const seesIsle = (x: number, z: number, pad = 0) => inPolygon(x, z, isleSight) || nearest(x, z, isleSight, true).d < pad;
 export const inSight = (x: number, z: number, pad = 0) => inPolygon(x, z, sight) || nearest(x, z, sight, true).d < pad;
 /** 광장과 시네마테크 둘레의 돌 포장. 까는 쪽과 풀을 비우는 쪽이 같은 자료를 쓴다. */
 export const slabs: number[][][] = [plaza, circle, [[38.6, 14.3], [44, 14.3], [44, -36.3], [38.6, -36.3]], [[24.1, 14.3], [38.7, 14.3], [38.7, 4.7], [24.1, 4.7]], [[19.3, -36.2], [56, -36.2], [56, -44], [19.3, -44]], [[-19.2, 14.3], [-19.2, -38], [-26.6, -38], [-26.6, 14.3]]];
