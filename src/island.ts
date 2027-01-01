@@ -1,15 +1,15 @@
 // 섬의 바깥: 땅과 길, 바다, 하늘, 산, 육지의 집, 나무와 등, 일곱 건물의 외형, 트램.
 import { tactileMesh } from './tactile.ts';
 import {
-  BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Group, Matrix4, Mesh, MeshBasicNodeMaterial,
+  BufferAttribute, BufferGeometry, CanvasTexture, Group, Matrix4, Mesh, MeshBasicNodeMaterial,
   Path, PlaneGeometry, Quaternion, Shape, ShapeGeometry, ShapeUtils, SphereGeometry, SRGBColorSpace, Vector2, Vector3, type Material, type Object3D,
 } from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { color, mix, texture } from 'three/tsl';
 import { write } from './cinema';
 import {
-  buildings, CARS, corners, crossing, crossings, dipAt, down, haltCrossings, halts, haltZones, inPolygon, inset, inSight, lengthOf, junctions, kerbs, LANES, loop, loopLength, loopY, medianAt, medians, nearest, offset, outline, parkedWalls, paths, pick, northWalk, PLAT, plaza, pockets, RAIL, ROAD, road, roadY,
-  BRIDGEHEAD, rests, shuttleStops, slabs, southWalk, spot, square, toTrack, tracks, up, walkY, type Platform, type Track,
+  buildings, CARS, corners, crossing, crossings, dipAt, down, haltCrossings, halts, haltZones, inPolygon, inset, inSight, junctions, kerbs, LANES, loop, loopLength, loopY, medianAt, medians, nearest, offset, outline, parkedWalls, paths, pick, PLAT, plaza, pockets, RAIL, ROAD, road, roadY,
+  BRIDGEHEAD, rests, shuttleStops, slabs, spot, square, toTrack, tracks, up, walkY, type Platform, type Track,
 } from './ground';
 import { atGate, atPass, green as park, passes, SHORE } from './bridge';
 import { inward } from './shape';
@@ -388,25 +388,8 @@ export class Island {
     this.signals(props, look);
 
     for (const h of halts) for (const [parts, q] of [[props.stop, h.east], [props.side, h.west]] as const) put(this.group, parts.map((p) => ({ ...p, at: at(q.x, 0, q.z, q.yaw).multiply(p.at) })), look, true);
-    this.buildRoof(props.frame);
     for (const k of ['A', 'B'] as const) scatter(this.group, props[`rest${k}`], rests.filter((r) => r.kind === k).map((r) => at(r.x, 0, r.z, r.yaw)), look, true);
     this.buildSigns(props.sign);
-  }
-  /** 북쪽 정류장에서 여객 터미널까지 가는 길의 지붕. 찻길을 건너는 자리와 양 끝은 비운다. */
-  private buildRoof(frame: Part[]) {
-    const total = lengthOf(northWalk), W = 3.05, Y = 3.12, top = 0.14, gap = crossings.filter((c) => c.on === 'loop').map((c) => c.ends).find(([a]) => nearest(a[0], a[1], northWalk).d < 2)!;
-    const open = (x: number, z: number) => gap.some(([a, b]) => Math.hypot(x - a, z - b) < 5) || nearest(x, z, loop).d < ROAD.inner + 1.5;
-    const all = pick(northWalk, 9, total - 6, 2), spans: Line[] = []; let cur: Line = [];
-    for (const p of all) if (open(p[0], p[1])) { if (cur.length > 1) spans.push(cur); cur = []; } else cur.push(p);
-    if (cur.length > 1) spans.push(cur);
-    const places: Matrix4[] = [], caps: BufferGeometry[] = [];
-    for (const l of spans) {
-      for (const m of [this.sweep(l, () => [[W, Y], [W, Y + top], [-W, Y + top], [-W, Y]], outside('bronze') as Material, { layer: 0 }), this.sweep(l, () => [[-W, Y], [W, Y]], outside('timber') as Material, { layer: 0, size: 2 })]) if (m) m.castShadow = true;
-      const n = Math.round(lengthOf(l) / 6);
-      for (let i = 0; i <= n; i++) { const p = spot(l, 0.12 + ((lengthOf(l) - 0.24) * i) / n); places.push(at(p.x, 0, p.z, Math.atan2(p.ux, p.uz))); }
-      for (const [s, d] of [[0, -1], [lengthOf(l), 1]]) { const p = spot(l, s); caps.push(new BoxGeometry(W * 2, top, 0.04).translate(0, Y + top / 2, 0).applyMatrix4(at(p.x + p.ux * d * 0.02, 0, p.z + p.uz * d * 0.02, Math.atan2(p.ux, p.uz)))); }
-    }
-    scatter(this.group, frame, places, (m) => outside(m) as Material, true); this.lay(caps, 'bronze', 0);
   }
   /** 가로수 띠를 따라 step마다 한 자리씩 */
   private kerbside(step: number, each: (x: number, z: number, ux: number, uz: number, i: number) => void) {
@@ -433,9 +416,6 @@ export class Island {
       ...halts.flatMap((h, i) => [
         { name: h.name, en: h.en, icon: 'tram' as Picto, sub: '북쪽으로 가는 트램', note: i ? '웰니스 센터와 메가 아레나가 가까워요' : '시네마테크, 도서관, 미술관, 전망대가 가까워요', m: this.haltSign(h.east, 1.2, -9.6 * h.end) },
         { name: h.name, en: h.en, icon: 'tram' as Picto, sub: '남쪽으로 가는 트램', note: `건물은 ${h.end > 0 ? '남쪽' : '북쪽'} 끝 건널목을 건너서`, m: this.haltSign(h.west, 1.2, 9.6 * h.end) }]),
-      ...([[northWalk, 14, 4.2, '비를 맞지 않는 지붕 길'], [southWalk, 16, 4.6, '마창대교가 보이는 풀밭 길']] as [Line, number, number, string][]).map(([l, s, d, sub]) => {
-        const p = spot(l, s, d), m = lengthOf(l); return { name: '여객 터미널 가는 길', en: 'To Ferry Terminal', icon: 'port' as Picto, sub, note: `${Math.round(m / 10) * 10} m, 걸어서 ${Math.round(m / 67)}분쯤`, m: at(p.x, 0, p.z, Math.atan2(-p.ux, -p.uz)) };
-      }),
       ...shuttleStops.map((s, i) => { const e = i ? -1 : 1, p = spot(loop, s + (i === 2 ? -5 : 5), e * (ROAD.inner + ROAD.walk + 0.4)); return { name: '무인 셔틀', en: 'Driverless Shuttle', icon: 'shuttle' as Picto, sub: '두 정류장과 여객 터미널을 오가요', note: '짐이 있거나 걷기 힘든 분을 위한 셔틀이에요. 지금은 볼 수만 있어요', m: at(p.x, 0, p.z, Math.atan2(-e * p.uz, e * p.ux)) }; }),
       ...passes.map(([a, , b], i) => ({ name: '둘레길', en: 'Island Loop', icon: 'walk' as Picto, sub: '한 바퀴 3.3 km', note: '찻길은 육교로 건너요. 붉은 길은 달리는 길이에요', m: this.passSign(i ? b : a) })),
       { name: '보도교', en: 'Footbridge', icon: 'bridge' as Picto, sub: '건너편 육지의 물가 광장까지 걸어서', note: '계단 없이 휠체어로도 건널 수 있어요', m: at(-241.2, 0, 136.4, 0.9) },
