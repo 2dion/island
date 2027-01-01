@@ -154,7 +154,7 @@ html.big header > *, html.big #cardButtons button { white-space: normal; }
 html.big header { align-items: flex-start; }
 html.big #cardButtons button { flex: 1 1 100%; }
 html.sharp { --paper: #fff; --ink: #000; --soft: #262626; --line: #000; --mark: #b02a00; }
-html.sharp #card, html.sharp #menu, html.sharp dialog, html.sharp h1, html.sharp #where, html.sharp #menuButton, html.sharp #ticket { border: 2px solid #000; }
+html.sharp #card, html.sharp #menu, html.sharp dialog, html.sharp h1, html.sharp #where, html.sharp #menuButton, html.sharp #soundButton, html.sharp #ticket { border: 2px solid #000; }
 html.sharp #reader, html.sharp article { background: #000; color: #fff; }
 html.sharp article .meta, html.sharp article blockquote { color: #fff; }
 html.sharp article a { color: #ffd23f; }
