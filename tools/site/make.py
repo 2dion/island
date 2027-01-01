@@ -15,7 +15,7 @@ SEA = -4.6
 STEP, HALF, X0 = 110, 7150, -40                         # 산 격자의 가운데는 (-40, 0)
 
 nodes, ways = {}, {}
-for f in glob.glob(os.path.join(ROOT, 'build/raw/*.osm')):
+for f in glob.glob(os.path.join(ROOT, 'build/raw/[0-9]*.osm')):
     r = ET.parse(f).getroot()
     for n in r.iter('node'):
         nodes[n.get('id')] = ((float(n.get('lon')) - LON0) * KX + OX, -(float(n.get('lat')) - LAT0) * KZ + OZ)
@@ -98,7 +98,7 @@ for j in range(n):
         x, z = X0 - HALF + i * STEP, -HALF + j * STEP
         h = heights(x, z, 1)
         v = float(np.percentile(h, 25)) if h.max() < 60 else float(h.mean())
-        near = math.hypot(x - 20, z - 70) < 900 and v < 25
+        near = math.hypot(x - 20, z - 70) < 900 and v < 25 or (700 < x < 1260 and 640 < z < 1040)  # 돝섬은 dotseom.py가 따로 만든다
         grid.append(-12 if v < 1.2 or near else round(v + SEA))
 
 out = {
