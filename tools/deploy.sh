@@ -8,11 +8,14 @@ url=$(git remote get-url origin)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 git clone -q --depth 1 --branch gh-pages "$url" "$work" 2>/dev/null || { git init -q -b gh-pages "$work"; git -C "$work" remote add origin "$url"; }
-# 지금 공개된 판을 담고 있지 않으면 멈춘다. 그대로 올리면 그 사이 다른 브랜치에서 올린 수정이 사라진다.
+# 지금 올라가 있는 판이 이 커밋에 들어 있지 않으면 남의 배포를 덮게 되므로 멈춘다. 확인한 뒤에 다른 배포가 끼어들면 아래의 push가 거절된다.
 if [ -f "$work/version.txt" ]; then
-  live=$(cut -d' ' -f1 "$work/version.txt")
+  read -r live _ < "$work/version.txt"
   git fetch -q origin
-  git merge-base --is-ancestor "$live" HEAD || { echo "공개된 판 $live 가 이 브랜치에 없다. 먼저 git merge $live 를 하고 다시 올린다."; exit 1; }
+  if ! git merge-base --is-ancestor "$live" HEAD; then
+    echo "배포를 멈췄다. 지금 올라간 $live 가 $src 에 들어 있지 않다. 먼저 합친 뒤 다시 검사하고 올린다: git merge $live" >&2
+    exit 1
+  fi
 fi
 find "$work" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
 cp -r dist/. "$work"/
