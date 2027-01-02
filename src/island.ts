@@ -2,15 +2,16 @@
 import { tactileMesh } from './tactile.ts';
 import {
   InstancedMesh,
-  BufferAttribute, BufferGeometry, CanvasTexture, Group, Matrix4, Mesh, MeshBasicNodeMaterial,
+  BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Group, Matrix4, Mesh, MeshBasicNodeMaterial,
   Path, PlaneGeometry, Quaternion, Shape, ShapeGeometry, ShapeUtils, SphereGeometry, SRGBColorSpace, Vector2, Vector3, type Material
 } from 'three/webgpu';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { color, mix, texture } from 'three/tsl';
 import { write } from './cinema';
 import {
-  along, buildings, CARS, corners, crossing, crossings, dipAt, down, haltCrossings, irons, halts, haltZones, inPolygon, inset, inSight, junctions, kerbs, LANES, loop, loopLength, loopY, medianAt, medians, nearest, offset, outline, parkedWalls, paths, pick, PLAT, plaza, pockets, RAIL, ROAD, road, roadY,
-  BRIDGEHEAD, restPads, rests, seesIsle, shuttleStops, slabs, spot, square, toTrack, tracks, up, walkY, type Platform, type Track,
+  along, buildings, CARS, corners, crossing, crossings, dipAt, down, haltCrossings, irons, halts, haltZones, inPolygon, inset, inSight, junctions, kerbs, LANES, loop, loopLength, loopY, medianAt, medians, nearest, offset, outline, parkedWalls, paths, pick, plaza, pockets, RAIL, ROAD, road, roadY,
+  BRIDGEHEAD, restPads, rests, seesIsle, shuttleStops, slabs, spot, square, toTrack, tracks, up, walkY, type Track,
 } from './ground';
 import { atGate, atPass, green as park, passes, SHORE } from './bridge';
 import { inward } from './shape';
@@ -24,14 +25,11 @@ import { plan } from './plan';
 import { level } from './quality';
 import site from './site.json';
 import { FONT } from './type';
-import { picto, type Picto } from './picto';
+import { picto } from './picto';
+import { guide, plate, PX } from './signs';
+import { CELL, EN, markers, SIZES, THICK } from './markers';
 
 type Line = number[][];
-/** 안내판에 적는 영어 이름 */
-const EN: Record<string, string> = { cinema: 'Cinematheque', convention: 'Convention Center', library: 'Library', museum: 'Art Museum', observatory: 'Observatory', arena: 'Mega Arena', wellness: 'Wellness Center', port: 'Ferry Terminal' };
-/** 정류장에서 내려 걷기 가까운 건물. 가까운 차례다. */
-const NEAR: Picto[][] = [['cinema', 'library', 'museum', 'convention', 'observatory'], ['wellness', 'arena', 'port']];
-interface Sign { name: string; en: string; icon: Picto; sub: string; note: string; m: Matrix4; way?: string; near?: Picto[] }
 const PAIR = LANES.up - LANES.down;
 const shape = (pts: Line, holes: Line[] = []) => {
   const s = new Shape(pts.map(([x, z]) => new Vector2(x, -z)));
@@ -456,7 +454,7 @@ export class Island {
     const set = (p: { x: number; y: number; z: number; side: number[]; on: number[] }) => { const X = new Vector3(...p.side).normalize(), Z = new Vector3(...p.on), Y = Z.clone().cross(X); if (Y.y < 0) { Y.negate(); Z.negate(); } return new Matrix4().makeBasis(X, Y, Z).setPosition(p.x, p.y, p.z); };
     const iron = [irons('road'), irons('loop')];
     if (level !== 'low') for (const [parts, all] of [[props.inlet, iron.flatMap((i) => i.inlets)], [props.manhole, iron.flatMap((i) => i.lids)]] as const) this.iron.push({ meshes: scatter(this.group, parts, all.map(set), look), parts, all: all.map((p) => ({ x: p.x, z: p.z, m: set(p) })) });
-    this.buildSigns(props.sign);
+    this.buildSigns();
   }
   /** 가로수 띠를 따라 step마다 한 자리씩 */
   private kerbside(step: number, each: (x: number, z: number, ux: number, uz: number, i: number) => void) {
@@ -478,36 +476,23 @@ export class Island {
     scatter(this.group, props.signal, main, look, true); scatter(this.group, props.pedestrian, small, look, true);
   }
 
-  private buildSigns(sign: Part[]) {
-    const all = [...buildings.filter((b) => b.id !== 'cinema').map((b) => ({ name: b.name, en: EN[b.id], icon: b.id as Picto, sub: b.topic, note: b.id === 'library' ? '문 앞에서 글을 읽을 수 있어요' : '지금은 바깥만 볼 수 있어요', m: this.signSpot(b) })),
-      ...halts.flatMap((h, i) => [
-        { name: h.name, en: h.en, icon: 'tram' as Picto, sub: '북쪽으로 가는 트램', way: 'Northbound', near: NEAR[i], note: '', m: this.haltSign(h.east, 1.2, -9.6 * h.end) },
-        { name: h.name, en: h.en, icon: 'tram' as Picto, sub: '남쪽으로 가는 트램', way: 'Southbound', near: NEAR[i], note: `건물은 ${h.end > 0 ? '남쪽' : '북쪽'} 끝 건널목을 건너서`, m: this.haltSign(h.west, 1.2, 9.6 * h.end) }]),
-      ...shuttleStops.map((s, i) => { const e = i ? -1 : 1, p = spot(loop, s + (i === 2 ? -5 : 5), e * (ROAD.inner + ROAD.walk + 0.4)); return { name: '무인 셔틀', en: 'Driverless Shuttle', icon: 'shuttle' as Picto, sub: '두 정류장과 여객 터미널을 오가요', note: '짐이 있거나 걷기 힘든 분을 위한 셔틀이에요. 지금은 볼 수만 있어요', m: at(p.x, 0, p.z, Math.atan2(-e * p.uz, e * p.ux)) }; }),
-      ...passes.map(([a, , b], i) => ({ name: '둘레길', en: 'Island Loop', icon: 'walk' as Picto, sub: '한 바퀴 3.3 km', note: '찻길은 육교로 건너요. 붉은 길은 달리는 길이에요', m: this.passSign(i ? b : a) })),
-      { name: '보도교', en: 'Footbridge', icon: 'bridge' as Picto, sub: '건너편 육지의 물가 광장까지 걸어서', note: '계단 없이 휠체어로도 건널 수 있어요', m: at(-241.2, 0, 136.4, 0.9) },
-      { name: '중앙광장', en: 'Central Plaza', icon: 'square' as Picto, sub: '북쪽 시네마테크, 도서관, 미술관, 전망대', note: '동쪽 컨벤션 센터, 여객 터미널. 남쪽 웰니스 센터, 메가 아레나', m: at(square.x - 9.5, 0, square.z - 11, -1.15) }];
-    scatter(this.group, sign, all.map((a) => a.m), (m) => outside(m) as Material, true);
-    const fine = level === 'low' ? 1 : 1.5; // 휴대폰에서는 그림 메모리를 늘리지 않는다
-    for (const a of all as Sign[]) for (const back of a.near ? [0, 1] : [0]) {
-      const el = document.createElement('canvas'); el.width = 512 * fine; el.height = 560 * fine;
-      const c = el.getContext('2d')!; c.textBaseline = 'top'; c.scale(fine, fine);
-      c.fillStyle = '#2f2b27'; c.fillRect(0, 0, 512, 560);
-      c.fillStyle = '#f3ede0'; c.fillRect(40, 40, 136, 136); c.fillStyle = '#2f2b27'; picto(c, a.icon, 54, 54, 108);
-      c.fillStyle = '#f3ede0'; c.font = `700 72px ${FONT}`; const big = Math.max(44, Math.min(72, (72 * 430) / c.measureText(a.name).width)); // 이름은 판의 너비에 맞춰 크게
-      if (a.near) this.haltBoard(c, a, back);
-      else {
-      let y = write(c, a.name, 40, 196, 432, big, 1) + 2; y = write(c, a.en, 40, y, 432, 38, 1, 500) + 12;
-      c.fillStyle = '#ffb27a'; write(c, a.sub, 40, y, 432, 32, 2, 500);
-      c.fillStyle = '#e0d8ca'; write(c, a.note, 40, 458, 432, 28, 2, 400);
+  private buildSigns() {
+    const k = level === 'low' ? 0.7 : 1.2, slabs: BufferGeometry[] = []; // 휴대폰에서는 그림 메모리를 늘리지 않는다
+    for (const a of markers) {
+      const [w, h] = SIZES[a.size].map((n) => n * CELL), m = at(a.x, a.y ?? 0, a.z, a.yaw), nx = Math.sin(a.yaw), nz = Math.cos(a.yaw);
+      slabs.push(new RoundedBoxGeometry(w, h, THICK, 2, 0.006).translate(0, 0.03 + h / 2, 0).applyMatrix4(m), new BoxGeometry(w - 0.06, 0.03, THICK - 0.04).toNonIndexed().translate(0, 0.015, 0).applyMatrix4(m)); // 받침은 판보다 작아 발과 바퀴가 걸리지 않는다
+      let mat: MeshBasicNodeMaterial | null = null;
+      for (const e of [1, -1]) { // 뒤에서 와도 읽을 수 있게 양면에 쓴다. 화살표는 판을 보고 선 사람에게 맞추므로 면마다 다르다
+        if (!mat || a.to) {
+          const el = document.createElement('canvas'); el.width = w * PX * k; el.height = h * PX * k; const c = el.getContext('2d')!; c.textBaseline = 'top'; c.scale(k, k);
+          if (a.to) guide(c, a, a.to.map((id) => { const b = buildings.find((q) => q.id === id)!, dx = b.at[0] - a.x, dz = b.at[1] - a.z; return { icon: id, name: b.name, en: EN[id], turn: Math.atan2(e * (dx * nz - dz * nx), -e * (dx * nx + dz * nz)) }; }));
+          else plate(c, a);
+          const t = new CanvasTexture(el); t.colorSpace = SRGBColorSpace; t.anisotropy = 8; mat = this.lit(t);
+        }
+        const face = new Mesh(new PlaneGeometry(w, h).translate(0, 0.03 + h / 2, THICK / 2 + 0.003).rotateY(e < 0 ? Math.PI : 0).applyMatrix4(m), mat); this.group.add(face);
       }
-      const t = new CanvasTexture(el); t.colorSpace = SRGBColorSpace; t.anisotropy = 8;
-      const m = this.lit(t);
-      const face = new Mesh(new PlaneGeometry(1.42, 1.553).translate(0, 0.92, 0.056), m);
-      if (back) face.rotation.y = Math.PI;
-      face.updateMatrix(); face.matrix.premultiply(a.m).decompose(face.position, face.quaternion, face.scale); this.group.add(face);
-      if (!a.near) { const twin = face.clone(); twin.rotateY(Math.PI); this.group.add(twin); } // 뒤에서 와도 읽을 수 있게 양면에 쓴다
     }
+    const body = new Mesh(mergeGeometries(slabs), outside('bronze') as Material); body.castShadow = body.receiveShadow = true; this.group.add(body);
     // 승강장 지붕에 매단 이름판의 양면
     for (const h of halts) {
       const el = document.createElement('canvas'); el.width = 1056; el.height = 152;
@@ -520,32 +505,6 @@ export class Island {
   }
   /** 안내판의 글자. 낮에는 하늘빛을 받고 밤에는 안에서 밝힌다. */
   private lit(t: CanvasTexture) { const m = new MeshBasicNodeMaterial(); m.colorNode = texture(t).rgb.mul(mix(U.sky.mul(0.5).add(U.sunColor.mul(0.1)), color('#ffe2bd').mul(0.6), U.night.mul(0.8))); return m; }
-  /** 정류장 안내판: 이름, 트램이 가는 쪽, 가까운 건물과 그 방향. 화살표는 판을 보고 선 사람에게 맞춘다. */
-  private haltBoard(c: CanvasRenderingContext2D, a: Sign, back: number) {
-    const PALE = '#f3ede0', e = a.m.elements, [nx, nz] = back ? [-e[8], -e[10]] : [e[8], e[10]];
-    let y = 42; c.fillStyle = PALE;
-    y = write(c, a.name, 196, y, 290, 54, 2, 700, 1.2);
-    y = write(c, a.en, 196, y + 4, 290, 26, 1, 500);
-    c.fillStyle = '#ffb27a'; write(c, a.sub, 40, 206, 300, 32, 1); c.textAlign = 'right'; write(c, a.way!, 472, 213, 160, 22, 1, 500); c.textAlign = 'left';
-    c.fillStyle = '#8b8378'; c.fillRect(40, 254, 432, 2);
-    y = 268;
-    for (const id of a.near!) {
-      const b = buildings.find((q) => q.id === id)!, dx = b.at[0] - e[12], dz = b.at[1] - e[14], ahead = -(dx * nx + dz * nz), right = dx * nz - dz * nx; // 보는 쪽은 판의 앞쪽(n)의 반대
-      c.fillStyle = PALE; picto(c, id, 40, y, 38); write(c, b.name, 92, y + 3, 190, 30, 1); c.textAlign = 'right'; write(c, EN[id], 424, y + 10, 190, 20, 1, 500); c.textAlign = 'left';
-      c.save(); c.translate(454, y + 19); c.rotate(Math.atan2(right, ahead)); c.beginPath(); for (const [u, v] of [[0, -17], [13, -2], [4, -2], [4, 16], [-4, 16], [-4, -2], [-13, -2]]) c.lineTo(u, v); c.fill(); c.restore();
-      y += 47;
-    }
-    c.fillStyle = '#ffb27a'; if (a.note) write(c, a.note, 40, 514, 432, 26, 1, 500);
-  }
-  /** 육교가 시작하는 자리의 안쪽 가장자리. 달려오는 사람을 본다. */
-  private passSign(s: number) { const l = inset(9), p = spot([...l, l[0]], s, 0), q = spot([...l, l[0]], s, inward * 4.3); return at(q.x, 0, q.z, Math.atan2(p.x - q.x, p.z - q.z)); }
-  /** 승강장 위의 안내판. a는 선로에서 멀어지는 쪽, l은 선로를 따르는 쪽 */
-  private haltSign(p: Platform, a: number, l: number) { const c = Math.cos(p.yaw), s = Math.sin(p.yaw); return at(p.x + a * c + l * s, PLAT.top, p.z - a * s + l * c, p.yaw - Math.PI / 2); }
-  /** 안내판은 건물 앞에 선 사람의 오른쪽 앞에서 그 사람을 본다. */
-  private signSpot(b: (typeof buildings)[number]) {
-    const y = (b.yaw * Math.PI) / 180, fx = -Math.sin(y), fz = -Math.cos(y), rx = -fz, rz = fx, d = 5, r = b.id === 'museum' ? -4.6 : 4.6; // 미술관은 오른쪽이 물 정원이다
-    return at(b.front[0] + fx * d + rx * r, 0, b.front[1] + fz * d + rz * r, y - 0.35 * Math.sign(r));
-  }
 
   /** 손님이 타고 오는 트램은 광장 쪽 승강장에 서는 북행이다. */
   private get mine() { return this.trams[tracks.indexOf(up)]; }

@@ -6,7 +6,8 @@ import { dB, floorOf, scene, type Place } from '../src/place.ts';
 import { EDGE, buildColliders, split, POST, through, buildSeating, doorY, buildHallWalls, buildTactile, buildWalls, buildWindows, drawSeat, floorAt, gait, LIP, hallOf, HALLS, isHall, lift, liftTop, lobbyBoxes, lobbySeats, callers, moveWithWalls, refugeOut, onLift, plan, ramp, restBenches, roomAt, routeOut, routeToSeat, rowZ, seatName, seats, seatsOf, seatStand, shutGates, swing, type Point } from '../src/plan.ts';
 
 import { deckAt, PASS, passes, quay, rails, rings, SHORE, SLOPE, strips } from '../src/bridge.ts';
-import { beside, buildings, CARS, crossing, crossings, down, groundAt, haltCrossings, halts, inPolygon, inSight, junctions, keepOnIsland, keepOutside, kerbs, landing, LANES, loop, medianAt, nearest, outdoorWalls, outline, paths, pick, platform, RAIL, restPads, rests, restSpot, road, ROAD, roadY, SIT, shuttleStops, slabs, spot, square, toTrack, tracks, up } from '../src/ground.ts';
+import { beside, buildings, CARS, crossing, crossings, down, groundAt, haltCrossings, halts, inPolygon, inset, inSight, junctions, keepOnIsland, keepOutside, kerbs, landing, LANES, loop, medianAt, nearest, outdoorWalls, outline, paths, pick, platform, RAIL, restPads, rests, restSpot, road, ROAD, roadY, SIT, shuttleStops, slabs, spot, square, toTrack, tracks, up } from '../src/ground.ts';
+import { AWAY, CELL, markers, SIZES, THICK } from '../src/markers.ts';
 import { findWay, tryWalk } from '../src/way.ts';
 import site from '../src/site.json' with { type: 'json' };
 import dotseom from '../src/dotseom.json' with { type: 'json' };
@@ -602,4 +603,22 @@ test('자리마다 들리는 소리의 종류나 크기가 다르다', () => {
   // 바닥
   const rug = plan.lobby.rug, bench = rests[0];
   for (const [want, x, y, z, room] of [['carpet', 0, 0, -20, 'hall'], ['carpet', (rug.x0 + rug.x1) / 2, 0, (rug.z0 + rug.z1) / 2, 'lobby'], ['stone', 4, 0, 7, 'lobby'], ['stone', 21, 0, -20, 'after'], ['paving', -20, 0, -14, 'refuge'], ['paving', square.x, 0, square.z, 'outside'], ['paving', bench.x, 0, bench.z, 'outside'], ['deck', mid[0], mid[1], mid[2], 'outside'], ['grass', -486, -2.3, 88, 'outside']] as const) assert.equal(floorOf(x, y, z, room), want, `${x}, ${z}의 바닥`);
+});
+
+test('표지: 크기 둘, 걷는 길과 찻길과 선로 밖, 쉴 자리와 떨어져 선다', () => {
+  assert.equal(markers.length, 18);
+  const walk = inset(9);
+  for (const a of markers) {
+    const name = `${a.name} (${a.x.toFixed(1)}, ${a.z.toFixed(1)})`, w = (SIZES[a.size][0] * CELL) / 2, c = Math.cos(a.yaw), s = Math.sin(a.yaw);
+    for (const u of [-w, 0, w]) for (const v of [-THICK / 2, THICK / 2]) {
+      const x = a.x + u * c + v * s, z = a.z - u * s + v * c;
+      assert.ok(inPolygon(x, z, outline), `${name}가 물에 선다`);
+      assert.ok(toTrack(x, z) > 1.7, `${name}가 선로에 닿는다`);
+      if (!a.y) assert.ok(nearest(x, z, road).d > ROAD.half + ROAD.walk && nearest(x, z, loop).d > ROAD.inner + ROAD.walk + AWAY - 0.1, `${name}가 찻길이나 그 보도에 선다`);
+      assert.ok(nearest(x, z, walk, true).d > 3 + AWAY - 0.1, `${name}가 둘레길을 막는다`);
+      if (a.name !== '중앙광장') for (const [l, wide] of paths) assert.ok(nearest(x, z, l).d > wide / 2 + AWAY - 0.1, `${name}가 걷는 길을 막는다`);
+      for (const b of outdoorWalls) assert.ok(x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1 || (a.y ?? 0) > b.y1, `${name}가 벽이나 의자에 박힌다`);
+      for (const r of rests) assert.ok(Math.hypot(x - r.x, z - r.z) > 3.5, `${name}가 쉴 자리를 가린다`);
+    }
+  }
 });
