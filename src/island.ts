@@ -100,6 +100,19 @@ function clipped(line: Line, w: number, free: (x: number, z: number) => number, 
   }
   const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3)); g.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2)); g.computeVertexNormals(); return g;
 }
+/** 평평한 넓은 면을 size m 바둑판으로 자른다. 수백 미터짜리 가는 삼각형은 깊이 셈이 어긋나, 위에 깐 포장이 보는 자리에 따라 가려진다. */
+function diced(g: BufferGeometry, size: number): BufferGeometry {
+  const p = plain(g).attributes.position, out: number[] = [];
+  const slice = (q: number[][], k: number, at: number, side: number) => q.flatMap((a, i) => {
+    const b = q[(i + 1) % q.length], da = (a[k] - at) * side, db = (b[k] - at) * side, r = da >= 0 ? [a] : [];
+    if (da >= 0 !== db >= 0) { const [s, e] = a[0] < b[0] || (a[0] === b[0] && a[1] < b[1]) ? [a, b] : [b, a], t = (at - s[k]) / (e[k] - s[k]), m = [0, 1].map((v) => s[v] + (e[v] - s[v]) * t); m[k] = at; r.push(m); }
+    return r;
+  });
+  const cells = (q: number[][], k: number) => { const v = q.map((c) => c[k] / size), all: number[][][] = []; for (let c = Math.floor(Math.min(...v)); c < Math.max(...v); c++) { const r = slice(slice(q, k, c * size, 1), k, (c + 1) * size, -1); if (r.length > 2) all.push(r); } return all; };
+  for (let i = 0; i < p.count; i += 3) for (const row of cells([0, 1, 2].map((k) => [p.getX(i + k), p.getZ(i + k)]), 0)) for (const q of cells(row, 1))
+    for (let k = 1; k + 1 < q.length; k++) for (const [x, z] of [q[0], q[k], q[k + 1]]) out.push(x, 0, z);
+  const f = new BufferGeometry(); f.setAttribute('position', new BufferAttribute(new Float32Array(out), 3)); f.computeVertexNormals(); return f;
+}
 /** 넓은 포장의 줄눈을 (x, z)에서 시작해 (ux, uz) 쪽으로 놓는다. */
 function grained(g: BufferGeometry, [x, z, ux, uz]: number[]): BufferGeometry {
   const f = plain(g), p = f.attributes.position, uv = new Float32Array(p.count * 2);
@@ -225,7 +238,7 @@ export class Island {
     const t = plan.wall / 2, foot: Line = [[-19 - t, 14 + t], [24 + t, 14 + t], [24 + t, 4.6 + t], [38.4 + t, 4.6 + t], [38.4 + t, -18 - t], [24 + t, -18 - t], [24 + t, -36 - t], [19 + t, -36 - t], [19 + t, -42 - t], [-19 - t, -42 - t]];
     this.mask(GROUND, foot);
     const turf = grassMaterial() as Material;
-    const grass = new Mesh(flat(outline, [foot]), grassMaterial(true));
+    const grass = new Mesh(diced(flat(outline, [foot]), 40), grassMaterial(true));
     grass.receiveShadow = true; this.group.add(grass);
     // 간선도로와 섬 안쪽 도로. 차선은 재질이 그리고, 빗물받이와 맨홀은 재질이 뚫은 자리에 모형을 끼운다.
     const H = ROAD.half, I = ROAD.inner, line = cut(road, 8), on = (k: string) => crossings.filter((c) => c.on === k).map((c) => [c.s, c.half]), main = on('road'), local = on('loop'), J = junctions;

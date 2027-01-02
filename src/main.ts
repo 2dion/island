@@ -417,6 +417,7 @@ async function stand() {
   $('cardButtons').querySelector('button')?.focus({ preventScroll: true });
 }
 $('readerClose').onclick = stand;
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && step === 'seated' && (!reader.hidden || looking) && !document.querySelector('dialog[open]')) stand(); });
 
 function finishWalk() { if (bench >= 0) getUp(); step = 'done'; back = roomAt(walker.pos) === 'lobby'; next = null; stage.cinema.setScreen('hall', null); stage.cinema.curtain(false, true); ticket = null; houseTo = 1; stage.cinema.showArrows(null); updateCard(); }
 let sitting = false, back = false; // back: 퇴장 통로를 지나 로비로 돌아왔다
@@ -548,6 +549,8 @@ for (const b of pad.querySelectorAll('button')) {
   b.oncontextmenu = (e) => e.preventDefault();
 }
 $('toText').onclick = () => { location.search = 'text'; };
+// 설정이 열려 있으면 Esc는 설정만 닫고, 글은 그대로 둔다.
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('menu').hidden && !document.querySelector('dialog[open]')) { closeMenu(); $('menuButton').focus(); e.stopImmediatePropagation(); } }, true);
 const quality = $<HTMLSelectElement>('quality');
 quality.value = chosen; quality.onchange = () => chooseQuality(quality.value);
 $('credits').textContent = `${site.source} 하늘과 재질 사진, 나무: Poly Haven, ambientCG (CC0). 그리기: three.js, marked (MIT). 글자: IBM Plex Sans KR, IBM Plex Mono (OFL). 소리: Joseph SARDIN, BigSoundBank.com (CC0), 음악은 이 섬을 위해 만듦. 건물은 실제 있는 건물이 아니라 새로 지어 본 것입니다.`;

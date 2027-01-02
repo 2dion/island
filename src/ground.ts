@@ -17,7 +17,7 @@ const fine = (() => {
 const every = (l: number[][], n: number) => l.filter((_, i) => i % n === 0 || i === l.length - 1);
 export const road = every(fine, 4);
 export { inPolygon, inset, nearest, offset, outline };
-export interface Place { id: string; name: string; topic: string; at: number[]; half: number[]; front: number[]; yaw: number; turn?: number } // turn: 모형을 세울 때 더 돌리는 각도(도)
+export interface Place { id: string; name: string; topic: string; at: number[]; half: number[]; front: number[]; door?: number[]; yaw: number; turn?: number } // door: 점자블록이 닿는 문(아레나는 가운데 기둥을 비켜 선 자리). turn: 모형을 세울 때 더 돌리는 각도(도)
 export const buildings: Place[] = places;
 
 export const EDGE = 2.2;   // 물가의 낮은 벽에서 떨어져 걷는 거리
