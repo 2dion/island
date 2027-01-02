@@ -31,6 +31,8 @@ function shoreline() {
 
 export class Opening {
   private t = 0;
+  /** 지금 몇 초째인지 */
+  get time() { return this.t; }
   private shore = shoreline();
   private stage: Stage;
   /** 그림자와 가까운 나무를 챙길 자리. 카메라는 너무 빨리 움직여 트램 둘레로 정한다. */
