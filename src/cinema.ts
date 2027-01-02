@@ -11,6 +11,7 @@ import { callers, doorY, buildSeating, buildTactile, buildWindows, floorAt, hall
 import { poster } from './poster';
 import { firstLines, meta, type nextOf, type Post } from './posts';
 import { FONT } from './type';
+import { letters, PROPOSAL } from './signs';
 
 type Draw = (c: CanvasRenderingContext2D, w: number, h: number) => void;
 
@@ -334,8 +335,24 @@ export class Cinema {
     if (mirror) { const c = mesh.clone(); mirror.add(c); }
   }
 
+  /** 바깥 이름의 세 가지 안 */
+  private nameSign(kind: string) {
+    const box = (w: number, h: number, d: number, x: number, y: number, z: number) => { const b = new Mesh(new BoxGeometry(w, h, d), outside('bronze') as Material); b.position.set(x, y, z); b.castShadow = true; this.group.add(b); };
+    const c = plan.canopies[0];
+    const small = () => { const e = letters('Cinematheque', 0.19, 0.012, '#f3ede0'); e.position.set(c.x0 + 0.35, c.y0 + 0.075, c.z1 + 0.002); this.group.add(e); };
+    if (kind === 'a') { // 정문 처마 위에 세운 글자
+      const n = letters('시네마테크', 1.3, 0.14, '#2b2622', 2.2, false, 0.2); n.position.set(-n.userData.width / 2, c.y1 + 0.24, c.z1 - 0.5); this.group.add(n);
+      box(n.userData.width + 0.1, 0.06, 0.06, 0, c.y1 + 0.13, c.z1 - 0.43); for (const x of [-3, -1, 1, 3]) box(0.05, 0.12, 0.05, x, c.y1 + 0.05, c.z1 - 0.43); small();
+    } else if (kind === 'b') { // 1관의 큰 벽 위쪽
+      const n = letters('시네마테크', 4.2, 0.25, '#f3ede0', 1.5, false, 0.5); n.position.set(-17.6, 21.6, 0.5); this.group.add(n); small();
+    } else { // 네 면에 이름을 쓴 기둥. 한 변 70 cm, 높이 일곱 칸
+      const [x, z] = [-7.95, 20.3], s = 0.7, h = s * 7; box(s, h, s, x, h / 2 + 0.03, z); box(s - 0.08, 0.03, s - 0.08, x, 0.015, z);
+      for (let i = 0; i < 4; i++) { const t = new Group(); t.position.set(x, 0, z); t.rotation.y = (i * Math.PI) / 2; const n = letters('시네마테크', 0.58, 0.02, '#f3ede0', 1.9, true); n.position.set(0, h - 0.72, s / 2); t.add(n); const e = letters('Cinematheque', 0.088, 0.008, '#f3ede0'); e.position.set(-e.userData.width / 2, 1.2, s / 2); t.add(e); this.group.add(t); }
+    }
+  }
   private buildBoards() {
     this.buildSigns();
+    if (PROPOSAL && PROPOSAL !== 'old') this.nameSign(PROPOSAL); else {
     // 정문 처마 위의 이름. 밤에는 스스로 빛난다.
     const name = new Panel(1024, 160);
     name.draw((c, w, h) => { c.clearRect(0, 0, w, h); c.fillStyle = '#fff'; c.textAlign = 'center'; write(c, '시네마테크', w / 2, 14, w, 124, 1); c.textAlign = 'left'; });
@@ -343,6 +360,7 @@ export class Cinema {
     nm.opacityNode = letters.a;
     const sign = new Mesh(new PlaneGeometry(9, 9 * 160 / 1024), nm); sign.position.set(-12, 5.3, 14.22); sign.renderOrder = 3; this.group.add(sign); // 바깥의 이름은 이것 하나만 둔다
     nm.colorNode = mix(color('#3a332c'), color('#ffe4bd').mul(1.7), U.night);
+    }
     const { schedule: s, posters: p, echo: e } = plan.boards, t = plan.wall / 2;
     this.board('lobby', this.schedule, s.x1 - s.x0, s.y1 - s.y0, (s.x0 + s.x1) / 2, (s.y0 + s.y1) / 2, t + 0.085, 0, 0.95);
     p.x.forEach((x, i) => this.board('lobby', this.posters[i], p.w, p.y1 - p.y0, x, (p.y0 + p.y1) / 2, t + 0.095, 0, 0.85));

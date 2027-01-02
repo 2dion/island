@@ -2,7 +2,7 @@
 import { tactileMesh } from './tactile.ts';
 import {
   InstancedMesh,
-  BufferAttribute, BufferGeometry, CanvasTexture, Group, Matrix4, Mesh, MeshBasicNodeMaterial,
+  BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Group, Matrix4, Mesh, MeshBasicNodeMaterial,
   Path, PlaneGeometry, Quaternion, Shape, ShapeGeometry, ShapeUtils, SphereGeometry, SRGBColorSpace, Vector2, Vector3, type Material
 } from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -25,6 +25,7 @@ import { level } from './quality';
 import site from './site.json';
 import { FONT } from './type';
 import { picto, type Picto } from './picto';
+import { CELL, guide, plate, PROPOSAL, PX, SIZES, type Size } from './signs';
 
 type Line = number[][];
 /** 안내판에 적는 영어 이름 */
@@ -456,7 +457,7 @@ export class Island {
     const set = (p: { x: number; y: number; z: number; side: number[]; on: number[] }) => { const X = new Vector3(...p.side).normalize(), Z = new Vector3(...p.on), Y = Z.clone().cross(X); if (Y.y < 0) { Y.negate(); Z.negate(); } return new Matrix4().makeBasis(X, Y, Z).setPosition(p.x, p.y, p.z); };
     const iron = [irons('road'), irons('loop')];
     if (level !== 'low') for (const [parts, all] of [[props.inlet, iron.flatMap((i) => i.inlets)], [props.manhole, iron.flatMap((i) => i.lids)]] as const) this.iron.push({ meshes: scatter(this.group, parts, all.map(set), look), parts, all: all.map((p) => ({ x: p.x, z: p.z, m: set(p) })) });
-    this.buildSigns(props.sign);
+    if (PROPOSAL && PROPOSAL !== 'old') this.raiseSigns(); else this.buildSigns(props.sign);
   }
   /** 가로수 띠를 따라 step마다 한 자리씩 */
   private kerbside(step: number, each: (x: number, z: number, ux: number, uz: number, i: number) => void) {
@@ -478,6 +479,44 @@ export class Island {
     scatter(this.group, props.signal, main, look, true); scatter(this.group, props.pedestrian, small, look, true);
   }
 
+  /** 기준에 맞춘 표지. 크기는 셋뿐이고, 자리는 아래의 규칙 셋으로만 정한다. */
+  private raiseSigns() {
+    const AWAY = 0.5, T = 0.1, side = CELL / 2; // 걷는 폭에서 비켜 서는 거리, 두께, 한 칸의 반
+    type Raised = { size: Size; name: string; en: string; icon: Picto; sub: string; note: string; m: Matrix4; to?: Picto[] };
+    const all: Raised[] = [
+      // 1. 건물: 벽에서 7 m 앞, 문의 가운데에서 오른쪽으로 5.6 m(여덟 칸). 벽과 나란하다.
+      ...buildings.filter((b) => b.id !== 'cinema').map((b) => ({ size: 'door' as Size, name: b.name, en: EN[b.id], icon: b.id as Picto, sub: b.topic, note: b.id === 'library' ? '문 앞에서 글을 읽을 수 있어요' : '지금은 바깥만 볼 수 있어요', m: this.doorSpot(b) })),
+      // 2. 갈림길: 승강장 끝과 광장 바닥의 고리 위
+      ...halts.flatMap((h, i) => [
+        { size: 'way' as Size, name: h.name, en: h.en, icon: 'tram' as Picto, sub: '북쪽으로 가는 트램', note: '', to: NEAR[i], m: this.haltSign(h.east, 1.0, -9.6 * h.end) },
+        { size: 'way' as Size, name: h.name, en: h.en, icon: 'tram' as Picto, sub: '남쪽으로 가는 트램', note: '', to: NEAR[i], m: this.haltSign(h.west, 1.0, 9.6 * h.end) }]),
+      { size: 'way', name: '중앙광장', en: 'Central Plaza', icon: 'square', sub: '가고 싶은 곳을 고르세요', note: '', to: buildings.map((b) => b.id as Picto), m: at(square.x - 21.9 * Math.SQRT1_2, 0, square.z - 21.9 * Math.SQRT1_2, Math.PI / 4) },
+      // 3. 길가: 걷는 폭의 끝에서 50 cm 밖
+      ...shuttleStops.map((s, i) => { const e = i ? -1 : 1, p = spot(loop, s + (i === 2 ? -5 : 5), e * (ROAD.inner + ROAD.walk + AWAY + T / 2)); return { size: 'small' as Size, name: '무인 셔틀', en: 'Driverless Shuttle', icon: 'shuttle' as Picto, sub: '두 정류장과 여객 터미널', note: '', m: at(p.x, 0, p.z, Math.atan2(-e * p.uz, e * p.ux)) }; }),
+      ...passes.map(([a, , b], i) => { const l = inset(9), s = i ? b : a, p = spot([...l, l[0]], s, 0), q = spot([...l, l[0]], s, inward * (3 + AWAY + side)); return { size: 'small' as Size, name: '둘레길', en: 'Island Loop', icon: 'walk' as Picto, sub: '한 바퀴 3.3 km, 붉은 길은 달리는 길', note: '', m: at(q.x, 0, q.z, Math.atan2(p.ux, p.uz)) }; }),
+      { size: 'small', name: '보도교', en: 'Footbridge', icon: 'bridge', sub: '건너편 물가 광장까지', note: '', m: at(-249.5, 0, 136.2 - AWAY - side, Math.PI / 2) }];
+    const k = level === 'low' ? 0.7 : 1.2;
+    for (const a of all) {
+      const [w, h] = SIZES[a.size].map((n) => n * CELL), e = a.m.elements;
+      for (const [x, y, t, up] of [[w, h, T, 0.03 + h / 2], [w - 0.06, 0.03, T - 0.04, 0.015]]) { const b = new Mesh(new BoxGeometry(x, y, t).translate(0, up, 0), outside('bronze') as Material); b.applyMatrix4(a.m); b.castShadow = b.receiveShadow = true; this.group.add(b); }
+      for (const back of [0, 1]) {
+        const el = document.createElement('canvas'); el.width = w * PX * k; el.height = h * PX * k; const c = el.getContext('2d')!; c.textBaseline = 'top'; c.scale(k, k);
+        const [nx, nz] = back ? [-e[8], -e[10]] : [e[8], e[10]];
+        if (a.to) guide(c, a, a.to.map((id) => { const b = buildings.find((q) => q.id === id)!, dx = b.at[0] - e[12], dz = b.at[1] - e[14]; return { icon: id, name: b.name, en: EN[id], turn: Math.atan2(dx * nz - dz * nx, -(dx * nx + dz * nz)) }; }));
+        else plate(c, a.size, a);
+        if (!back) ((window as any).faces ??= []).push(el);
+        const t = new CanvasTexture(el); t.colorSpace = SRGBColorSpace; t.anisotropy = 8;
+        const face = new Mesh(new PlaneGeometry(w, h).translate(0, 0.03 + h / 2, T / 2 + 0.003), this.lit(t)); if (back) face.rotation.y = Math.PI;
+        face.updateMatrix(); face.matrix.premultiply(a.m).decompose(face.position, face.quaternion, face.scale); this.group.add(face);
+      }
+    }
+    (window as any).signSpots = all.map((a) => [a.name, a.size, a.m.elements[12], a.m.elements[14], Math.atan2(a.m.elements[8], a.m.elements[10])]);
+  }
+  private doorSpot(b: (typeof buildings)[number]) {
+    const y = (b.yaw * Math.PI) / 180, fx = -Math.sin(y), fz = -Math.cos(y), rx = -fz, rz = fx, r = (b.id === 'museum' ? -5.6 : 5.6) + (b.id === 'wellness' ? -17 : 0); // 미술관은 오른쪽이 물이라 왼쪽, 웰니스 센터의 문은 건물 가운데에서 동쪽으로 17 m
+    const dx = b.front[0] - b.at[0], dz = b.front[1] - b.at[1], turned = Math.abs(fx) > 0.5, face = turned ? b.half[0] : b.half[1], d = Math.abs(dx * fx + dz * fz) - face - 7;
+    return at(b.front[0] + fx * d + rx * r, 0, b.front[1] + fz * d + rz * r, y);
+  }
   private buildSigns(sign: Part[]) {
     const all = [...buildings.filter((b) => b.id !== 'cinema').map((b) => ({ name: b.name, en: EN[b.id], icon: b.id as Picto, sub: b.topic, note: b.id === 'library' ? '문 앞에서 글을 읽을 수 있어요' : '지금은 바깥만 볼 수 있어요', m: this.signSpot(b) })),
       ...halts.flatMap((h, i) => [
