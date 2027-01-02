@@ -12,7 +12,7 @@ const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=sw
 const page = await browser.newPage({ viewport: { width: Number(process.env.W ?? 960), height: Number(process.env.H ?? 600) } });
 page.on('pageerror', (e) => console.log('오류', e.message));
 page.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !m.text().includes('GPU stall')) console.log(m.type(), m.text().slice(0, 600)); });
-await page.goto(`${process.env.SITE ?? `http://127.0.0.1:${port}/`}?gl&skip&photo&q=${process.env.Q ?? 'high'}`);
+await page.goto(`${process.env.SITE ?? `http://127.0.0.1:${port}/`}?gl&skip&photo&q=${process.env.Q ?? 'high'}${process.env.ADD ?? ''}`);
 await page.waitForSelector('body[data-photo]', { timeout: 100000 });
 for (const shot of process.argv.slice(2)) {
   const [name, when, at] = shot.split(':');

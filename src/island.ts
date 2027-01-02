@@ -27,6 +27,7 @@ import site from './site.json';
 import { FONT } from './type';
 import { picto } from './picto';
 import { guide, plate, PX } from './signs';
+import { PROPOSAL, raiseNames } from './names';
 import { CELL, EN, markers, SIZES, THICK } from './markers';
 
 type Line = number[][];
@@ -478,7 +479,9 @@ export class Island {
 
   private buildSigns() {
     const k = level === 'low' ? 0.7 : 1.2, slabs: BufferGeometry[] = []; // 휴대폰에서는 그림 메모리를 늘리지 않는다
+    if (PROPOSAL) raiseNames(this.group);
     for (const a of markers) {
+      if (PROPOSAL === 'c' && buildings.some((b) => b.name === a.name)) continue; // 기둥이 이름 표지를 대신한다
       const [w, h] = SIZES[a.size].map((n) => n * CELL), m = at(a.x, a.y ?? 0, a.z, a.yaw), nx = Math.sin(a.yaw), nz = Math.cos(a.yaw);
       slabs.push(new RoundedBoxGeometry(w, h, THICK, 2, 0.006).translate(0, 0.03 + h / 2, 0).applyMatrix4(m), new BoxGeometry(w - 0.06, 0.03, THICK - 0.04).toNonIndexed().translate(0, 0.015, 0).applyMatrix4(m)); // 받침은 판보다 작아 발과 바퀴가 걸리지 않는다
       let mat: MeshBasicNodeMaterial | null = null;
