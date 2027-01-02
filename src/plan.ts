@@ -79,7 +79,7 @@ export function buildWindows(): Box[] {
 export type HallId = 'hall' | 'hall2';
 export const HALLS: HallId[] = ['hall', 'hall2'];
 export const isHall = (r: string): r is HallId => r === 'hall' || r === 'hall2';
-type Hall = (typeof data.halls)['hall'];
+type Hall = Omit<(typeof data.halls)['hall'], 'edge'>;
 export const hallOf = (h: HallId): Hall => data.halls[h];
 const L = data.lift;
 /** 뒤쪽 휠체어석으로 오르는 승강기의 바닥 높이. 탄 사람과 함께 움직인다. */
@@ -102,7 +102,9 @@ const deck = (h: HallId, x: number) => h === 'hall' && x < L.x1;
 
 export const tierY = (i: number, h: HallId = 'hall') => i * hallOf(h).rise;
 export const rowZ = (i: number, h: HallId = 'hall') => hallOf(h).z0 + i * hallOf(h).depth;
-/** 1관의 동쪽에는 옆 통로가 없어 첫 줄부터 벽까지 객석이다 */
+/** 1관의 동쪽(출구 쪽)에는 아래로 지나는 옆 통로가 없어 첫 줄부터 벽까지 단이 오른다. 벽을 따라서는 EDGE 너비의 계단이 난다. */
+export const EDGE = data.halls.hall.edge;
+const onEdge = (h: HallId, u: number) => h === 'hall' && u > EDGE[0];
 const full = (S: Hall, side: number) => S === (data.halls.hall as Hall) && side > 0;
 const reachOf = (S: Hall, i: number, side: number) => (i >= S.wideFrom || full(S, side) ? S.wide : S.narrow);
 export interface Seat { hall: HallId; row: number; n: number; x: number; y: number; z: number; bay: boolean; rear?: boolean }
@@ -115,7 +117,7 @@ export const seats: Seat[] = HALLS.flatMap((h) => {
       const n = Math.floor((to - from) / S.pitch + 1e-6) - less, pad = (to - from - n * S.pitch) / 2;
       for (let k = 0; k < n; k++) xs.push({ x: from + pad + (k + 0.5) * S.pitch, bay: false });
     };
-    const [west, east] = [-1, 1].map((e) => { const r = reachOf(S, i, e); return r - (r > S.narrow ? 0.1 : 0.25); });
+    const [west, east] = [-1, 1].map((e) => { const r = reachOf(S, i, e); return h === 'hall' && e > 0 ? EDGE[0] : r - (r > S.narrow ? 0.8 : 0.25); }); // 서쪽 뒷줄도 벽에서 한 자리를 비운다
     if (h === 'hall' && i === L.row) { // 승강기로 오르는 휠체어 자리 둘과 함께 온 사람의 자리
       L.bays.forEach((x, k) => xs.push({ x, bay: true, rear: true }, { x: L.with[k], bay: false, rear: true }));
       fill(L.x1 + 0.12, -a1);
@@ -189,7 +191,7 @@ export function floorAt(x: number, z: number, y = 0): number {
   let i = Math.min(S.rows - 1, Math.floor((z - S.z0) / S.depth));
   if (u > S.narrow && !full(S, x - S.cx) && (i < S.wideFrom || y < 1.5)) return 0;
   if (deck(h, x) && i > L.row && i < L.row + L.rows) i = L.row;
-  const step = i > 0 && z < rowZ(S.rows, h) && u > S.aisle[0] && u < S.aisle[1] && z - rowZ(i, h) < S.half;
+  const step = i > 0 && z < rowZ(S.rows, h) && ((u > S.aisle[0] && u < S.aisle[1]) || onEdge(h, x - S.cx)) && z - rowZ(i, h) < S.half;
   return tierY(i, h) - (step ? S.rise / 2 : 0);
 }
 
@@ -204,9 +206,9 @@ export function buildSeating(h: HallId) {
       if (i === L.row) steps.push({ ...X(-r, -west), y0, y1, z0, z1: L.z0 }, { ...X(-r, L.x0), y0, y1, z0: L.z0, z1: rowZ(i + L.rows, h) });
       if (i === L.row + L.rows) steps.push({ ...X(-r, -west), y0: tierY(L.row), y1, z0, z1 });
     }
-    for (const [p, q] of [[-west, -a1], [-a0, a0], [a1, east]]) if (q - p > 0.01) steps.push({ ...X(p, q), y0, y1, z0, z1 });
-    for (const s of [-1, 1])
-      steps.push({ ...X(s * a0, s * a1), y0, y1: y1 - S.rise / 2, z0, z1: z0 + S.half, half: true }, { ...X(s * a0, s * a1), y0: y1 - S.rise / 2, y1, z0: z0 + S.half, z1 });
+    for (const [p, q] of [[-west, -a1], [-a0, a0], [a1, h === 'hall' ? EDGE[0] : east]]) if (q - p > 0.01) steps.push({ ...X(p, q), y0, y1, z0, z1 });
+    for (const [p, q] of [[-a1, -a0], [a0, a1], ...(h === 'hall' ? [EDGE] : [])])
+      steps.push({ ...X(p, q), y0, y1: y1 - S.rise / 2, z0, z1: z0 + S.half, half: true }, { ...X(p, q), y0: y1 - S.rise / 2, y1, z0: z0 + S.half, z1 });
   }
   // 옆 통로와 객석 사이의 벽. 앞줄에서는 난간, 1관 뒷줄 밑에서는 통로의 벽이 된다.
   const guards: (Box & { under?: boolean; front?: boolean; shaft?: boolean; rake?: boolean })[] = [], t = 0.12;
@@ -268,13 +270,13 @@ export function swing(d: (typeof data.doors)[number]): number {
 export const seatStand = (s: Seat): Point => ({ x: s.x, z: s.z - 0.43, y: s.y });
 /** 승강기에 타서 서는 곳 */
 export const LIFT = [(L.x0 + L.x1) / 2, (L.z0 + L.z1) / 2 - 0.05];
-function climb(s: Seat): number[][] {
+function climb(s: Seat, out = false): number[][] { // out: 나갈 때. 출구 쪽 자리에서는 벽을 따라 난 계단이 가깝다
   const at = seatStand(s), S = hallOf(s.hall), [a0, a1] = S.aisle, front = S.z0 - 1.5;
   if (s.rear) { // 승강기에서 내려 뒤에서 휠체어 자리로 들어간다
     const bay = L.bays.reduce((a, b) => (Math.abs(b - s.x) < Math.abs(a - s.x) ? b : a));
     return [[-S.side[0], LIFT[1]], LIFT, [-S.side[0], LIFT[1]], [bay, L.z0 - 0.5], [bay, at.z], ...(s.bay ? [] : [[at.x, at.z]])];
   }
-  const a = S.cx + ((a0 + a1) / 2) * (s.x < S.cx ? -1 : 1);
+  const a = out && s.hall === 'hall' && s.x > (a1 + EDGE[0]) / 2 ? (EDGE[0] + EDGE[1] - 0.16) / 2 : S.cx + ((a0 + a1) / 2) * (s.x < S.cx ? -1 : 1);
   return s.row ? [[a, front], [a, at.z], [at.x, at.z]] : [[at.x, front], [at.x, at.z]];
 }
 /** 로비에서 자리까지. from은 표를 받은 곳(키오스크 앞)이다. */
@@ -286,8 +288,8 @@ export function routeToSeat(s: Seat, from: number[] = [data.kioskStand.x, data.k
 }
 export function routeOut(s: Seat): number[][] {
   const d = door(s.hall === 'hall' ? 'after' : 'after2'), S = hallOf(s.hall), front = S.z0 - 1.5, c = through(d), end = [[21.4, c], [21.5, -1.5], [21.5, 1.6], [18.6, 4.2]];
-  if (s.hall === 'hall2') return [...climb(s).reverse(), [S.cx - S.side[0], front], [S.cx - S.side[0], c], ...end];
-  return [...climb(s).reverse(), ...(s.rear ? [[-S.side[0], front]] : []), [S.side[1], front], [S.side[1], c], ...end];
+  if (s.hall === 'hall2') return [...climb(s, true).reverse(), [S.cx - S.side[0], front], [S.cx - S.side[0], c], ...end];
+  return [...climb(s, true).reverse(), ...(s.rear ? [[-S.side[0], front]] : []), [S.side[1], front], [S.side[1], c], ...end];
 }
 
 /** 퇴장 통로의 긴 의자와 그 앞의 벽 */

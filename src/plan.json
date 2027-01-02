@@ -30,7 +30,7 @@
   "halls": {
     "hall": {
       "cx": 0, "pitch": 0.62, "rows": 18, "z0": -24, "depth": 1.2, "rise": 0.5, "rear": -0.2,
-      "wide": 18.8, "narrow": 15.6, "wideFrom": 7, "aisle": [11, 12.2], "half": 0.3, "headroom": 2.9,
+      "wide": 18.8, "narrow": 15.6, "wideFrom": 7, "edge": [17.4, 18.8], "aisle": [11, 12.2], "half": 0.3, "headroom": 2.9,
       "bay": { "count": 8, "w": 0.95 }, "eye": 1.2, "side": [16.5, 17.2],
       "screen": { "z": -41.6, "w": 32, "h": 22.4, "y": 1.4 }, "port": { "y": 14.85, "z": -0.6 },
       "panel": { "z0": -36.5, "z1": -3, "step": 3, "w": 2.5, "top": 12.2 }

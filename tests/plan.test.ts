@@ -3,7 +3,7 @@ import { tactile } from '../src/tactile.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { dB, floorOf, scene, type Place } from '../src/place.ts';
-import { buildColliders, split, POST, through, buildSeating, doorY, buildHallWalls, buildTactile, buildWalls, buildWindows, drawSeat, floorAt, gait, LIP, hallOf, HALLS, isHall, lift, liftTop, lobbyBoxes, lobbySeats, callers, moveWithWalls, refugeOut, onLift, plan, ramp, restBenches, roomAt, routeOut, routeToSeat, rowZ, seatName, seats, seatsOf, seatStand, shutGates, swing, type Point } from '../src/plan.ts';
+import { EDGE, buildColliders, split, POST, through, buildSeating, doorY, buildHallWalls, buildTactile, buildWalls, buildWindows, drawSeat, floorAt, gait, LIP, hallOf, HALLS, isHall, lift, liftTop, lobbyBoxes, lobbySeats, callers, moveWithWalls, refugeOut, onLift, plan, ramp, restBenches, roomAt, routeOut, routeToSeat, rowZ, seatName, seats, seatsOf, seatStand, shutGates, swing, type Point } from '../src/plan.ts';
 
 import { deckAt, PASS, passes, quay, rails, rings, SHORE, SLOPE, strips } from '../src/bridge.ts';
 import { beside, buildings, CARS, crossing, crossings, down, groundAt, haltCrossings, halts, inPolygon, inSight, junctions, keepOnIsland, keepOutside, kerbs, landing, LANES, loop, medianAt, nearest, outdoorWalls, outline, paths, pick, platform, RAIL, restPads, rests, restSpot, road, ROAD, roadY, SIT, shuttleStops, slabs, spot, square, toTrack, tracks, up } from '../src/ground.ts';
@@ -374,7 +374,10 @@ test('비상구가 흩어져 있고, 승강기가 입장하는 길을 막지 않
   const corner = (d: (typeof outs)[number]) => { const [x, z] = d.axis === 'x' ? [d.at, d.c] : [d.c, d.at]; return `${x < 0 ? '왼' : '오른'}쪽 ${z < (r.z0 + r.z1) / 2 ? '앞' : '뒤'}`; };
   assert.equal(new Set(outs.map(corner)).size, 3, '출구가 한쪽에 몰려 있다');
   const S = hallOf('hall'), inner = plan.lift.x0 - 0.05, solid = buildColliders();
-  // 동쪽에는 옆 통로가 없어 첫 줄부터 벽까지 객석이다. 가장 먼 자리에서도 출구까지 50 m 안이다(건축법 시행령 제34조, 내화구조)
+  // 동쪽 벽을 따라 난 계단: 벽의 흡음 패널(16 cm)을 빼고도 1.2 m가 남고, 맨 뒷줄에서 앞까지 막힘없이 걷는다
+  assert.ok(EDGE[1] - 0.16 - EDGE[0] >= 1.2, '출구 쪽 벽의 통로가 좁다'); assert.ok(Math.max(...seatsOf('hall').map((s) => s.x)) + 0.31 <= EDGE[0], '좌석이 통로에 걸린다');
+  let edge: Point = { x: 18, z: -2.5, y: 8.5 }; for (let k = 0; k < 400; k++) edge = moveWithWalls(edge, 0, -0.1, solid); assert.ok(edge.z < S.z0 - 1 && Math.abs(edge.y!) < 0.01, `옆 계단이 막혔다 (${edge.z})`);
+  // 동쪽에는 아래로 지나는 옆 통로가 없다. 가장 먼 자리에서도 출구까지 50 m 안이다(건축법 시행령 제34조, 내화구조)
   const east = buildSeating('hall'); assert.ok(!east.guards.some((g) => g.x0 > 0)); assert.ok(seatsOf('hall').every((s) => s.x < hallOf('hall').wide));
   const front = S.z0 - 1.5, mid = (S.aisle[0] + S.aisle[1]) / 2, exit = plan.doors.find((d) => d.id === 'after')!; // 양쪽 앞문은 같은 자리라 가까운 쪽 하나만 잰다
   for (const s of seatsOf('hall').filter((q) => !q.rear)) { const d = Math.abs(Math.abs(s.x) - mid) + (s.z - front) + (S.side[1] - mid) + (front - exit.c) + (exit.at - S.side[1]); assert.ok(d < 50, `${seatName(s)}에서 출구까지 ${d.toFixed(1)} m`); }

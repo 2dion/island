@@ -340,7 +340,8 @@ def hall(k):
         H.box(max(s['x0'], -lim), min(s['x1'], lim), s['y0'], s['y1'], s['z0'], s['z1'], 'carpet', 'bsew')
         if s.get('half'):     # 세로 계단의 디딤판 옆면과 발밑 조명
             top = s['y1'] + Q['rise'] / 2
-            H.rect('x', s['x0'], s['z0'], s['z1'], s['y1'], top, 'carpet', 1); H.rect('x', s['x1'], s['z0'], s['z1'], s['y1'], top, 'carpet', -1)
+            H.rect('x', s['x0'], s['z0'], s['z1'], s['y1'], top, 'carpet', 1)
+            if s['x1'] < W1 - .01: H.rect('x', s['x1'], s['z0'], s['z1'], s['y1'], top, 'carpet', -1)
             H.rect('z', s['z0'] - .004, s['x0'] + .08, s['x1'] - .08, s['y1'] - .06, s['y1'] - .04, 'lamp', -1)
     for s in (-1, 1):       # 객석 옆의 벽: 단마다 꺾지 않고 앞에서 뒤까지 비탈 하나로 잇는다
         R = [g for g in D2['guards'] if g.get('rake') and (g['x0'] + g['x1']) * s > 0]
