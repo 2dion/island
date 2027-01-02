@@ -130,8 +130,10 @@ def pair(m, s, z, y=.756):
     for p, q in ((a, b), (b, c), (c, d)): cyl(m, p, q, .012, 'tramrail', 8)
 def strap(m, x, z):
     m.beam((x, 2.13, z), (x, 1.98, z), .03, .012, 'tramorange')
-    ring = [Vector((x, 1.925 + .055 * math.cos(i * math.tau / 12), z + .055 * math.sin(i * math.tau / 12))) for i in range(12)]
-    for i in range(12): cyl(m, ring[i], ring[(i + 1) % 12], .011, 'tramorange', 6, False)
+    # 이어진 고리 하나. 짧은 원통을 이으면 마디의 바깥쪽이 벌어져 끊겨 보인다.
+    N, K = 18, 6; c, e, r = Vector((x, 1.925, z)), lambda i: Vector((0, math.cos(i * math.tau / N), math.sin(i * math.tau / N))), lambda i, k: e(i) * math.cos(k * math.tau / K) + Vector((math.sin(k * math.tau / K), 0, 0))
+    for i in range(N):
+        for k in range(K): q = ((i, k), (i, k + 1), (i + 1, k + 1), (i + 1, k)); face(m, [c + e(a) * .055 + r(a, b) * .011 for a, b in q], [r(a, b) for a, b in q], 'tramorange')
 def rail(m, x, z0, z1):
     cyl(m, (x, 2.13, z0), (x, 2.13, z1), .016, 'tramrail', 10)
     for z in (z0, z1): cyl(m, (x, 2.13, z), (x, 2.75, z), .016, 'tramrail', 10, False)
