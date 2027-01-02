@@ -87,6 +87,8 @@ export const lift = { y: 0, going: false, open: [0, 0] }; // going: 문을 닫�
 export const liftTop = L.row * data.halls.hall.rise;
 export const onLift = (p: Point) => p.x > L.x0 && p.x < L.x1 && p.z > L.z0 && p.z < L.z1;
 /** 승강기의 아래층 문(통로 쪽)과 위층 문(휠체어석 쪽). 둘 다 서쪽으로 난다. 바닥이 그 층에 와 있지 않으면 잠겨서 지나갈 수 없다. */
+/** 승강기를 부르는 단추의 자리. turn은 벽에서 사람 쪽(-z)을 돌린 각이다. */
+export const callers = [{ x: L.x0, y: 1, z: L.z1 + 0.42, turn: Math.PI / 2 }, { x: L.x0 - 0.45, y: liftTop + 1, z: data.halls.hall.z0 + (L.row + L.rows) * data.halls.hall.depth - 0.12, turn: 0 }];
 export const liftGates: Box[] = [0, liftTop].map((y) => ({ x0: L.x0, x1: L.x0 + 0.1, y0: y, y1: y + 1.1, z0: L.z0, z1: L.z1 }));
 /** 잠긴 문들. 층의 문과, 바닥에 붙어 함께 오르내리는 칸의 문이 함께 움직이고, 바닥이 그 층에 멈춰 있을 때만 열린다. */
 export const shutGates = (): Box[] => {
@@ -291,11 +293,26 @@ export function routeOut(s: Seat): number[][] {
 /** 퇴장 통로의 긴 의자와 그 앞의 벽 */
 export const restBenches = data.benches.filter((b) => b.x0 > 20).map((b) => ({ x: (b.x0 + b.x1) / 2, z: (b.z0 + b.z1) / 2 }));
 
+/** 로비에서 앉는 자리: 카페 의자, 소파, 긴 의자. wheel은 의자를 빼 둔 탁자 앞의 휠체어 자리다. yaw는 앉아서 보는 쪽, out은 일어서는 곳 */
+export interface LobbySeat { x: number; z: number; yaw: number; out: number[]; wheel: boolean }
+export const lobbySeats: LobbySeat[] = (() => {
+  const Q = data.lobby, out: LobbySeat[] = [], E = -Math.PI / 2;
+  Q.tables.forEach(([x, z], i) => {
+    const w = Q.wheel.includes(i); out.push({ x: x - 0.74, z, yaw: E, out: w ? [x - 0.74, z] : [x - 1.34, z], wheel: w }, { x: x + 0.74, z, yaw: -E, out: [x + 1.34, z], wheel: false });
+  });
+  for (const [x, z, deg, w, n] of Q.sofas) {
+    const a = (deg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+    for (let i = 0; i < n; i++) { const u = ((w - 0.36) / n) * (i - (n - 1) / 2), at = (d: number) => [x + u * c + d * s, z - u * s + d * c], [px, pz] = at(-0.08); out.push({ x: px, z: pz, yaw: a, out: at(-0.78), wheel: false }); }
+  }
+  for (const b of data.benches.filter((q) => q.x0 < 20)) for (const k of [0.27, 0.73]) { const x = b.x0 + (b.x1 - b.x0) * k; out.push({ x, z: (b.z0 + b.z1) / 2, yaw: 0, out: [x, b.z0 - 0.34], wheel: false }); }
+  return out;
+})();
+
 /** 로비에 놓은 것이 바닥을 차지하는 자리: 카페, 원탁과 의자, 소파, 전시, 화분, 읽는 등 */
 export function lobbyBoxes(): Box[] {
   const Q = data.lobby, C = Q.cafe, round = (r: number, h: number) => ([x, z]: number[]): Box => ({ x0: x - r, x1: x + r, y0: 0, y1: h, z0: z - r, z1: z + r });
   return [
-    { x0: C.x0, x1: 23.8, y0: 0, y1: 1.1, z0: C.z0, z1: C.z1 }, ...Q.tables.map(([x, z]) => ({ x0: x - 1, x1: x + 1, y0: 0, y1: 0.9, z0: z - 0.38, z1: z + 0.38 })),
+    { x0: C.x0, x1: 23.8, y0: 0, y1: 1.1, z0: C.z0, z1: C.z1 }, ...Q.tables.map(([x, z], i) => ({ x0: x - (Q.wheel.includes(i) ? 0.38 : 1), x1: x + 1, y0: 0, y1: 0.9, z0: z - 0.38, z1: z + 0.38 })),
     ...Q.sofas.map(([x, z, a, w]): Box => { const [u, v] = a % 180 ? [0.44, w / 2] : [w / 2, 0.44]; return { x0: x - u, x1: x + u, y0: 0, y1: 0.8, z0: z - v, z1: z + v }; }),
     { x0: Q.low[0] - 0.7, x1: Q.low[0] + 0.7, y0: 0, y1: 0.4, z0: Q.low[1] - 0.32, z1: Q.low[1] + 0.32 }, { ...Q.set, y0: 0, y1: 1.9 }, ...Q.plants.map(round(0.3, 2)), ...Q.reading.map(round(0.15, 1.7)),
   ];

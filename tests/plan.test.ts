@@ -2,7 +2,7 @@ import { CUE, flightAt } from '../src/flight.ts';
 import { tactile } from '../src/tactile.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildColliders, split, POST, through, buildSeating, doorY, buildHallWalls, buildTactile, buildWalls, buildWindows, drawSeat, floorAt, gait, LIP, hallOf, HALLS, isHall, lift, liftTop, lobbyBoxes, moveWithWalls, refugeOut, onLift, plan, ramp, restBenches, roomAt, routeOut, routeToSeat, rowZ, seatName, seats, seatsOf, seatStand, shutGates, swing, type Point } from '../src/plan.ts';
+import { buildColliders, split, POST, through, buildSeating, doorY, buildHallWalls, buildTactile, buildWalls, buildWindows, drawSeat, floorAt, gait, LIP, hallOf, HALLS, isHall, lift, liftTop, lobbyBoxes, lobbySeats, callers, moveWithWalls, refugeOut, onLift, plan, ramp, restBenches, roomAt, routeOut, routeToSeat, rowZ, seatName, seats, seatsOf, seatStand, shutGates, swing, type Point } from '../src/plan.ts';
 
 import { deckAt, PASS, passes, quay, rails, rings, SHORE, SLOPE, strips } from '../src/bridge.ts';
 import { beside, buildings, CARS, crossing, crossings, down, groundAt, haltCrossings, halts, inPolygon, inSight, junctions, keepOnIsland, keepOutside, kerbs, landing, LANES, loop, medianAt, nearest, outdoorWalls, outline, paths, pick, platform, RAIL, restPads, rests, restSpot, road, ROAD, roadY, SIT, shuttleStops, slabs, spot, square, toTrack, tracks, up } from '../src/ground.ts';
@@ -174,6 +174,16 @@ test('키오스크가 오늘의 상영 바로 아래에 있고, 올라와도 화
   const b = plan.boards.schedule;
   for (const k of plan.kiosks) { assert.ok(k.x - 0.22 > b.x0 && k.x + 0.22 < b.x1); assert.ok(1.42 + 0.35 < b.y0 - 0.3); // 몸통 1.42 m에 0.35 m 올라온다
     for (const q of [...lobbyBoxes(), ...plan.benches, { x0: plan.projector.x - 0.42, x1: 5.1, z0: 0, z1: 1.5 }]) assert.ok(q.x0 > k.x + 0.75 || q.x1 < k.x - 0.75 || q.z0 > k.z + 2.2 || q.z1 < 0, '휠체어로 다가갈 자리가 좁다'); }
+});
+
+test('로비의 의자마다 앉았다 일어설 자리가 트여 있고, 휠체어 자리는 비어 있고, 카페 카운터는 창 사이의 벽에 닿는다', () => {
+  const solid = buildColliders(), blocked = (x: number, z: number, r: number) => solid.find((b) => b.y0 < 1 && x > b.x0 - r && x < b.x1 + r && z > b.z0 - r && z < b.z1 + r);
+  assert.ok(lobbySeats.length >= 20 && lobbySeats.filter((s) => s.wheel).length >= 3);
+  for (const s of lobbySeats) {
+    assert.ok(!blocked(s.out[0], s.out[1], 0.29), `(${s.out})에서 일어설 수 없다`); if (s.wheel) assert.ok(!blocked(s.x - 0.05, s.z, 0.3), '휠체어 자리가 막혔다');
+  }
+  const c = plan.lobby.cafe, w = plan.windows[0], i = w.c.findIndex((x) => x > c.x0); assert.ok(c.x0 - 0.06 > w.c[i - 1] + w.w / 2 && c.x1 + 0.04 < w.c[i] - w.w / 2, '카운터가 창을 가린다');
+  for (const b of callers) assert.ok(b.y % 3.5 >= 0.8 && b.y % 3.5 <= 1.2, '부르는 단추에 앉아서 닿지 않는다');
 });
 
 test('안내 길의 끝과 다음 시작이 이어진다', () => {

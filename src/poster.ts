@@ -1,12 +1,13 @@
-// 글 제목으로 새로 그리는 포스터. 실제 영화의 포스터나 장면을 쓰지 않는다. 같은 글은 어디에서나 같은 그림이 된다.
+// 글마다 새로 그리는 포스터. 그림은 본문을 읽고 그린 것(arts.ts)을 쓰고, 아직 없는 글에는 무늬를 넣는다. 실제 영화의 포스터나 장면을 쓰지 않는다.
 import { write } from './cinema';
+import { ARTS as OWN } from './arts';
 import { directorOf, type Post } from './posts';
 
-/** 바탕, 무늬, 도드라지는 색, 글자 */
+const PAPER = '#f2ece0', INK = '#221e1a';
+/** 바탕, 무늬, 도드라지는 색. 여덟 벌 모두 같은 물감(청록, 벽돌, 겨자, 살구, 먹)에서만 고른다. */
 const PALETTES = [
-  ['#c2452d', '#e8793f', '#f6d9a4', '#fff6e4'], ['#16343a', '#2b6a6c', '#f0b54a', '#f4efe2'], ['#ece3cf', '#c9b58f', '#b8402c', '#1f1b18'], ['#26263f', '#4c4a78', '#f07f5a', '#f6efe6'],
-  ['#dfa73c', '#c7822b', '#2b2622', '#231c16'], ['#1c1b1a', '#3a3633', '#d8452f', '#f3ede1'], ['#8fb0a8', '#5f8a83', '#f3e6c6', '#17302e'], ['#54233a', '#8a3a50', '#eeb9a0', '#fbeee6'],
-  ['#e6dfd6', '#9db3bd', '#2f5d74', '#1c2a32'], ['#2d4a33', '#55764f', '#e8d38a', '#f5f1e0'],
+  ['#1f4a4d', '#3c7472', '#e9a94b'], ['#b9492f', '#dd7f4d', '#f4dcb0'], ['#dca544', '#c07f2e', '#23302f'], ['#ecc9a4', '#d99a72', '#1f4a4d'],
+  ['#2a2b2b', '#4a4a47', '#e9a94b'], ['#3c7472', '#1f4a4d', '#f4dcb0'], ['#e4d4b4', '#c3a97c', '#b9492f'], ['#7c3326', '#b9492f', '#ecc9a4'],
 ];
 const hash = (s: string) => [...s].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
 
@@ -25,15 +26,20 @@ const ARTS: Art[] = [
   (c, w, h, a, b, k) => { c.save(); c.translate(w / 2, h * 0.32); c.rotate(k < 0.5 ? -0.5 : 0.5); c.fillStyle = a; c.fillRect(-w, -h * 0.13, w * 2, h * 0.26); c.fillStyle = b; for (let i = -5; i < 6; i++) { for (const s of [-0.112, 0.088]) c.fillRect(i * w * 0.13, h * s, w * 0.07, h * 0.024); if (!(i % 2)) c.fillRect(i * w * 0.13, -h * 0.07, w * 0.22, h * 0.14); } c.restore(); }, // 지나가는 필름
 ];
 
-/** (x, y)부터 w × h 칸에 포스터를 그린다. */
-export function poster(c: CanvasRenderingContext2D, p: Post, x: number, y: number, w: number, h: number) {
-  const n = hash(p.title), [ground, a, b, ink] = PALETTES[n % PALETTES.length], by = directorOf(p), m = w * 0.075;
+/** (x, y)부터 w × h 칸에 포스터를 그린다. 어느 포스터나 같은 틀이다: 흰 종이 여백, 위에 그림 한 칸, 아래에 제목과 날짜. i는 걸린 차례로, 이웃한 포스터의 그림과 색이 겹치지 않게 한다. */
+export function poster(c: CanvasRenderingContext2D, p: Post, x: number, y: number, w: number, h: number, i: number) {
+  const n = hash(p.title), [ground, a, b] = PALETTES[(i * 3) % PALETTES.length], by = directorOf(p), m = w * 0.07, pw = w - m * 2, ph = h * 0.625;
   c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip(); c.translate(x, y);
-  c.fillStyle = ground; c.fillRect(0, 0, w, h);
-  ARTS[(n >>> 5) % ARTS.length](c, w, h, a, b, ((n >>> 9) % 97) / 97);
-  c.fillStyle = ink; write(c, p.title, m, h * 0.655, w - m * 2, w * (p.title.length > 11 ? 0.088 : 0.112), 3, 800, 1.2);
-  c.globalAlpha = 0.8; c.fillRect(m, h * 0.905, w - m * 2, Math.max(1, h * 0.003));
-  if (by) write(c, `감독 ${by}`, m, h * 0.925, w * 0.58, w * 0.055, 1, 600);
-  c.textAlign = 'right'; write(c, p.date.slice(0, 7).replace('-', '. '), w - m, h * 0.925, w * 0.4, w * 0.055, 1, 500); c.textAlign = 'left';
+  c.fillStyle = PAPER; c.fillRect(0, 0, w, h);
+  c.save(); c.translate(m, m); c.beginPath(); c.rect(0, 0, pw, ph); c.clip();
+  c.fillStyle = ground; c.fillRect(0, 0, pw, ph);
+  const own = OWN[p.id];
+  if (own) { c.scale(pw / 100, ph / 104); own(c); }
+  else ARTS[i % ARTS.length](c, pw, ph / 0.66, a, b, ((n >>> 9) % 97) / 97);
+  c.restore();
+  c.fillStyle = INK; write(c, p.title, m, m + ph + h * 0.035, pw, w * (p.title.length > 16 ? 0.072 : 0.082), 3, 800, 1.25);
+  c.fillRect(m, h * 0.918, pw, Math.max(1, h * 0.002));
+  c.fillStyle = '#5d564b'; if (by) write(c, `감독 ${by}`, m, h * 0.934, pw * 0.64, w * 0.043, 1, 600);
+  c.textAlign = 'right'; write(c, p.date.slice(0, 7).replace('-', '. '), w - m, h * 0.934, pw * 0.34, w * 0.043, 1, 500); c.textAlign = 'left';
   c.restore();
 }
