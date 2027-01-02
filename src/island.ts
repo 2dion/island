@@ -26,9 +26,8 @@ import { level } from './quality';
 import site from './site.json';
 import { FONT } from './type';
 import { picto } from './picto';
-import { guide, plate, PX } from './signs';
-import { PROPOSAL, raiseNames } from './names';
-import { CELL, EN, markers, SIZES, THICK } from './markers';
+import { guide, plate, tall, PX } from './signs';
+import { CELL, EN, hidesSign, markers, SIZES, thick } from './markers';
 
 type Line = number[][];
 const PAIR = LANES.up - LANES.down;
@@ -459,7 +458,7 @@ export class Island {
     }
     this.kerbside(9, (x, z, _u, _v, i) => { if (i % 3) add(x, z, 'ash', 0.72 + rnd() * 0.14); });
     for (const [a, b] of medians) for (let s = a + 3; s < b - 3; s += 3.2) { const e = medianAt(s); if (e && e[1] - e[0] > 2.6) { const p = spot(road, s, (rnd() - 0.5) * 0.5); if (inPolygon(p.x, p.z, inset(6))) add(p.x, p.z, 'shrub', 0.42 + rnd() * 0.12); } }
-    this.green = new Green(plants.filter((p) => p.kind === 'shrub' || !seesIsle(p.x, p.z))); this.group.add(this.green.group);
+    this.green = new Green(plants.filter((p) => p.kind === 'shrub' || (!seesIsle(p.x, p.z) && !hidesSign(p.x, p.z)))); this.group.add(this.green.group);
 
     this.signals(props, look);
 
@@ -491,21 +490,19 @@ export class Island {
   }
 
   private buildSigns() {
-    const k = level === 'low' ? 0.7 : 1.2, slabs: BufferGeometry[] = []; // 휴대폰에서는 그림 메모리를 늘리지 않는다
-    if (PROPOSAL) raiseNames(this.group, (t) => this.lit(t));
+    const fine = level === 'low' ? 0.7 : 1.2, slabs: BufferGeometry[] = []; // 휴대폰에서는 그림 메모리를 늘리지 않는다
     for (const a of markers) {
-      if (PROPOSAL === 'tall' && buildings.some((b) => b.name === a.name)) continue; // 세로 간판이 이름 표지를 대신한다
-      const [w, h] = SIZES[a.size].map((n) => n * CELL), m = at(a.x, a.y ?? 0, a.z, a.yaw), nx = Math.sin(a.yaw), nz = Math.cos(a.yaw);
-      slabs.push(new RoundedBoxGeometry(w, h, THICK, 2, 0.006).translate(0, 0.03 + h / 2, 0).applyMatrix4(m), new BoxGeometry(w - 0.06, 0.03, THICK - 0.04).toNonIndexed().translate(0, 0.015, 0).applyMatrix4(m)); // 받침은 판보다 작아 발과 바퀴가 걸리지 않는다
+      const [w, h] = SIZES[a.size].map((n) => n * CELL), m = at(a.x, a.y ?? 0, a.z, a.yaw), T = thick(a), k = a.size === 'sign' ? fine / 2 : fine, nx = Math.sin(a.yaw), nz = Math.cos(a.yaw);
+      slabs.push(new RoundedBoxGeometry(w, h, T, 2, T * 0.06).translate(0, 0.03 + h / 2, 0).applyMatrix4(m), new BoxGeometry(w - 0.06, 0.03, T - 0.04).toNonIndexed().translate(0, 0.015, 0).applyMatrix4(m)); // 받침은 판보다 작아 발과 바퀴가 걸리지 않는다
       let mat: MeshBasicNodeMaterial | null = null;
       for (const e of [1, -1]) { // 뒤에서 와도 읽을 수 있게 양면에 쓴다. 화살표는 판을 보고 선 사람에게 맞추므로 면마다 다르다
         if (!mat || a.to) {
           const el = document.createElement('canvas'); el.width = w * PX * k; el.height = h * PX * k; const c = el.getContext('2d')!; c.textBaseline = 'top'; c.scale(k, k);
           if (a.to) guide(c, a, a.to.map((id) => { const b = buildings.find((q) => q.id === id)!, dx = b.at[0] - a.x, dz = b.at[1] - a.z; return { icon: id, name: b.name, en: EN[id], turn: Math.atan2(e * (dx * nz - dz * nx), -e * (dx * nx + dz * nz)) }; }));
-          else plate(c, a);
+          else (a.size === 'sign' ? tall : plate)(c, a);
           const t = new CanvasTexture(el); t.colorSpace = SRGBColorSpace; t.anisotropy = 8; mat = this.lit(t);
         }
-        const face = new Mesh(new PlaneGeometry(w, h).translate(0, 0.03 + h / 2, THICK / 2 + 0.003).rotateY(e < 0 ? Math.PI : 0).applyMatrix4(m), mat); this.group.add(face);
+        const face = new Mesh(new PlaneGeometry(w, h).translate(0, 0.03 + h / 2, T / 2 + 0.003).rotateY(e < 0 ? Math.PI : 0).applyMatrix4(m), mat); this.group.add(face);
       }
     }
     const body = new Mesh(mergeGeometries(slabs), outside('bronze') as Material); body.castShadow = body.receiveShadow = true; this.group.add(body);

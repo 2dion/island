@@ -1,10 +1,11 @@
 // 지금 선 자리에서 안내 길까지 벽과 건물을 돌아가는 길을 찾는다. 걷는 길과 문을 점으로 잇고 그 위에서 가장 짧은 길을 고른다.
+import { signWalls } from './markers.ts';
 import { buildings, crossings, halts, inPolygon, keepOutside, loop, nearest, outdoorWalls, outline, paths, pick, restWalls, road, spot } from './ground.ts';
 import { buildColliders, hallOf, isHall, moveWithWalls, plan, roomAt, shutGates, through, type Box, type Point } from './plan.ts';
 
 interface Node { x: number; z: number; line: number; i: number } // line, i: 어느 길의 몇 번째 점인지. 이어진 두 점은 길을 따라 걷는다
 const BODY = plan.body + 0.12, REACH = 60;
-const solids: Box[] = [...buildColliders(), ...outdoorWalls];
+const solids: Box[] = [...buildColliders(), ...outdoorWalls, ...signWalls];
 // 바닥에 선 사람을 막는 것. 비상구는 열려 있어도 길로 쓰지 않는다.
 const low = new Set(restWalls); // 길가의 의자는 길을 고를 때는 빼고, 걸어 볼 때(tryWalk) 막힌다
 const walls = solids.filter((b) => !low.has(b) && b.y0 < 1.7 && b.y1 > 0.3).concat(plan.doors.filter((d) => d.emergency).map((d) => { const a = [d.at - 0.1, d.at + 0.1], c = [d.c - d.w / 2, d.c + d.w / 2], [x, z] = d.axis === 'z' ? [c, a] : [a, c]; return { x0: x[0], x1: x[1], y0: 0, y1: d.h, z0: z[0], z1: z[1] }; }));

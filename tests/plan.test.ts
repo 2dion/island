@@ -7,13 +7,13 @@ import { EDGE, buildColliders, split, POST, through, buildSeating, doorY, buildH
 
 import { deckAt, PASS, passes, quay, rails, rings, SHORE, SLOPE, strips } from '../src/bridge.ts';
 import { beside, buildings, CARS, crossing, crossings, down, groundAt, haltCrossings, halts, inPolygon, inset, inSight, junctions, keepOnIsland, keepOutside, kerbs, landing, LANES, loop, medianAt, nearest, outdoorWalls, outline, paths, pick, platform, RAIL, restPads, rests, restSpot, road, ROAD, roadY, SIT, shuttleStops, slabs, spot, square, toTrack, tracks, up } from '../src/ground.ts';
-import { AWAY, CELL, markers, SIZES, THICK } from '../src/markers.ts';
+import { AWAY, CELL, markers, signWalls, SIZES, thick } from '../src/markers.ts';
 import { findWay, tryWalk } from '../src/way.ts';
 import site from '../src/site.json' with { type: 'json' };
 import dotseom from '../src/dotseom.json' with { type: 'json' };
 import { sunAt } from '../src/sky.ts';
 
-const solids = [...buildColliders(), ...outdoorWalls];
+const solids = [...buildColliders(), ...outdoorWalls, ...signWalls];
 
 function walk(from: Point, to: Point): Point {
   let p: Point = { ...from };
@@ -605,12 +605,12 @@ test('자리마다 들리는 소리의 종류나 크기가 다르다', () => {
   for (const [want, x, y, z, room] of [['carpet', 0, 0, -20, 'hall'], ['carpet', (rug.x0 + rug.x1) / 2, 0, (rug.z0 + rug.z1) / 2, 'lobby'], ['stone', 4, 0, 7, 'lobby'], ['stone', 21, 0, -20, 'after'], ['paving', -20, 0, -14, 'refuge'], ['paving', square.x, 0, square.z, 'outside'], ['paving', bench.x, 0, bench.z, 'outside'], ['deck', mid[0], mid[1], mid[2], 'outside'], ['grass', -486, -2.3, 88, 'outside']] as const) assert.equal(floorOf(x, y, z, room), want, `${x}, ${z}의 바닥`);
 });
 
-test('표지: 크기 둘, 걷는 길과 찻길과 선로 밖, 쉴 자리와 떨어져 선다', () => {
-  assert.equal(markers.length, 18);
+test('표지: 정한 크기, 걷는 길과 찻길과 선로 밖, 쉴 자리와 떨어져 선다', () => {
+  assert.equal(markers.length, 19);
   const walk = inset(9);
   for (const a of markers) {
     const name = `${a.name} (${a.x.toFixed(1)}, ${a.z.toFixed(1)})`, w = (SIZES[a.size][0] * CELL) / 2, c = Math.cos(a.yaw), s = Math.sin(a.yaw);
-    for (const u of [-w, 0, w]) for (const v of [-THICK / 2, THICK / 2]) {
+    for (const u of [-w, 0, w]) for (const v of [-thick(a) / 2, thick(a) / 2]) {
       const x = a.x + u * c + v * s, z = a.z - u * s + v * c;
       assert.ok(inPolygon(x, z, outline), `${name}가 물에 선다`);
       assert.ok(toTrack(x, z) > 1.7, `${name}가 선로에 닿는다`);
