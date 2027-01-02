@@ -256,9 +256,10 @@ def car(name):
     return m
 
 def doors(m, s, d0, d1):
-    """두 짝 문. 검은 틀에 위아래 두 장의 유리. 옆에 손잡이 봉과 단추가 있다."""
+    """두 짝 문. 문짝은 사이트가 따로 움직이도록 tram_leaf로 떼어 낸다(leaf). 검은 틀에 위아래 두 장의 유리. 옆에 손잡이 봉과 단추가 있다."""
     mid = (d0 + d1) / 2; X = 1.3
-    for a, b in ((d0 + .012, mid - .006), (mid + .006, d1 - .012)):
+    start = len(m.f)
+    for a, b in ((d0 + .012, mid - .002), (mid + .002, d1 - .012)):
         I = [(.35, .46), (.90, 1.02), (2.36, 2.46)]; G = [(.46, .90), (1.02, 2.36)]
         for x, mt, n in ((X, 'tramblack', s), (X - .05, 'cabin', -s)):
             for y0, y1 in I: m.rect('x', s * x, a, b, y0, y1, mt, n)
@@ -268,7 +269,8 @@ def doors(m, s, d0, d1):
             m.rect('x', s * (X - .02), a + .062, b - .062, y0, y1, 'tramglass', s)
             for z, n in ((a + .062, 1), (b - .062, -1)): m.rect('z', z, *sorted((s * X, s * (X - .05))), y0, y1, 'tramskirt', n)
             for y, n in ((y0, 1), (y1, -1)): m.rect('y', y, *sorted((s * X, s * (X - .05))), a + .062, b - .062, 'tramskirt', n)
-    m.box(*sorted((s * (X - .045), s * (X - .004))), .35, 2.46, mid - .006, mid + .006, 'tramskirt')
+        for z, n in ((a, -1), (b, 1)): m.rect('z', z, *sorted((s * X, s * (X - .05))), .35, 2.46, 'tramblack', n)      # 열렸을 때 보이는 문짝의 옆면
+        m.leaf = getattr(m, 'leaf', []) + [(start, len(m.f), s, (a + b) / 2)]; start = len(m.f)
     for z, n in ((d0, 1), (d1, -1)): m.rect('z', z, *sorted((s * 1.326, s * 1.24)), .3, 2.45, 'tramskirt', n)
     m.rect('y', 2.45, *sorted((s * 1.326, s * 1.24)), d0, d1, 'tramskirt', -1)
     m.box(*sorted((s * 1.22, s * 1.335)), .3, .352, d0, d1, 'tramsteel'); m.rect('y', .354, *sorted((s * 1.3, s * 1.333)), d0 + .02, d1 - .02, 'tramorange'); m.box(*sorted((s * 1.24, s * 1.31)), .2, .3, d0, d1, 'tramskirt')
@@ -407,8 +409,19 @@ def shade(m, rays=150, reach=1.8):
             row.append(max(0, memo[key]))
         m.shade.append(row)
 
+def part(m, name, keep, dz=0):
+    """그늘까지 잰 모형에서 고른 면만 떼어 낸다."""
+    n = Mesh(name); n.shade = []
+    for i, f in enumerate(m.f):
+        if keep(i): n.quad([(x, y, z - dz) for x, y, z in (m.v[k] for k in f)], m.m[i], m.uv[i], m.nor.get(i)); n.shade.append(m.shade[i])
+    assert len(n.f) == len(n.shade)
+    return n
+
 if __name__ == '__main__':      # models/shuttle.py가 위의 도구를 빌려 쓴다
     out = [car('cab'), car('mid'), car('cen')]
     for m in out: shade(m)
+    # 문짝은 모두 같은 크기라 하나만 내보내고, 차체에서는 뺀다.
+    a, b, _, z = next(l for l in out[1].leaf if l[2] > 0)
+    out = [part(m, m.name, lambda i: not any(p <= i < q for p, q, *_ in getattr(m, 'leaf', []))) for m in out] + [part(out[1], 'tram_leaf', lambda i: a <= i < b, z)]
     export(os.path.join(ROOT, 'build/tram.glb'), [m.make() for m in out])
     for m in out: print(m.name, sum(len(f) - 2 for f in m.f))

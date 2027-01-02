@@ -1,6 +1,6 @@
 // 늘 떠 있는 작은 지도. 북쪽이 위이고 걷는 사람이 가운데다. 시네마테크에 들어가면 평면도로 바뀐다. 누르면 섬 지도가 열린다.
 import { quay, strips } from './bridge';
-import { buildings, halts, loop, outline, paths, plaza, road, square, tracks } from './ground';
+import { buildings, halts, lanes, loop, outline, paths, plaza, road, square, tracks } from './ground';
 import { plan, ramp } from './plan';
 import { FONT } from './type';
 
@@ -31,7 +31,7 @@ export class Minimap {
     for (const p of [plaza]) { line(p, true); c.fillStyle = '#e6dfce'; c.fill(); }
     if (!s.inside) {
       for (const [p, w] of paths) stroke(p, '#e6dfce', w);
-      stroke(loop, '#a3a19c', 9); stroke(road, '#8b8a86', 17); for (const t of tracks) stroke(t.line, '#5b7f86', 1.6);
+      stroke(loop, '#a3a19c', 9); for (const l of lanes) stroke(l, '#a3a19c', 3.4); stroke(road, '#8b8a86', 17); for (const t of tracks) stroke(t.line, '#5b7f86', 1.6);
       line(quay, true); c.fillStyle = '#e6dfce'; c.fill(); for (const b of strips) stroke(b.pts.map((p) => [p[0], p[2]]), '#f4f3ef', 5);
       c.fillStyle = '#e6dfce'; c.beginPath(); c.arc(square.x, square.z, square.r, 0, 7); c.fill();
       for (const b of buildings) if (b.id !== 'cinema') { c.fillStyle = '#5e5d59'; c.fillRect(b.at[0] - b.half[0], b.at[1] - b.half[1], b.half[0] * 2, b.half[1] * 2); }

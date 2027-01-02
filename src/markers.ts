@@ -1,7 +1,7 @@
 // 섬의 표지: 어디에 무엇을 세우는가. 건물 간판은 이름 표지를 세 배로 키운 것이다. 크기는 SIZES의 셋뿐이고 자리는 아래 규칙 셋으로만 정한다. 새 표지도 여기에 더한다.
 import { passes } from './bridge.ts';
 import type { Box } from './plan.ts';
-import { buildings, halts, loop, nearest, outline, PLAT, ROAD, shuttleStops, spot, square, type Place, type Platform } from './ground.ts';
+import { buildings, halts, nearest, outline, PLAT, ROAD, atStop, shuttleStops, spot, square, type Place, type Platform } from './ground.ts';
 import { inset } from './shape.ts';
 import type { Picto } from './picto';
 
@@ -37,7 +37,11 @@ export const markers: Marker[] = [
     { size: 'way', name: h.name, en: h.en, icon: 'tram', sub: '남쪽으로 가는 트램', note: `건물은 ${h.end > 0 ? '남쪽' : '북쪽'} 끝 건널목을 건너서`, to: NEAR[i], ...onPlatform(h.west, 1, 9.6 * h.end) }]),
   { size: 'way', name: '중앙광장', en: 'Central Plaza', icon: 'square', sub: '가고 싶은 곳을 고르세요', note: '', to: buildings.map((b) => b.id as Picto), x: square.x - ring, z: square.z - ring, yaw: Math.PI / 4 },
   // 3. 길가: 걷는 폭의 끝에서 50 cm 밖
-  ...shuttleStops.map((s, i): Marker => { const e = i ? -1 : 1, p = spot(loop, s + (i === 2 ? -5 : 5), e * (ROAD.inner + ROAD.walk + AWAY + THICK / 2)); return { size: 'name', name: '무인 셔틀', en: 'Driverless Shuttle', icon: 'shuttle', sub: '두 정류장과 여객 터미널', note: '지금은 볼 수만 있어요', x: p.x, z: p.z, yaw: Math.atan2(-e * p.uz, e * p.ux) }; }),
+  // 셔틀 승강장의 끝. 도로변에서는 보도 너머에 선다
+  ...shuttleStops.flatMap((s): Marker[] => (s.side ? [[1, ['observatory', 'library', 'cinema'].includes(s.id) ? -5.2 : 5.2]] : [[1, 5], [-1, 5]]).map(([way, l]) => {
+    const [x, z] = s.side ? atStop(s, 2.95, l) : atStop(s, ROAD.inner + ROAD.walk + AWAY + THICK / 2, l, way as 1 | -1), e = s.side || -way;
+    return { size: 'name', name: '무인 셔틀', en: 'Driverless Shuttle', icon: 'shuttle', sub: s.name, note: '섬의 여덟 곳을 오가요', x, z, yaw: s.side ? Math.atan2(-s.ux * l, -s.uz * l) : Math.atan2(-e * s.uz, e * s.ux) };
+  })),
   ...passes.map(([a, , b], i): Marker => { const s = i ? b : a, p = spot(round, s), q = spot(round, s, side * (3 + AWAY + CELL / 2)); return { size: 'name', name: '둘레길', en: 'Island Loop', icon: 'walk', sub: '한 바퀴 3.3 km', note: '찻길은 육교로 건너요. 붉은 길은 달리는 길이에요', x: q.x, z: q.z, yaw: Math.atan2(p.ux, p.uz) }; }),
   { size: 'name', name: '보도교', en: 'Footbridge', icon: 'bridge', sub: '건너편 육지의 물가 광장까지', note: '휠체어로도 건널 수 있어요', x: -249.5, z: 136.2 - AWAY - CELL / 2, yaw: Math.PI / 2 },
 ];

@@ -222,6 +222,29 @@ async function ride() {
     one('ride-touch', { ...phone, deviceScaleFactor: 1 }, `-17,${z},-90,${top}`, '승강기가 아래층에 있어요', [['승강기 부르기', '아래층 통로로 내려가요'], ['타고 내려가기', '뒤쪽 휠체어석으로 올라가요']], 'tap', true),
   ]);
 }
+/** 트램과 무인 셔틀: 지도에서 타는 곳으로 가서 타고, 자리를 바꾸고, 달려서 내린다. 휠체어와 휴대폰, 동작 줄이기로도 탄다. */
+async function travel(ease = false) {
+  const view = { viewport: { width: 600, height: 400 } }, small = { ...phone, deviceScaleFactor: 1 };
+  const one = async (name, options, wheel, kind, steps) => {
+    const { page, shot, press, errors } = await visit(name, options, '&pace=12&skip&q=low'); let n = 0;
+    const choose = (id, v) => page.evaluate(([a, b]) => { const h = document.querySelector(a); h.value = b; h.dispatchEvent(new Event('change', { bubbles: true })); }, [id, v]);
+    if (wheel) await choose('#height', 'wheel');
+    await press('섬 지도'); await page.locator('#places button', { hasText: kind }).click();
+    for (const [label, then] of steps) {
+      if (label) await press(label);
+      await (then[0] === '#' ? page.locator(then) : page.getByText(then).first()).waitFor({ timeout: 100000 }); await shot(++n);
+    }
+    assert.deepEqual(errors, []); console.log(`✔ 타고 내리기: ${name}`);
+  };
+  if (!ease) return Promise.all([
+    one('travel-tram', view, false, '수소트램', [['트램 타기', '트램이 오고 있어요'], ['', '가고 있어요'], ['창가에 앉기', '앞 유리 쪽에 서기'], ['', '도착했어요'], ['', /섬 밖으로 나가요|맞은편에서 타요/]]),
+    one('travel-shuttle', view, false, '무인 셔틀', [['셔틀 타기', '#stops'], ['시네마테크와 컨벤션 센터', '셔틀이 오고 있어요'], ['', '가고 있어요'], ['앞쪽에 서기', '의자에 앉기'], ['', '도착했어요'], ['', /셔틀 정류장이에요/]]),
+  ]);
+  await Promise.all([
+    one('travel-wheel', small, true, '무인 셔틀', [['셔틀 타기', '#stops'], ['메가 아레나', '셔틀이 오고 있어요'], ['', '가고 있어요'], ['바로 도착하기', /셔틀 정류장이에요/]]),
+    one('travel-calm', { ...view, reducedMotion: 'reduce' }, true, '수소트램', [['트램 타기', /섬 밖으로 나가요|맞은편에서 타요/], ['맞은편 승강장까지 안내', /가는 트램(을 타|이 서)/]]),
+  ]);
+}
 /** 휠체어 눈높이로 자리를 받아 승강기를 타고 오르내린다. */
 async function lift() {
   const { page, shot, press, errors } = await visit('lift', { viewport: { width: 720, height: 480 } });
@@ -357,10 +380,10 @@ async function sounds() {
 let failed = false;
 // 소프트웨어로 그려서 느리다. 긴 두 흐름은 함께, 나머지는 그 뒤에 돌린다. 이름을 붙이면 그것만 돌린다: npm run test:flow -- details
 const runs = {
-  pc: () => whole('pc', { viewport: { width: 1280, height: 720 } }), phone: () => whole('phone', { ...phone, deviceScaleFactor: 1 }), details, hall2, lift, ride, ease, bench, opening, sounds,
+  pc: () => whole('pc', { viewport: { width: 1280, height: 720 } }), phone: () => whole('phone', { ...phone, deviceScaleFactor: 1 }), details, hall2, lift, ride, travel, travelEase: () => travel(true), ease, bench, opening, sounds,
 };
 const only = process.argv.slice(2);
-for (const group of [['pc', 'phone'], ['hall2', 'lift'], ['details', 'ease'], ['bench', 'ride'], ['opening'], ['sounds']]) {
+for (const group of [['pc', 'phone'], ['hall2', 'lift'], ['details', 'ease'], ['bench', 'ride'], ['travel'], ['travelEase'], ['opening'], ['sounds']]) {
   // 다 본 화면을 열어 두면 뒤의 화면이 그 그리기에 밀려 끝내 뜨지 못한다.
   for (const c of browser.contexts()) await c.close();
   for (const r of await Promise.allSettled(group.filter((n) => !only.length || only.includes(n)).map((n) => runs[n]())))
