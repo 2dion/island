@@ -1,13 +1,14 @@
 import { CUE, flightAt } from '../src/flight.ts';
-import { tactile } from '../src/tactile.ts';
+import { gaps, tactile } from '../src/tactile.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { dB, floorOf, scene, type Place } from '../src/place.ts';
 import { EDGE, buildColliders, split, POST, through, buildSeating, doorY, buildHallWalls, buildTactile, buildWalls, buildWindows, drawSeat, floorAt, gait, LIP, hallOf, HALLS, isHall, lift, liftTop, lobbyBoxes, lobbySeats, callers, moveWithWalls, refugeOut, onLift, plan, ramp, restBenches, roomAt, routeOut, routeToSeat, rowZ, seatName, seats, seatsOf, seatStand, shutGates, swing, type Point } from '../src/plan.ts';
 
 import { deckAt, PASS, passes, quay, rails, rings, SHORE, SLOPE, strips } from '../src/bridge.ts';
-import { beside, buildings, CARS, crossing, crossings, down, groundAt, haltCrossings, halts, inPolygon, inset, inSight, junctions, keepOnIsland, keepOutside, kerbs, landing, LANES, loop, medianAt, nearest, outdoorWalls, outline, paths, pick, platform, RAIL, restPads, rests, restSpot, road, ROAD, roadY, SIT, shuttleStops, slabs, spot, square, toTrack, tracks, up } from '../src/ground.ts';
+import { beside, buildings, CARS, crossing, crossings, down, groundAt, haltCrossings, halts, inPolygon, inset, inSight, junctions, keepOnIsland, keepOutside, kerbs, landing, LANES, loop, medianAt, nearest, outdoorWalls, outline, paths, pick, platform, RAIL, restPads, rests, restSpot, road, ROAD, roadY, SIT, shuttleStops, slabs, spot, square, toTrack, tracks, up, LANE, lanes, legLength, legs, onLane, padY, roadStops, shuttleAt } from '../src/ground.ts';
 import { AWAY, CELL, markers, signWalls, SIZES, thick } from '../src/markers.ts';
+import { BACK, doorSpot, besideStop, platformNear } from '../src/trip.ts';
 import { findWay, tryWalk } from '../src/way.ts';
 import site from '../src/site.json' with { type: 'json' };
 import dotseom from '../src/dotseom.json' with { type: 'json' };
@@ -367,7 +368,7 @@ test('두 정류장에서 여객 터미널까지 걸어갈 수 있다', () => {
   const port = buildings.find((b) => b.id === 'port')!, front = { x: port.front[0], z: port.front[1] };
   for (const h of halts) { const way = findWay({ x: h.east.x + 2.3, z: h.east.z, y: groundAt(h.east.x + 2.3, h.east.z) }, [[front.x - 8, front.z], [front.x, front.z]]); assert.ok(way && near({ x: way.at(-1)![0], z: way.at(-1)![1] }, front), `${h.name}에서 여객 터미널까지 걸어갈 수 없다`); }
   // 셔틀은 건널목을 막고 서지 않는다
-  for (const s of shuttleStops) for (const c of crossings) if (c.on === 'loop') assert.ok(Math.abs(c.s - s) > c.half + 4, '셔틀이 건널목에 선다');
+  for (const s of roadStops) for (const c of crossings) if (c.on === 'loop') assert.ok(Math.abs(c.s - s) > c.half + 4, '셔틀이 건널목에 선다');
 });
 
 test('비상구가 흩어져 있고, 승강기가 입장하는 길을 막지 않는다', () => {
@@ -454,6 +455,7 @@ test('점자블록: 정문에서 승강장, 건널목, 보도교, 모든 건물�
     assert.ok(touch(g.line[0]), `(${g.line[0]})에서 끊긴다`);
     if (!touch(g.line.at(-1)!)) assert.ok(kerbs.some(({ line, closed }) => Math.abs(nearest(g.line.at(-1)![0], g.line.at(-1)![1], line, closed).d - ROAD.walk) < 0.6), `(${g.line.at(-1)})에서 끊긴다`);
     for (const [x, z] of pick(g.line, 0, 1e9, 0.5)) {
+      assert.ok(!onLane(x, z), `(${x}, ${z})는 셔틀 길이다`);
       assert.ok(toTrack(x, z) > RAIL.wide && nearest(x, z, road).d > ROAD.half && groundAt(x, z) > -0.12, `(${x}, ${z})는 찻길이나 선로다`);
       if (!buildings.some((b) => b.door && Math.hypot(x - b.door[0], z - b.door[1]) < 17)) // 처마 밑의 문 앞은 걸어 들어갈 수 없게 막아 둔 자리라 빼고 본다
       assert.ok(!outdoorWalls.some((w) => x > w.x0 - 0.3 && x < w.x1 + 0.3 && z > w.z0 - 0.3 && z < w.z1 + 0.3), `(${x}, ${z})에 벽이 있다`);
@@ -468,7 +470,7 @@ test('점자블록: 승강장에서 모든 건물의 문 앞까지 이어지고,
   let door = false;
   while (go.length) {
     const t = go.pop()!; if (seen.has(t)) continue; seen.add(t);
-    const hop = ends.filter(([e]) => nearest(e[0], e[1], t.line).d < 1.1).map(([, f]) => f); // 건널목은 건너편에서 이어진다
+    const hop = [...ends, ...gaps.flatMap(([a, b]) => [[a, b], [b, a]])].filter(([e]) => nearest(e[0], e[1], t.line).d < 1.1).map(([, f]) => f); // 건널목은 건너편에서 이어진다
     const touch = !door && near2(t.line, inner); if (touch) door = true;
     for (const q of tactile) if (!seen.has(q) && (near2(q.line, t.line) || near2(t.line, q.line) || hop.some(([x, z]) => nearest(x, z, q.line).d < 1.1) || (touch && near2(q.line, inner)))) go.push(q);
   }
@@ -606,7 +608,7 @@ test('자리마다 들리는 소리의 종류나 크기가 다르다', () => {
 });
 
 test('표지: 정한 크기, 걷는 길과 찻길과 선로 밖, 쉴 자리와 떨어져 선다', () => {
-  assert.equal(markers.length, 19);
+  assert.equal(markers.length, 25);
   const walk = inset(9);
   for (const a of markers) {
     const name = `${a.name} (${a.x.toFixed(1)}, ${a.z.toFixed(1)})`, w = (SIZES[a.size][0] * CELL) / 2, c = Math.cos(a.yaw), s = Math.sin(a.yaw);
@@ -622,4 +624,25 @@ test('표지: 정한 크기, 걷는 길과 찻길과 선로 밖, 쉴 자리와 �
       if (!a.y) for (const t of tactile) assert.ok(nearest(x, z, t.line).d > t.w / 2 + 0.6, `${name}가 점자블록에 너무 가깝다`);
     }
   }
+});
+
+test('트램과 셔틀을 타는 자리까지 걸어서도 휠체어로도 갈 수 있다', () => {
+  const from = { x: landing.at[0], z: landing.at[1], y: groundAt(landing.at[0], landing.at[1]) };
+  const go = (to: number[], name: string) => { const way = findWay(from, [to]); assert.ok(way && near({ x: way.at(-1)![0], z: way.at(-1)![1] }, { x: to[0], z: to[1] }), `${name}까지 갈 수 없다`); };
+  for (const lip of [gait.lip, LIP.wheel]) { const was = gait.lip; gait.lip = lip; try {
+    BACK.forEach((_, i) => { const to = doorSpot('tram', i, 1); assert.ok(platformNear({ x: to[0], z: to[1] })?.boards, '타는 승강장이 아니다'); go(to, `${halts[i].name} 승강장`); });
+    shuttleStops.forEach((s, i) => { for (const w of s.side ? [1] as const : [1, -1] as const) { const to = doorSpot('shuttle', i, w); assert.equal(besideStop({ x: to[0], z: to[1] }), i); go(to, `${s.name} 정류장`); } });
+  } finally { gait.lip = was; } }
+});
+
+test('셔틀 길이 건물, 쉴 자리, 선로, 물가를 비켜 가고, 승강장은 완만하고, 셔틀이 끊김 없이 달린다', () => {
+  for (const l of lanes) for (const [x, z] of pick(l, 0, 1e9, 1)) {
+    assert.ok(inPolygon(x, z, outline) && nearest(x, z, outline, true).d > 4, `(${x}, ${z}) 물가에 너무 가깝다`);
+    for (const b of buildings) assert.ok(Math.abs(x - b.at[0]) > b.half[0] + 2 || Math.abs(z - b.at[1]) > b.half[1] + 2, `${b.name}에 부딪힌다`);
+    assert.ok(toTrack(x, z) > RAIL.wide + LANE.half, `(${x}, ${z}) 선로에 걸린다`);
+    for (const pad of restPads) assert.ok(nearest(x, z, pad, true).d > LANE.half + 0.4 && !inPolygon(x, z, pad), `(${x}, ${z}) 쉴 자리에 걸린다`);
+    assert.ok(!outdoorWalls.some((w) => x > w.x0 - 1.5 && x < w.x1 + 1.5 && z > w.z0 - 1.5 && z < w.z1 + 1.5), `(${x}, ${z})에 벽이 있다`);
+  }
+  for (let a = LANE.near; a < 6; a += 0.1) for (let l = 0; l < 5; l += 0.1) { const h = padY(a, l); for (const d of [padY(a + 0.1, l), padY(a, l + 0.1)]) assert.ok(Math.abs(h - d) <= 0.1 / 11.9, '승강장 비탈이 1/12보다 가파르다'); }
+  legs.forEach((_, leg) => { for (const way of [1, -1] as const) { let p = shuttleAt(leg, 0.5, way); for (let s = 1; s < legLength[leg]; s += 0.5) { const q = shuttleAt(leg, s, way), d = Math.hypot(q.x - p.x, q.z - p.z), t = Math.abs(Math.atan2(Math.sin(q.yaw - p.yaw), Math.cos(q.yaw - p.yaw))); assert.ok(d > 0.3 && d < 0.75 && t < 0.13 && Math.abs(q.y - p.y) < 0.08, `${leg}구간 ${s} m에서 튄다 (${d.toFixed(2)}, ${t.toFixed(2)}, ${(q.y - p.y).toFixed(2)})`); p = q; } } });
 });

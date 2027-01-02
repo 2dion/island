@@ -1,6 +1,6 @@
 // 자리마다 무엇이 얼마나 들리는지 정한다. 소리를 내는 일은 sound.ts가 한다.
 import { deckAt, green as park, SHORE } from './bridge.ts';
-import { buildings, halts, inPolygon, loop, nearest, outline, paths, road, slabs, square } from './ground.ts';
+import { buildings, halts, inPolygon, loop, nearest, onLane, outline, paths, road, slabs, square } from './ground.ts';
 import { onLift, plan } from './plan.ts';
 
 /** 깔리는 소리와 그것이 지나는 길. 'out'은 벽에 막히는 바깥 소리다. */
@@ -69,6 +69,6 @@ export function floorOf(x: number, y: number, z: number, room: string): Floor {
   if (onBridge(x, y, z)) return 'deck';
   if (!inPolygon(x, z, outline)) return Math.hypot(x - park.x, z - park.z) < park.r ? 'grass' : 'paving';
   const edge = nearest(x, z, outline, true).d;
-  return (edge > 5.75 && edge < 12.25) || nearest(x, z, road).d < 14.2 || nearest(x, z, loop).d < 8.8 || paths.some(([l, w]) => nearest(x, z, l).d < w / 2) || slabs.some((s) => inPolygon(x, z, s))
+  return (edge > 5.75 && edge < 12.25) || nearest(x, z, road).d < 14.2 || nearest(x, z, loop).d < 8.8 || onLane(x, z) || paths.some(([l, w]) => nearest(x, z, l).d < w / 2) || slabs.some((s) => inPolygon(x, z, s))
     || buildings.some((b) => Math.abs(x - b.at[0]) < b.half[0] + 9 && Math.abs(z - b.at[1]) < b.half[1] + 9) ? 'paving' : 'grass';
 }

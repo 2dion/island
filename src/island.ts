@@ -11,7 +11,7 @@ import { color, mix, texture } from 'three/tsl';
 import { write } from './cinema';
 import {
   along, buildings, CARS, corners, crossing, crossings, dipAt, down, haltCrossings, irons, halts, haltZones, inPolygon, inset, inSight, junctions, kerbs, LANES, loop, loopLength, loopY, medianAt, medians, nearest, offset, outline, parkedWalls, paths, pick, plaza, pockets, RAIL, ROAD, road, roadY,
-  BRIDGEHEAD, restPads, rests, seesIsle, shuttleStops, slabs, spot, square, toTrack, tracks, up, walkY, type Track,
+  BRIDGEHEAD, restPads, rests, seesIsle, atStop, bays, drives, LANE, lanes, legLength, onLane, padY, shuttleAt, shuttleSpeed, shuttleStops, slabs, spot, square, toTrack, tracks, up, walkY, type Track,
 } from './ground';
 import { atGate, atPass, green as park, passes, SHORE } from './bridge';
 import { inward } from './shape';
@@ -156,6 +156,7 @@ export class Island {
         const under = dark.clone(); under.scale.z = long / 7.3; under.renderOrder = 0.04;
         g.add(body, under); set.group.add(g); set.cars.push(g);
       });
+      set.leaves = scatter(set.group, tram.tram_leaf, Array.from({ length: 16 }, () => new Matrix4()), look); set.parts = tram.tram_leaf;
       set.idle(0); this.trams.push(set); this.group.add(set.group);
     }
   }
@@ -200,6 +201,24 @@ export class Island {
     const m = new Mesh(g, mat); m.receiveShadow = true; m.renderOrder = layer * 0.01; this.group.add(m); return m;
   }
 
+  /** 셔틀 길은 선로 건널목과 같은 짙은 돌이고, 양쪽을 밝은 화강석으로 맺는다. 높이는 둘레와 같다. 승강장은 15 cm 높고 뒤와 양 끝이 1/12 비탈이다. */
+  private buildLanes() {
+    const H = LANE.half;
+    for (const l of lanes) {
+      this.sweep(l, () => [[H, 0], [0, 0], [-H, 0]], outside('trackstone', 3.2) as Material, { layer: 3.2, size: 1.2 });
+      for (const e of [1, -1]) this.sweep(l, () => [[e * H + 0.1, 0], [e * H - 0.1, 0]], outside('granite', 3.3) as Material, { layer: 3.3, size: 0.8 });
+    }
+    const top: BufferGeometry[] = [], edge: BufferGeometry[] = [], A = [LANE.near, 1.5, ...Array.from({ length: 12 }, (_, i) => 1.65 + i * 0.285)], L = Array.from({ length: 33 }, (_, i) => -4 + i * 0.25);
+    for (const q of shuttleStops) if (q.side) {
+      const P = (a: number, l: number, y = padY(a, l)) => { const [x, z] = atStop(q, a, l); return [x, y, z]; };
+      const quads = (list: number[][][]) => { const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(list.flatMap(([a, b, c, d]) => (q.side > 0 ? [a, b, c, a, c, d] : [a, c, b, a, d, c]).flat())), 3)); g.computeVertexNormals(); return g; };
+      const cells = (from: number, to: number) => L.slice(1).flatMap((l, j) => A.slice(from + 1, to + 1).map((a, i) => [P(A[from + i], L[j]), P(A[from + i], l), P(a, l), P(a, L[j])]));
+      top.push(grained(quads(cells(1, A.length - 1)), [q.x, q.z, q.ux, q.uz]));
+      edge.push(quads(cells(0, 1)), quads(L.slice(1).map((l, j) => [P(A[0], L[j], -0.02), P(A[0], l, -0.02), P(A[0], l), P(A[0], L[j])])));
+    }
+    this.pave(top, 3.4); this.lay(edge, 'granite', 3.4);
+  }
+
   /** 두 선로 사이를 돌로 덮는 구간: 정류장 둘과 보도교 건널목 */
   private stopZones = [...haltZones, [crossing.track - 3.6, crossing.track + 3.6]].map(([a, b]) => pick(down.line, a, b, 6));
   /** 땅의 지도. R은 풀이 돋는 자리, G는 풀밭이 있는 자리(차도와 낮춘 보도는 뚫는다). */
@@ -211,7 +230,8 @@ export class Island {
     const ink = (v: string) => { c.fillStyle = c.strokeStyle = v; };
     ink('#0f0'); c.fillRect(box[0], box[1], box[2], box[3]); ink('#ff0'); trace(outline, true); c.fill();
     ink('#0f0');
-    strip(outline, 3.5, true); for (const t of tracks) for (const e of [1, -1]) strip(offset(t.line, e * RAIL.at), RAIL.band * 2); for (const z of this.stopZones) strip(offset(z, PAIR / 2), PAIR + RAIL.wide * 2 + 0.4); strip(inset(9), 6.5, true); for (const [p, w] of paths) strip(p, w + 0.5);
+    strip(outline, 3.5, true); for (const t of tracks) for (const e of [1, -1]) strip(offset(t.line, e * RAIL.at), RAIL.band * 2); for (const z of this.stopZones) strip(offset(z, PAIR / 2), PAIR + RAIL.wide * 2 + 0.4); strip(inset(9), 6.5, true); for (const [p, w] of paths) strip(p, w + 0.5); for (const l of lanes) strip(l, LANE.half * 2 + 0.3);
+    for (const q of shuttleStops) if (q.side) { trace([[LANE.near, -4.2], [5, -4.2], [5, 4.2], [LANE.near, 4.2]].map(([a, l]) => atStop(q, a, l)), true); c.fill(); }
     for (const s of [...slabs, foot]) { trace(s, true); c.fill(); strip(s, 0.5, true); }
     const rect = (a: number, b: number, d: number, e: number) => c.fillRect(a - 0.3, b - 0.3, d - a + 0.6, e - b + 0.6);
     for (const b of buildings) if (b.id !== 'cinema') rect(b.at[0] - b.half[0] - 9, b.at[1] - b.half[1] - 9, b.at[0] + b.half[0] + 9, b.at[1] + b.half[1] + 9);
@@ -221,6 +241,7 @@ export class Island {
     for (const [tip, arc] of corners) { trace([tip, ...arc], true); c.fill(); strip([tip, ...arc], 0.8, true); }
     ink('#f00'); for (const { line, closed } of kerbs) strip(offset(line, -0.85, closed), 0.8, closed);
     ink('#000'); for (const q of crossings) for (const [x, z] of q.ends) { c.beginPath(); c.arc(x, z, q.half + 2.2, 0, 7); c.fill(); }
+    for (const [x, z, h] of [...drives.map((d) => [d.x, d.z, d.half + 2.2]), ...bays.map(([x, z]) => [x, z, 3.6])]) { c.beginPath(); c.arc(x, z, h, 0, 7); c.fill(); }
     groundMap.image = el as unknown as HTMLImageElement; groundMap.needsUpdate = true;
   }
 
@@ -248,7 +269,7 @@ export class Island {
       stops: [...byCross, [J[0] - 12, -1], [J[1] + 12, 1]], arms: J.map((j) => [j - I - ROAD.turn, j + I + ROAD.turn]), pockets: pockets.map((p) => [p.from, p.to]), ...iron[0],
     }) as Material);
     this.sweep(pick(loop, H, loopLength - H, 3), (q) => [I, 0, -I].map((o) => [o, loopY(o, q)]), roadMaterial({
-      half: I, main: false, crossings: local, gaps: [[0, 26.5], [loopLength - 26.5, 1e6], ...local.slice(2).map(([c, h]) => [c - h - 2.5, c + h + 2.5])],
+      half: I, main: false, crossings: local, gaps: [[0, 26.5], [loopLength - 26.5, 1e6], ...drives.map((d) => [d.s - 7, d.s + 7]), ...local.slice(2).map(([c, h]) => [c - h - 2.5, c + h + 2.5])],
       stops: [[26.5, 1], [loopLength - 26.5, -1], ...local.slice(2).flatMap(([c, h]) => [[c - h - 2.5, -1], [c + h + 2.5, 1]])], arms: [], pockets: [], ...iron[1],
     }) as Material, { from: H });
     { // 교차로 모퉁이의 아스팔트
@@ -258,7 +279,7 @@ export class Island {
       const m = new Mesh(g, roadMaterial(null)); m.receiveShadow = true; this.group.add(m);
     }
     // 연석, 가로수 띠, 보도. 건널목 앞에서는 띠를 돌로 덮고 연석을 낮춘다.
-    const V = ROAD.verge, W = ROAD.walk, low = (x: number, z: number) => crossings.some((c) => c.ends.some(([a, b]) => Math.hypot(x - a, z - b) < c.half + 2.6));
+    const V = ROAD.verge, W = ROAD.walk, low = (x: number, z: number) => crossings.some((c) => c.ends.some(([a, b]) => Math.hypot(x - a, z - b) < c.half + 2.6)) || drives.some((d) => Math.hypot(x - d.x, z - d.z) < d.half + 2.6) || bays.some(([a, b]) => Math.hypot(x - a, z - b) < 3.4);
     const stone = outside('granite', 1) as Material, slab = outside('paving', 1) as Material;
     for (const { line: k, closed } of kerbs) {
       const l = cut(k, 1, closed).filter(([x, z], i, all) => i === all.length - 1 || i % 6 === 0 || low(x, z) || nearest(x, z, k, closed).d > 0.01 || k.some(([a, b]) => Math.hypot(a - x, b - z) < 0.02));
@@ -325,6 +346,8 @@ export class Island {
     paths.forEach(([p, w], i) => { const on = cut(p, 2), busy = paths.slice(0, i).flatMap(([q, v], j) => (on.some(([x, z]) => nearest(x, z, q).d < (w + v) / 2) ? [levels[j]] : [])); let k = 0; while (busy.includes(k)) k++; levels.push(k); });
     for (const k of new Set(levels)) this.pave(paths.filter((_, i) => levels[i] === k).map(([p, w]) => clipped(p, w / 2, free)), 2.7 - k * 0.25);
     this.pave([clipped(walk, 3, free, true)], 1.6);
+
+    this.buildLanes();
 
     { // 둘레길의 물가 쪽 반은 달리는 길이다. 간선도로 앞에서는 육교가 이어받는다.
       const laps = cut(walk, 1, true), step = laps.length, dash = (l: Line, a: number, b: number, y = 0) => ribbon(l, -inward * (inward > 0 ? a : b), -inward * (inward > 0 ? b : a), y, y), parts: Line[] = [];
@@ -436,7 +459,7 @@ export class Island {
     const paved = [...slabs, ...buildings.map((b) => { const [w, d] = [b.half[0] + 9, b.half[1] + 9]; return [[-w, -d], [w, -d], [w, d], [-w, d]].map(([x, z]) => [b.at[0] + x, b.at[1] + z]); })];
     // 나무는 흙에만 심는다. 돌바닥 위의 자리는 버린다.
     // 광장에서 마창대교까지의 시야에는 나무를 심지 않는다.
-    const add = (x: number, z: number, kind: Kind, size: number) => !inSight(x, z, 5) && !paved.some((p) => inPolygon(x, z, p)) && plants.push({ kind, x, z, turn: rnd() * 6.28, size });
+    const add = (x: number, z: number, kind: Kind, size: number) => !onLane(x, z, kind === 'shrub' ? 1.2 : 2.2) && !inSight(x, z, 5) && !paved.some((p) => inPolygon(x, z, p)) && plants.push({ kind, x, z, turn: rnd() * 6.28, size });
     const plant = (x: number, z: number, kinds: Kind[], pad = 1.6, gap = 5) => {
       if (busy(x, z, pad) || spots.some((s) => Math.hypot(s[0] - x, s[1] - z) < gap)) return;
       spots.push([x, z]); const kind = kinds[(rnd() * kinds.length) | 0];
@@ -476,7 +499,7 @@ export class Island {
       const l = offset(line, -0.85, closed), n = Math.floor(l.reduce((s, p, i) => (i ? s + Math.hypot(p[0] - l[i - 1][0], p[1] - l[i - 1][1]) : 0), 0) / step);
       for (let i = 1; i < n; i++) {
         const p = spot(l, i * step);
-        if (inPolygon(p.x, p.z, land) && toTrack(p.x, p.z) > 4 && !atPass(p.x, p.z, 3.5) && !crossings.some((c) => c.ends.some(([a, b]) => Math.hypot(p.x - a, p.z - b) < c.half + 5)) && !corners.some(([t]) => Math.hypot(p.x - t[0], p.z - t[1]) < 13)) each(p.x, p.z, p.ux, p.uz, i);
+        if (inPolygon(p.x, p.z, land) && toTrack(p.x, p.z) > 4 && !atPass(p.x, p.z, 3.5) && !crossings.some((c) => c.ends.some(([a, b]) => Math.hypot(p.x - a, p.z - b) < c.half + 5)) && !drives.some((d) => Math.hypot(p.x - d.x, p.z - d.z) < d.half + 5) && !bays.some(([a, b]) => Math.hypot(p.x - a, p.z - b) < 6) && !corners.some(([t]) => Math.hypot(p.x - t[0], p.z - t[1]) < 13)) each(p.x, p.z, p.ux, p.uz, i);
       }
     }
   }
@@ -522,6 +545,9 @@ export class Island {
   /** 손님이 타고 오는 트램은 광장 쪽 승강장에 서는 북행이다. */
   private get mine() { return this.trams[tracks.indexOf(up)]; }
   /** 트램 안의 자리를 세계 좌표로 */
+  /** 타고 내리는 데 쓰는 두 선로의 트램(남행, 북행)과 셔틀 */
+  tramOn(t: Track) { return this.trams[tracks.indexOf(t)]; }
+  get van() { return this.shuttle; }
   seatInTram(out: Vector3, x: number, y: number, z: number) { const g = this.mine.cars[0]; g.updateMatrixWorld(); return out.set(x, y, z).applyMatrix4(g.matrixWorld); }
   get tramYaw() { return this.mine.cars[0].rotation.y; }
   /** 손님이 탄 트램 */
@@ -563,16 +589,38 @@ export class Island {
   }
 }
 
-/** 한 선로를 달리는 다섯 칸 트램. 정류장에 섰다가 끝까지 가서 사라지고, 다시 처음에서 들어온다. */
-class Tram {
+/** 사람이 탈 수 있는 것. 자리는 모두 차 안의 좌표(x 오른쪽, z 뒤쪽)다. */
+export interface Carriage {
+  readonly v: number;            // 지금 빠르기(m/s). 소리의 크기를 정한다
+  readonly doors: number;        // 문이 열린 정도(0에서 1)
+  readonly yaw: number;
+  readonly at: number[];
+  /** 서 있는 정류장. 달리는 중이면 -1 */
+  readonly stand: number;
+  /** 타고 내리는 사람이 있는 동안 떠나지 않는다. */
+  hold(): void;
+  /** 차 안의 자리를 세계 좌표로, 세계의 자리를 차 안으로 */
+  out(to: Vector3, x: number, y: number, z: number): Vector3;
+  local(x: number, z: number): number[];
+}
+const inward2 = (g: Group, x: number, z: number) => { const dx = x - g.position.x, dz = z - g.position.z, c = Math.cos(g.rotation.y), s = Math.sin(g.rotation.y); return [dx * c - dz * s, dx * s + dz * c]; };
+const outward2 = (g: Group, to: Vector3, x: number, y: number, z: number) => { const c = Math.cos(g.rotation.y), s = Math.sin(g.rotation.y); return to.set(g.position.x + x * c + z * s, g.position.y + y, g.position.z - x * s + z * c); };
+const ramp01 = (v: number) => Math.max(0, Math.min(1, v));
+/** 선 지 past초, 떠나기까지 left초일 때 문이 열린 정도 */
+const doorway = (past: number, left: number) => ramp01((past - 0.5) / 1.5) * ramp01((left - 0.8) / 1.5);
+
+/** 한 선로를 달리는 다섯 칸 트램. 정류장에 섰다가 끝까지 가서 사라지고, 다시 처음에서 들어온다. 서면 승강장 쪽 문이 열린다. */
+export class Tram implements Carriage {
   readonly group = new Group();
   readonly cars: Group[] = [];
+  leaves: InstancedMesh[] = [];
+  parts: Part[] = [];
   private s: number;
-  /** 지금 빠르기(m/s). 소리의 크기를 정한다 */
   v = 0;
   /** 정류장에 들어오기 45 m 앞에서 그 정류장의 자리를 알린다 */
   onNear: ((x: number, z: number) => void) | null = null;
   private wait: number;
+  private past = 0;
   private line: Track;
   private blocks;
   constructor(line: Track) { this.line = line; this.blocks = line.berths.map((b) => parkedWalls(line, b)); this.s = line.way > 0 ? 40 : line.berths[0]; this.wait = line.way > 0 ? 6 : 14; this.group.visible = line.way < 0; }
@@ -580,18 +628,42 @@ class Tram {
   private place() {
     const { way, at: on } = this.line;
     this.cars.forEach((g, i) => { const { back, reach } = CARS[i], a = on(this.s - way * (back - reach)), b = on(this.s - way * (back + reach)); g.position.set((a.x + b.x) / 2, 0, (a.z + b.z) / 2); g.rotation.y = Math.atan2(b.x - a.x, b.z - a.z); });
+    this.slide();
+  }
+  /** 문짝 열여섯. 가는 쪽의 오른쪽이 승강장이다. 열릴 때는 9 cm 밖으로 나온 뒤 벽을 따라 비켜난다. */
+  private slide() {
+    const o = this.doors, off = 0.09 * ramp01(o * 4), k = ramp01((o - 0.2) / 0.8), go = 0.64 * k * k * (3 - 2 * k), m4 = new Matrix4(); let n = 0;
+    CARS.forEach(({ part }, i) => {
+      if (part === 'tram_cen') return;
+      const g = this.cars[i]; g.updateMatrix(); const mid = part === 'tram_cab' ? (i ? 0.75 : -0.75) : 0;
+      for (const side of [1, -1]) for (const e of [1, -1]) {
+        const open = side > 0, m = m4.multiplyMatrices(g.matrix, at(open ? off : 0, 0, mid + e * (0.32 + (open ? go : 0)), side > 0 ? 0 : Math.PI)).clone();
+        this.leaves.forEach((l, j) => { l.setMatrixAt(n, new Matrix4().multiplyMatrices(m, this.parts[j].at)); l.instanceMatrix.needsUpdate = true; }); n++;
+      }
+    });
   }
   set(s: number) { this.s = s; this.v = 0; this.wait = 0; this.group.visible = true; this.place(); }
-  park() { this.set(this.line.berths[0]); this.wait = 14; }
-  /** 서 있는 정류장. 달리는 중이면 -1 */
-  private get stand() { return this.wait > 0 ? this.line.berths.findIndex((b) => Math.abs(this.s - b) < 0.2) : -1; }
+  park(i = 0) { this.set(this.line.berths[i]); this.wait = 14; this.past = 2.5; this.place(); }
+  get stand() { return this.wait > 0 ? this.line.berths.findIndex((b) => Math.abs(this.s - b) < 0.2) : -1; }
+  get doors() { return this.stand < 0 ? 0 : doorway(this.past, this.wait); }
+  get yaw() { return this.cars[0].rotation.y; }
+  get at() { const p = this.cars[0].position; return [p.x, p.z]; }
+  hold() { if (this.stand >= 0) this.wait = Math.max(this.wait, 4); }
+  out(to: Vector3, x: number, y: number, z: number) { return outward2(this.cars[0], to, x, y, z); }
+  local(x: number, z: number) { return inward2(this.cars[0], x, z); }
+  /** i번 정류장으로 부른다. 멀리 있으면 보이지 않는 곳에서 곧 들어온다. */
+  call(i: number) {
+    if (this.stand === i) return this.hold();
+    const left = (this.line.berths[i] - this.s) * this.line.way;
+    if (!this.group.visible || left < 0 || left > 200) this.set(this.line.berths[i] - this.line.way * 190); else if (this.wait > 2.4) this.wait = 2.4;
+  }
   /** 정류장에 서 있으면 막는 자리 */
   get walls() { return this.blocks[this.stand] ?? []; }
   idle(dt: number) {
     const { way, length, berths } = this.line, from = way > 0 ? 40 : length - 40, to = length - from;
     if (this.wait > 0) {
       this.v = 0;
-      const gone = this.stand < 0; this.wait -= dt;
+      const gone = this.stand < 0; this.wait -= dt; this.past += dt;
       if (this.wait <= 0 && gone) { this.s = from; this.group.visible = true; }
       this.place(); return;
     }
@@ -599,52 +671,90 @@ class Tram {
     const past = Math.min(...berths.map((b) => ((this.s - b) * way > 0 ? (this.s - b) * way : Infinity))), v = Math.min(12, 0.6 + Math.sqrt(2 * 0.9 * Math.min(left, past))), next = left - v * dt;
     this.v = dt ? v : 0;
     if (berth !== to && left > 45 && next <= 45) { const p = this.line.at(berth); this.onNear?.(p.x, p.z); }
-    if (berth !== to && next <= 0.05) { this.s = berth + way * 0.01; this.wait = 16; }
+    if (berth !== to && next <= 0.05) { this.s = berth + way * 0.01; this.wait = 16; this.past = 0; }
     else if ((to - this.s) * way < v * dt) { this.wait = 12; this.group.visible = false; }
     else this.s += way * v * dt;
     this.place();
   }
 }
 
-/** 안쪽 도로를 오가는 무인 셔틀. 앞뒤가 같은 모양이라 끝에서 돌지 않고, 떠나면서 맞은편 차로로 건너간다. 사람이 앞에 있으면 기다린다. */
-class Shuttle {
+/** 구간마다의 정류장 [번호, 구간을 따라 잰 자리]. 시네마테크와 컨벤션 센터 정류장은 두 구간이 만나는 막다른 곳이라 양쪽에 다 있다. */
+const CUSP = shuttleStops.findIndex((s) => s.id === 'cinema');
+const calls = [0, 1].map((leg) => shuttleStops.map((s, i) => [i, leg ? (i === CUSP ? legLength[0] - s.at : s.at - legLength[0]) : s.at]).filter(([i]) => (leg ? i >= CUSP : i <= CUSP)));
+const whereIn = (leg: number, i: number) => calls[leg].find((c) => c[0] === i)?.[1];
+/** 안쪽 도로와 셔틀 길을 오가는 무인 셔틀. 앞뒤가 같은 모양이라 막다른 곳에서 돌지 않고 그대로 거꾸로 나온다. 사람이 앞에 있으면 기다린다. 타는 사람이 부르면 그 정류장으로, 태우면 고른 곳까지 곧장 간다. */
+export class Shuttle implements Carriage {
   readonly group = new Group();
-  private s = shuttleStops[0];
+  v = 0;
+  stand = 2;
+  private leg = 0;
+  private s = whereIn(0, 2)!;
   private way: 1 | -1 = 1;
-  private from = shuttleStops[0];
-  private side = -1.85;  // 지금 달리는 자리(도로 가운데에서 왼쪽이 +)
+  private gone = 0;              // 마지막으로 선 곳에서 온 거리
+  private goal = -1;             // 곧장 가는 정류장, 없으면 -1
   private wait = 8;
+  private past = 3;
   private shut = new Group();
-  private open = new Group();
+  private open = [new Group(), new Group()]; // 오른쪽 문, 왼쪽 문
+  private side = 1;
   constructor(parts: Record<string, Part[]>, sign: Material) {
-    for (const [g, n] of [[this.shut, 'shuttle'], [this.open, 'shuttle_open']] as const) put(g, parts[n], (m) => (m === 'tramsign' ? sign : outside(m)) as Material, true);
+    const look = (m: string) => (m === 'tramsign' ? sign : outside(m)) as Material, back: Record<string, string> = { headlamp: 'taillamp', taillamp: 'headlamp', tramsig: 'taillamp' };
+    put(this.shut, parts.shuttle, look, true); put(this.open[0], parts.shuttle_open, look, true);
+    put(this.open[1], parts.shuttle_open, (m) => look(back[m] ?? m), true); this.open[1].rotation.y = Math.PI; // 왼쪽 문은 같은 모형을 돌려 세우고 앞뒤의 등만 바꾼다
     const under = new Mesh(new PlaneGeometry(2.5, 5.5).rotateX(-Math.PI / 2).translate(0, 0.02, 0), shadeMaterial()); under.renderOrder = 0.04;
-    this.group.add(this.shut, this.open, under); this.place(0);
+    this.group.add(this.shut, ...this.open, under); this.place();
   }
   get at() { return [this.group.position.x, this.group.position.z]; }
+  get yaw() { return this.group.rotation.y; }
+  get doors() { return this.stand < 0 ? 0 : doorway(this.past, this.wait); }
+  /** 문이 열리는 쪽. 오른쪽이 1 */
+  get door() { return this.side; }
+  hold() { if (this.stand >= 0) this.wait = Math.max(this.wait, 4); }
+  out(to: Vector3, x: number, y: number, z: number) { return outward2(this.group, to, x, y, z); }
+  local(x: number, z: number) { return inward2(this.group, x, z); }
   /** 서 있는 동안 막는 자리 */
   get walls() {
     const p = this.group.position, r = this.group.rotation.y;
     return this.wait > 0 ? [-1.9, -1, 0, 1, 1.9].map((d) => { const x = p.x + d * Math.sin(r), z = p.z + d * Math.cos(r); return { x0: x - 0.85, x1: x + 0.85, y0: -1, y1: 2.7, z0: z - 0.85, z1: z + 0.85 }; }) : [];
   }
-  private place(slip: number) {
-    const mean = (e: number) => { let x = 0, z = 0; for (let k = 0; k < 8; k++) { const q = spot(loop, this.s + e * (0.35 + k * 0.35), this.side); x += q.x / 8; z += q.z / 8; } return { x, z }; }, a = mean(-1), b = mean(1), l = Math.hypot(b.x - a.x, b.z - a.z), fx = ((b.x - a.x) / l) * this.way, fz = ((b.z - a.z) / l) * this.way; // 꺾인 선에서도 매끄럽게 돈다
-    this.group.position.set((a.x + b.x) / 2, loopY(this.side, this.s), (a.z + b.z) / 2); this.group.rotation.y = Math.atan2(-fx, -fz) + slip;
-    this.open.visible = this.wait > 1.2 && this.wait < 10.8; this.shut.visible = !this.open.visible;
+  private place() {
+    const p = shuttleAt(this.leg, this.s, this.way); this.group.position.set(p.x, p.y, p.z); this.group.rotation.y = p.yaw;
+    if (this.stand >= 0) { const q = atStop(shuttleStops[this.stand], 2.5, 0, this.heading); this.side = this.local(q[0], q[1])[0] > 0 ? 1 : -1; }
+    const o = this.doors > 0.5; this.shut.visible = !o; this.open.forEach((g, i) => { g.visible = o && (i ? -1 : 1) === this.side; });
+  }
+  /** 북쪽 끝에서 남쪽 끝으로 갈 때 1. 두 구간 모두 way와 같다. */
+  get heading() { return this.way; }
+  /** from에서 to로 가려는 사람을 태우러 from으로 온다. 멀리 있으면 90 m 앞에서 곧 들어온다. */
+  call(from: number, to: number) {
+    if (this.stand === from && (shuttleStops[from].side || this.way === Math.sign(to - from))) return this.hold();
+    const dir = Math.sign(to - from) as 1 | -1, way = (from - dir >= 0 && from - dir < shuttleStops.length ? dir : -dir) as 1 | -1, leg = from < CUSP || (from === CUSP && way > 0) ? 0 : 1, goal = whereIn(leg, from)!, left = (goal - this.s) * this.way;
+    this.goal = from;
+    if (this.leg === leg && this.way === way && left > 0 && left < 130) { this.wait = Math.min(this.wait, 2.4); return; }
+    const ends = calls[leg].map((c) => c[1]); this.leg = leg; this.way = way; this.s = Math.max(Math.min(...ends), Math.min(Math.max(...ends), goal - way * 90)); this.wait = 0; this.stand = -1; this.gone = 20; this.place();
+  }
+  /** 사람을 태웠으니 to로 곧장 간다. 부르고서 타지 않으면 -1로 놓아준다. */
+  send(to: number) { this.goal = to; }
+  /** 곧바로 to에 도착해 문을 연다. */
+  arrive(to: number, way: 1 | -1) { this.leg = to < CUSP || (to === CUSP && way > 0) ? 0 : 1; this.way = way; this.s = whereIn(this.leg, to)!; this.goal = -1; this.v = 0; this.stand = to; this.wait = 12; this.past = 2.5; this.place(); }
+  private depart() {
+    const at2 = this.stand, last = shuttleStops.length - 1;
+    if (this.goal === at2) this.goal = -1;
+    const way = this.goal >= 0 ? (Math.sign(this.goal - at2) as 1 | -1) : at2 === 0 ? 1 : at2 === last ? -1 : this.way;
+    if (at2 === CUSP) { this.leg = way > 0 ? 1 : 0; this.s = whereIn(this.leg, CUSP)!; }
+    this.way = way; this.stand = -1; this.gone = 0;
   }
   idle(dt: number, who?: { x: number; z: number }) {
-    if (this.wait > 0) {
-      this.wait -= dt;
-      const end = (this.way > 0 && this.s >= shuttleStops[2]) || (this.way < 0 && this.s <= shuttleStops[0]);
-      if (this.wait <= 0) { this.from = this.s; if (end) this.way = this.way > 0 ? -1 : 1; }
-      this.place(0); return;
-    }
+    this.v = 0;
+    if (this.wait > 0) { this.wait -= dt; this.past += dt; if (this.wait <= 0) this.depart(); this.place(); return; }
+    if (!dt) return;
     const p = this.group.position, r = this.group.rotation.y, f = [-Math.sin(r), -Math.cos(r)];
     if (who) { const dx = who.x - p.x, dz = who.z - p.z, a = dx * f[0] + dz * f[1]; if (a > 0 && a < 7 && Math.abs(dx * f[1] - dz * f[0]) < 1.7) return; }
-    const next = shuttleStops.filter((s) => (s - this.s) * this.way > 0.01).sort((a, b) => (a - b) * this.way)[0], left = Math.abs(next - this.s), gone = Math.abs(this.s - this.from);
-    const step = Math.min(left, Math.min(2.8, 0.3 + Math.sqrt(1.2 * Math.min(left, gone))) * dt), was = this.side, lane = -1.85 * this.way;
-    this.s += step * this.way; this.side += Math.sign(lane - was) * Math.min(Math.abs(lane - was), step * 0.2);
-    if (left - step < 0.02) { this.s = next; this.wait = 12; }
-    this.place(step > 0 ? Math.atan2((this.side - was) * this.way, step) : 0);
+    const ahead = calls[this.leg].filter((c) => (c[1] - this.s) * this.way > 0.01).sort((a, b) => (a[1] - b[1]) * this.way), next = ahead.find((c) => c[0] === this.goal || (this.goal < 0 || c[0] === CUSP)) ?? ahead[0]; if (!next) { this.stand = calls[this.leg].reduce((a, c) => (Math.abs(c[1] - this.s) < Math.abs(a[1] - this.s) ? c : a))[0]; this.wait = 1; this.past = -9; return; }
+    const left = Math.abs(next[1] - this.s), v = Math.min(this.goal < 0 ? 4.5 : 8, shuttleSpeed(this.leg, this.s), 0.4 + Math.sqrt(1.6 * Math.min(left, this.gone))), step = Math.min(left, v * dt);
+    this.v = v; this.s += step * this.way; this.gone += step;
+    if (left - step < 0.02) { // 막다른 곳을 지나쳐 갈 때는 문을 열지 않고 잠깐 섰다가 거꾸로 나온다
+      const pass = next[0] === CUSP && this.goal >= 0 && this.goal !== CUSP; this.s = next[1]; this.v = 0; this.stand = next[0]; this.wait = pass ? 1.6 : 12; this.past = pass ? -9 : 0;
+    }
+    this.place();
   }
 }

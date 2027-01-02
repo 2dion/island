@@ -1,6 +1,6 @@
 // 지금 선 자리에서 안내 길까지 벽과 건물을 돌아가는 길을 찾는다. 걷는 길과 문을 점으로 잇고 그 위에서 가장 짧은 길을 고른다.
 import { signWalls } from './markers.ts';
-import { buildings, crossings, halts, inPolygon, keepOutside, loop, nearest, outdoorWalls, outline, paths, pick, restWalls, road, spot } from './ground.ts';
+import { atStop, buildings, crossings, halts, inPolygon, keepOutside, LANE, loop, nearest, outdoorWalls, outline, paths, pick, restWalls, PLAT, road, shuttleStops, spot } from './ground.ts';
 import { buildColliders, hallOf, isHall, moveWithWalls, plan, roomAt, shutGates, through, type Box, type Point } from './plan.ts';
 
 interface Node { x: number; z: number; line: number; i: number } // line, i: 어느 길의 몇 번째 점인지. 이어진 두 점은 길을 따라 걷는다
@@ -29,6 +29,11 @@ const cuts = (a: number[], b: number[], line: number[][]) => line.some((q, i) =>
 /** 건널목이 아닌 곳에서 찻길을 건너는 만큼 길을 늘려 잡는다. */
 const jaywalk = (a: number[], b: number[]) => ([[road, 'road'], [loop, 'loop']] as const).some(([l, on]) => cuts(a, b, l) && !crossings.some((c) => c.on === on && c.ends.every((e) => nearest(e[0], e[1], [a, b]).d < 3))) ? 200 : 0;
 
+// 승강장의 옆 턱. 오르내릴 수 없으니 길을 고를 때부터 넘지 않는다.
+const at = (p: { x: number; z: number; yaw: number }, a: number, l: number) => { const c = Math.cos(p.yaw), s = Math.sin(p.yaw); return [p.x + a * c + l * s, p.z - a * s + l * c]; };
+const ledges = halts.flatMap((h) => [h.east, h.west].flatMap((p) => (p.back ? [-1] : [-1, 1]).map((e) => [at(p, e * PLAT.half, -PLAT.long - 2), at(p, e * PLAT.half, PLAT.long + 2)])))
+  .concat(shuttleStops.filter((s) => s.side).map((s) => [atStop(s, LANE.near, -LANE.long - 1), atStop(s, LANE.near, LANE.long + 1)]));
+
 let fixed: Node[] | null = null;
 /** 섬의 길, 건널목, 건물의 모서리, 시네마테크의 문과 통로 */
 function nodes(): Node[] {
@@ -36,7 +41,7 @@ function nodes(): Node[] {
   const out: Node[] = [], add = (l: number[][]) => { const line = out.length; l.forEach(([x, z], i) => out.push({ x, z, line, i })); };
   for (const [l] of paths) add(pick(l, 0, 1e9, 12));
   for (const c of crossings) { const l = c.on === 'road' ? road : loop, half = Math.hypot(c.ends[0][0] - c.ends[1][0], c.ends[0][1] - c.ends[1][1]) / 2 + 3; add([half, -half].map((d) => { const p = spot(l, c.s, d); return [p.x, p.z]; })); }
-  for (const h of halts) for (const p of [h.east, h.west]) for (const e of [-22, 22]) add([[p.x + e * Math.sin(p.yaw), p.z + e * Math.cos(p.yaw)]]);
+  for (const h of halts) for (const p of [h.east, h.west]) add([-26, -22, -18, 0, 18, 22, 26].map((e) => [p.x + e * Math.sin(p.yaw), p.z + e * Math.cos(p.yaw)])); // 승강장은 양 끝의 비탈로 오르내린다
   for (const b of buildings) for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) add([[b.at[0] + u * (b.half[0] + 4), b.at[1] + v * (b.half[1] + 4)]]);
   for (const d of plan.doors) if (!d.emergency) add([-1.4, 1.4].map((o) => (d.axis === 'z' ? [d.c, d.at + o] : [d.at + o, through(d)])));
   add([[0, 17.5], [0, 11], [0, 5.7], [0, 1.8], [-6, 5.35], [-12.6, 5.7], [4, 4.6], [11.4, 3], [19, 2.4], [18.6, 4.2]]);
@@ -79,7 +84,7 @@ export function findWay(pos: Point, route: number[][]): number[][] | null {
         const d = Math.hypot(pts[b][0] - pts[a][0], pts[b][1] - pts[a][1]), on = joined(a, b); if (!on && a && d > REACH) continue;
         if (cost[a] + d * (on ? 1 : 1.25) >= cost[b]) continue;
         const own = on && a <= R; // 안내 길은 이미 걸어 본 길이다
-        if (!own && !clear(pts[a], pts[b], outer[a] && outer[b])) continue;
+        if (!own && (!clear(pts[a], pts[b], outer[a] && outer[b]) || (outer[a] && ledges.some((l) => cuts(pts[a], pts[b], l))))) continue;
         const c = cost[a] + d * (on ? 1 : 1.25) + (own ? 0 : jaywalk(pts[a], pts[b])); if (c < cost[b]) { cost[b] = c; from[b] = a; }
       }
     }

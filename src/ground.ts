@@ -188,9 +188,6 @@ export const loop = (() => {
   return pick(rounded([out(a, 0), out(a, 46), [20, -74], [198, -74], [264, 18], [272, 204], [110, 204], [-16, 204], out(b, 60), out(b, 0)], 26), 0, 1e9, 12);
 })();
 export const loopLength = lengthOf(loop);
-/** 무인 셔틀이 서는 세 자리(안쪽 도로를 따라 잰 거리): 북쪽 정류장 쪽, 여객 터미널 앞, 남쪽 정류장 쪽 */
-export const shuttleStops = [78, along(loop, 272, 160).s, loopLength - 78];
-
 /** 두 선이 만나는 곳을 각 선을 따라 잰 거리 */
 function meet(a: number[][], b: number[][]) {
   let ra = 0;
@@ -247,8 +244,62 @@ export const crossings: Crossing[] = [
   cross('loop', MOUTH, 1.7, ROAD.inner + 0.96), cross('loop', loopLength - MOUTH, 1.7, ROAD.inner + 0.96),
   ...[[40, -74], [272, 189], [-16, 204], [-30, -74]].map(([x, z]) => cross('loop', along(loop, x, z).s, 2.6)),
 ];
+// ---- 무인 셔틀: 안쪽 도로와, 걷는 길 옆에 따로 낸 셔틀 길을 오간다 ----
+/** 셔틀 길의 반너비와, 길 높이에 놓인 낮은 승강장. near는 길 가운데에서 승강장 앞 모서리까지, deep은 평평한 깊이의 끝, long은 평평한 길이의 반이다. 뒤와 양 끝은 1/12 비탈 */
+export const LANE = { half: 1.6, near: 1.35, deep: 2.95, long: 2.2, slope: 1.8, top: 0.15 };
+/** 셔틀이 서는 곳. at은 길 전체를 따라 잰 거리, side는 승강장이 놓인 쪽(북쪽 끝에서 떠날 때의 왼쪽이 1). 0이면 도로변이라 가는 쪽의 오른쪽 보도에서 탄다. */
+export interface ShuttleStop { id: string; name: string; en: string; at: number; side: 1 | -1 | 0; x: number; z: number; ux: number; uz: number }
+export const { legs, lanes, shuttleStops, drives } = (() => {
+  const P = (l: number[][], s: number) => { const p = spot(l, s); return [p.x, p.z]; }, tail = (l: number[][], s: number) => pick(l, s, 1e9, 6), head = (l: number[][], s: number) => pick(l, 0, s, 6), R = 9;
+  /** a의 끝에서 b의 처음으로 둥글게 돈다. 두 선은 같은 점에서 만난다. */
+  const turn = (a: number[][], b: number[][]) => { const la = lengthOf(a), p = a.at(-1)!; return [...head(a, la - R).slice(0, -1), ...bend(P(a, la - R), p, P(b, R), 12), ...tail(b, R).slice(1)]; };
+  /** 두 선을 만나는 점에서 자른다: a의 앞쪽과 b의 뒤쪽 */
+  const join = (a: number[][], b: number[][]) => { const m = meet(a, b); return [head(a, m.a), tail(b, m.b)]; };
+  const up0 = offset(paths[0][0].slice(4, 8), 8.3), north = [...head(up0, lengthOf(up0) - 10).reverse(), [up0[0][0], -60]];
+  const middle = [[78, -90], [78, 42.5]], soft = (l: number[][], d: number) => rounded(offset(l, d), 16), wellness = soft([[-16, 190], [-16, 250], [-20, 365]], -8.3), west = soft([[-4, 346.4], [-20, 344], [-60, 338], [-104, 330]], -8.3), arena = soft([[-106.4, 320], [-104, 330], [-92, 380], [-92, 440], [-62, 490], [-50, 516]], 9.5);
+  const [n, l1] = join(north, loop), [l2, c] = join(l1, middle), c2 = [...c].reverse(), [l3, w] = join(tail(loop, along(loop, 78, -74).s), wellness), [w1, v] = join(w, west), [v1, a] = join(v, arena);
+  const last = head(a, lengthOf(a) - 8), legs = [turn(turn(n, l2), c), turn(turn(turn(turn(c2, l3), w1), v1), last)];
+  const size = legs.map(lengthOf);
+  const stop = (id: string, name: string, en: string, leg: number, x: number, z: number, side: 1 | -1 | 0): ShuttleStop => { const q = along(legs[leg], x, z).s, p = spot(legs[leg], q); return { id, name, en, side, at: (leg ? size[0] : 0) + q, ...p }; };
+  const shuttleStops = [
+    stop('observatory', '전망대', 'Observatory', 0, 0, -414.4, 1), stop('museum', '미술관', 'Art Museum', 0, 2, -279, 1), stop('library', '도서관과 북쪽 정류장', 'Library and North Stop', 0, 8, -126.5, 1),
+    stop('cinema', '시네마테크와 컨벤션 센터', 'Cinematheque and Convention Center', 0, 78, 37, -1), stop('port', '여객 터미널', 'Ferry Terminal', 1, 272, 160, 0),
+    stop('wellness', '웰니스 센터', 'Wellness Center', 1, -27, 318, 1), stop('south', '이디온섬 남쪽 정류장', '2dion Island South', 1, -66, 328, 1), stop('arena', '메가 아레나', 'Mega Arena', 1, -44, 500, -1),
+  ];
+  // 도로와 만나는 세 곳. 연석을 낮추고 보도를 잇는다.
+  const drives = ([[north, loop], [middle, loop], [wellness, loop]] as const).map(([l, m], i) => { const e = meet(l as number[][], m as number[][]), s = spot(loop, e.b), d = i ? -1 : 1, k = spot(loop, e.b, d * ROAD.inner), u = spot(l as number[][], e.a); return { s: e.b, half: 4.4, x: s.x + u.ux * (((k.x - s.x) * u.ux + (k.z - s.z) * u.uz)), z: s.z + u.uz * (((k.x - s.x) * u.ux + (k.z - s.z) * u.uz)) }; });
+  // 그리는 길: 도로에서 보도 뒤까지는 도로와 보도의 면이 맡는다
+  const B = ROAD.inner + ROAD.walk - 0.05, clearOf = (l: number[][]) => pick(l, 0, 1e9, 1).filter(([x, z]) => nearest(x, z, loop).d >= B), lanes = [clearOf(legs[0]).filter(([, z]) => z < -74), clearOf(legs[0]).filter(([, z]) => z > -74), clearOf(legs[1]).filter(([x]) => x < 0)];
+  return { legs, lanes, shuttleStops, drives };
+})();
+export const legLength = legs.map(lengthOf), routeLength = legLength[0] + legLength[1];
+/** 셔틀 길 위인지(w만큼 넓혀서) */
+export const onLane = (x: number, z: number, w = 0) => lanes.some((l) => nearest(x, z, l).d < LANE.half + w);
+/** 정류장에서 길을 따라 l, 승강장 쪽으로 a만큼 간 자리. 도로변 정류장은 가는 쪽(way)의 오른쪽이다. */
+export function atStop(s: ShuttleStop, a: number, l: number, way: 1 | -1 = 1): number[] { const e = s.side || -way; return [s.x + s.uz * a * e + s.ux * l, s.z - s.ux * a * e + s.uz * l]; }
+/** 셔틀 승강장의 높이 */
+export const padY = (a: number, l: number) => (a < LANE.near ? 0 : LANE.top * Math.max(0, Math.min(1, 1 - (a - LANE.deep) / LANE.slope, 1 - (Math.abs(l) - LANE.long) / LANE.slope)));
+const padAt = (x: number, z: number) => { for (const s of shuttleStops) if (s.side) { const dx = x - s.x, dz = z - s.z; if (Math.abs(dx) + Math.abs(dz) < 9) { const h = padY((dx * s.uz - dz * s.ux) * s.side, dx * s.ux + dz * s.uz); if (h > 0) return h; } } return 0; };
+/** 도로변 정류장에서 가로수 띠 대신 돌을 까는 자리 */
+export const bays = shuttleStops.filter((s) => !s.side).flatMap((s) => ([1, -1] as const).map((way) => atStop(s, ROAD.inner, 0, way)));
+/** 도로변 정류장을 안쪽 도로를 따라 잰 자리 */
+export const roadStops = shuttleStops.filter((s) => !s.side).map((s) => along(loop, s.x, s.z).s);
+/** 셔틀의 자리. leg는 두 구간(북쪽, 남쪽) 가운데 하나, s는 그 구간을 따라 잰 거리, way는 가는 쪽이다. 도로에서는 오른쪽 차로로, 셔틀 길에서는 가운데로 달린다. */
+export function shuttleAt(leg: number, s: number, way: 1 | -1) {
+  const l = legs[leg], side = (q: number) => { const p = spot(l, q), d = Math.min(nearest(p.x, p.z, loop).d, 9); let k = 1 - Math.min(1, Math.max(0, (d - 0.3) / 4)); k = k * k * (3 - 2 * k); return -1.85 * way * k; };
+  const mean = (e: number) => { let x = 0, z = 0; for (let k = 0; k < 8; k++) { const q = s + e * (0.35 + k * 0.35), p = spot(l, q, side(q)); x += p.x / 8; z += p.z / 8; } return { x, z }; }, a = mean(-1), b = mean(1), n = Math.hypot(b.x - a.x, b.z - a.z), fx = ((b.x - a.x) / n) * way, fz = ((b.z - a.z) / n) * way;
+  return { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, y: (landAt(a.x, a.z) + landAt(b.x, b.z)) / 2, yaw: Math.atan2(-fx, -fz) };
+}
+/** 굽은 곳에서 늦추는 빠르기(m/s). 구간을 1 m마다 잰다. */
+const limits = legs.map((l) => {
+  const n = Math.ceil(lengthOf(l)), v = Array.from({ length: n + 1 }, (_, s) => { const a = spot(l, Math.max(0, s - 4)), b = spot(l, Math.min(n, s + 4)), t = Math.abs(Math.atan2(a.ux * b.uz - a.uz * b.ux, a.ux * b.ux + a.uz * b.uz)); return Math.min(8, Math.sqrt((1.3 * 8) / Math.max(t, 1e-3))); });
+  for (let i = 1; i <= n; i++) v[i] = Math.min(v[i], Math.sqrt(v[i - 1] ** 2 + 1.6)); for (let i = n; i--;) v[i] = Math.min(v[i], Math.sqrt(v[i + 1] ** 2 + 1.6));
+  return v;
+});
+export const shuttleSpeed = (leg: number, s: number) => limits[leg][Math.max(0, Math.min(limits[leg].length - 1, Math.round(s)))];
+
 /** 연석을 낮춘 정도(0에서 1). x, z는 연석 위의 점 */
-export const dipAt = (x: number, z: number) => Math.max(0, ...crossings.map((c) => Math.min(1, (c.half + 1.8 - Math.min(...c.ends.map(([a, b]) => Math.hypot(x - a, z - b)))) / 1.5)));
+export const dipAt = (x: number, z: number) => Math.max(0, ...crossings.map((c) => Math.min(1, (c.half + 1.8 - Math.min(...c.ends.map(([a, b]) => Math.hypot(x - a, z - b)))) / 1.5)), ...drives.map((d) => Math.min(1, (d.half + 1.8 - Math.hypot(x - d.x, z - d.z)) / 1.5)));
 /** 보도의 높이. d는 연석에서 들어온 거리다. 건널목 앞에서는 2 cm 턱만 남기고 낮춘다. */
 export const walkY = (d: number, dip: number) => -0.13 * dip * Math.max(0, Math.min(1, (2.4 - d) / 2.2));
 
@@ -276,7 +327,7 @@ export function loopY(off: number, s: number) {
  *  노면 재질(look.ts)이 같은 간격으로 구멍을 뚫으므로, 비우는 자리는 dry와 solid로 함께 알려 준다. */
 export function irons(on: 'road' | 'loop') {
   const main = on === 'road', len = main ? lengthOf(road) : loopLength, half = main ? ROAD.half : ROAD.inner, Y = (d: number, s: number) => (main ? roadY(d) : loopY(d, s));
-  const shut = crossings.filter((c) => c.on === on).map((c) => [c.s - c.half - 3, c.s + c.half + 3]); if (!main) shut.push([0, 27], [len - 27, len]);
+  const shut = crossings.filter((c) => c.on === on).map((c) => [c.s - c.half - 3, c.s + c.half + 3]); if (!main) shut.push([0, 27], [len - 27, len], ...drives.map((d) => [d.s - 9, d.s + 9]), ...roadStops.map((q) => [q - 5, q + 5]));
   const arms = main ? junctions.map((j) => [j - ROAD.inner - ROAD.turn - 1, j + ROAD.inner + ROAD.turn + 1]) : [], hit = (l: number[][], s: number) => l.some(([a, b]) => s > a && s < b);
   const dry: number[][] = [], solid: number[][] = [], inlets: number[][] = [], lids: number[][] = [];
   for (let s = 10; s < len; s += 20) { if (hit(shut, s) || hit(arms, s)) dry.push([s - 1, s + 1]); else for (const e of [1, -1]) inlets.push([s, e * (half - 0.25)]); }
@@ -303,6 +354,7 @@ export function groundAt(x: number, z: number, y = 0): number {
   return deck <= y + 0.3 ? Math.max(deck, land) : Math.min(deck, land);
 }
 function landAt(x: number, z: number): number {
+  const pad = padAt(x, z); if (pad > 0) return pad;
   for (const p of platforms) { // 도로 쪽 승강장은 뒤가 보도라 비탈 없이 난간으로 막았다
     const dx = x - p.x, dz = z - p.z;
     if (Math.hypot(dx, dz) < 27) { const c = Math.cos(p.yaw), s = Math.sin(p.yaw), h = platformY(dx * c - dz * s, dx * s + dz * c, p.back); if (h > 0) return h; }
