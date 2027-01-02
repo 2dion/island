@@ -1,3 +1,4 @@
+import { signWalls } from './markers';
 import { keepOutside, outdoorWalls, platform } from './ground';
 import { buildColliders, floorAt, moveWithWalls, shutGates, roomAt, type Box, type Point } from './plan';
 
@@ -25,7 +26,7 @@ export class Walker {
   get lookPitch() { return Math.max(-1.2, Math.min(1.2, this.pitch + this.glance.pitch)); }
   /** 짧게 누른 자리를 알린다(끌지 않았을 때). */
   onTap: (x: number, y: number) => void = () => {};
-  private solids = [...buildColliders(), ...outdoorWalls];
+  private solids = [...buildColliders(), ...outdoorWalls, ...signWalls];
   /** 정류장에 트램이 서 있으면 지나가지 못한다. */
   trams: Box[] = [];
   private fast = false;

@@ -336,13 +336,6 @@ export class Cinema {
 
   private buildBoards() {
     this.buildSigns();
-    // 정문 처마 위의 이름. 밤에는 스스로 빛난다.
-    const name = new Panel(1024, 160);
-    name.draw((c, w, h) => { c.clearRect(0, 0, w, h); c.fillStyle = '#fff'; c.textAlign = 'center'; write(c, '시네마테크', w / 2, 14, w, 124, 1); c.textAlign = 'left'; });
-    const nm = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false }), letters = texture(name.tex);
-    nm.opacityNode = letters.a;
-    const sign = new Mesh(new PlaneGeometry(9, 9 * 160 / 1024), nm); sign.position.set(-12, 5.3, 14.22); sign.renderOrder = 3; this.group.add(sign); // 바깥의 이름은 이것 하나만 둔다
-    nm.colorNode = mix(color('#3a332c'), color('#ffe4bd').mul(1.7), U.night);
     const { schedule: s, posters: p, echo: e } = plan.boards, t = plan.wall / 2;
     this.board('lobby', this.schedule, s.x1 - s.x0, s.y1 - s.y0, (s.x0 + s.x1) / 2, (s.y0 + s.y1) / 2, t + 0.085, 0, 0.95);
     p.x.forEach((x, i) => this.board('lobby', this.posters[i], p.w, p.y1 - p.y0, x, (p.y0 + p.y1) / 2, t + 0.095, 0, 0.85));
