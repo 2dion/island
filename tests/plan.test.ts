@@ -446,17 +446,34 @@ test('둘레길 육교: 찻길 위로 멈추지 않고 넘고, 밑으로 차가 
   }
 });
 
-test('점자블록: 정문에서 승강장, 건널목, 보도교까지 끊기지 않고 벽과 찻길을 비켜 간다', () => {
+test('점자블록: 정문에서 승강장, 건널목, 보도교, 모든 건물의 문 앞까지 끊기지 않고 벽과 찻길을 비켜 간다', () => {
   const dots = tactile.filter((t) => t.mat === 'tactile'), guides = tactile.filter((t) => t.mat === 'tactx');
-  const touch = ([x, z]: number[]) => dots.some((t) => nearest(x, z, t.line).d < t.w / 2 + 0.12) || strips.some((s) => s.id.startsWith('gate') && Math.hypot(x - s.pts[0][0], z - s.pts[0][2]) < 0.7);
+  const laid = buildTactile().filter((t) => t.kind === 'dot');
+  const touch = ([x, z]: number[]) => dots.some((t) => nearest(x, z, t.line).d < t.w / 2 + 0.12) || laid.some((t) => Math.hypot(t.x - x, t.z - z) < 0.35) || strips.some((s) => s.id.startsWith('gate') && Math.hypot(x - s.pts[0][0], z - s.pts[0][2]) < 0.7);
   for (const g of guides) {
     assert.ok(touch(g.line[0]), `(${g.line[0]})에서 끊긴다`);
     if (!touch(g.line.at(-1)!)) assert.ok(kerbs.some(({ line, closed }) => Math.abs(nearest(g.line.at(-1)![0], g.line.at(-1)![1], line, closed).d - ROAD.walk) < 0.6), `(${g.line.at(-1)})에서 끊긴다`);
     for (const [x, z] of pick(g.line, 0, 1e9, 0.5)) {
       assert.ok(toTrack(x, z) > RAIL.wide && nearest(x, z, road).d > ROAD.half && groundAt(x, z) > -0.12, `(${x}, ${z})는 찻길이나 선로다`);
+      if (!buildings.some((b) => b.door && Math.hypot(x - b.door[0], z - b.door[1]) < 17)) // 처마 밑의 문 앞은 걸어 들어갈 수 없게 막아 둔 자리라 빼고 본다
       assert.ok(!outdoorWalls.some((w) => x > w.x0 - 0.3 && x < w.x1 + 0.3 && z > w.z0 - 0.3 && z < w.z1 + 0.3), `(${x}, ${z})에 벽이 있다`);
     }
   }
+});
+
+test('점자블록: 승강장에서 모든 건물의 문 앞까지 이어지고, 실내에서는 단이 없는 바닥에만 놓인다', () => {
+  const ends = crossings.flatMap((c) => c.ends.map((e, k) => [e, c.ends[1 - k]])), seen = new Set<object>(), near2 = (a: number[][], b: number[][]) => [...pick(a, 0, 1e9, 0.3)].some(([x, z]) => nearest(x, z, b).d < 0.75);
+  const start = tactile.find((t) => nearest(platform.x, platform.z, t.line).d < 1)!, go = [start];
+  const inner = [[0, 106.8], [0, 15]]; // 정문 앞의 줄은 시네마테크 쪽에서 깐다
+  let door = false;
+  while (go.length) {
+    const t = go.pop()!; if (seen.has(t)) continue; seen.add(t);
+    const hop = ends.filter(([e]) => nearest(e[0], e[1], t.line).d < 1.1).map(([, f]) => f); // 건널목은 건너편에서 이어진다
+    const touch = !door && near2(t.line, inner); if (touch) door = true;
+    for (const q of tactile) if (!seen.has(q) && (near2(q.line, t.line) || near2(t.line, q.line) || hop.some(([x, z]) => nearest(x, z, q.line).d < 1.1) || (touch && near2(q.line, inner)))) go.push(q);
+  }
+  for (const b of buildings) { const reach = [...seen].some((t) => (t as typeof start).mat === 'tactile' && Math.min(...(t as typeof start).line.map(([x, z]) => Math.hypot(x - (b.door ?? b.front)[0], z - (b.door ?? b.front)[1]))) < (b.door ? 2.5 : 5)); assert.ok(reach, `${b.name} 앞까지 이어지지 않는다`); }
+  for (const t of buildTactile()) if (roomAt(t) !== 'outside') assert.ok(Math.abs(floorAt(t.x, t.z)) < 0.02, `(${t.x}, ${t.z})의 점자블록이 단에 묻힌다`);
 });
 
 test('상영관 문은 모두 나가는 쪽으로 열리고, 열린 문짝이 가구나 벽에 부딪히지 않는다', () => {
@@ -602,6 +619,7 @@ test('표지: 크기 둘, 걷는 길과 찻길과 선로 밖, 쉴 자리와 떨�
       if (a.name !== '중앙광장') for (const [l, wide] of paths) assert.ok(nearest(x, z, l).d > wide / 2 + AWAY - 0.1, `${name}가 걷는 길을 막는다`);
       for (const b of outdoorWalls) assert.ok(x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1 || (a.y ?? 0) > b.y1, `${name}가 벽이나 의자에 박힌다`);
       for (const r of rests) assert.ok(Math.hypot(x - r.x, z - r.z) > 3.5, `${name}가 쉴 자리를 가린다`);
+      if (!a.y) for (const t of tactile) assert.ok(nearest(x, z, t.line).d > t.w / 2 + 0.6, `${name}가 점자블록에 너무 가깝다`);
     }
   }
 });
