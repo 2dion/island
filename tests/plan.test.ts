@@ -619,6 +619,7 @@ test('표지: 크기 둘, 걷는 길과 찻길과 선로 밖, 쉴 자리와 떨�
       if (a.name !== '중앙광장') for (const [l, wide] of paths) assert.ok(nearest(x, z, l).d > wide / 2 + AWAY - 0.1, `${name}가 걷는 길을 막는다`);
       for (const b of outdoorWalls) assert.ok(x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1 || (a.y ?? 0) > b.y1, `${name}가 벽이나 의자에 박힌다`);
       for (const r of rests) assert.ok(Math.hypot(x - r.x, z - r.z) > 3.5, `${name}가 쉴 자리를 가린다`);
+      if (!a.y) for (const t of tactile) assert.ok(nearest(x, z, t.line).d > t.w / 2 + 0.6, `${name}가 점자블록에 너무 가깝다`);
     }
   }
 });
