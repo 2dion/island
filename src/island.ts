@@ -560,6 +560,8 @@ export class Island {
   /** 정류장에 서 있는 트램이 막는 자리 */
   get parkedWalls() { return [...this.trams.flatMap((t) => t.walls), ...(this.shuttle?.walls ?? [])]; }
   /** 손님을 태우고 정류장까지 left만큼 남은 자리로. 맞은편 트램은 제 갈 길을 간다. */
+  /** 둘레 28 m 안의 나무 수. 새소리와 풀벌레 소리의 크기가 된다. */
+  treesNear(x: number, z: number) { return this.green.count(x, z, 28); }
   /** 가장 가까운 트램까지의 거리와 그 빠르기 */
   nearTram(x: number, z: number) {
     let best: { d: number; v: number } | null = null;
