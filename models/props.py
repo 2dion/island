@@ -98,24 +98,7 @@ m.rbox(-1.5, 1.5, 1.06, 1.12, -.05, .05, 'timber', .012)
 for y in (.25, .5, .75): m.box(-1.5, 1.5, y - .008, y + .008, -.008, .008, 'steel', 'ew')
 out.append(m)
 
-# 마창대교: 두 주탑 사이가 400 m인 사장교. 자리는 세계 좌표 그대로다.
-S = json.load(open(os.path.join(ROOT, 'src/site.json')))
-a, b = (Vector((p[0], 0, p[1])) for p in S['machang'])
-d = (b - a).normalized(); side = Vector((-d.z, 0, d.x)); mid = (a + b) / 2; sea = S['sea']
-at = lambda s, y, w=0: tuple(mid + d * s + side * w + Vector((0, y, 0)))
-m = Mesh('machang')
-DECK = sea + 64
-for s0, s1 in ((-870, -370), (-370, 370), (370, 870)):
-    drop = lambda s: DECK - max(0, abs(s) - 370) * .045
-    m.beam(at(s0, drop(s0)), at(s1, drop(s1)), 21, 3, 'white')
-for s in (-200, 200):
-    for w in (-1, 1):
-        m.beam(at(s, sea, w * 14), at(s, DECK, w * 13), 6, 6, 'white'); m.beam(at(s, DECK, w * 13), at(s, sea + 164, w * 3), 4.5, 5, 'white')
-    m.beam(at(s, DECK - 5, -13), at(s, DECK - 5, 13), 4, 4, 'white')
-    for k in range(1, 11):
-        for e in (-1, 1):
-            for w in (-1, 1): m.beam(at(s, sea + 162 - (10 - k) * 5, w * 2), at(s + e * k * 17.5, DECK + 1, w * 9), .5, .5, 'white')
-for s in (-820, -730, -640, -550, -460, 460, 550, 640, 730, 820): m.beam(at(s, sea - 2), at(s, DECK - 12 if abs(s) > 500 else DECK - 5), 6, 7, 'concrete')
-out.append(m)
+from machang import machang
+out.append(machang(json.load(open(os.path.join(ROOT, 'src/site.json')))))
 export(os.path.join(ROOT, 'build/props.glb'), [o.make() for o in out])
 for o in out: print(o.name, sum(len(f) - 2 for f in o.f))

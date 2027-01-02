@@ -97,10 +97,14 @@ export class Stage {
     this.resize(2);
   }
 
+  private grown: Promise<void> | null = null;
+  /** 나무와 셔틀. 오프닝은 하늘에서 내려다보므로 먼저 부른다. */
+  grow() { return (this.grown ??= this.island.grow()); }
+
   /** 첫 장면이 열린 뒤에 큰 그림과 나무를 마저 받는다. */
-  async rest(redraw: () => void) {
-    await this.island.grow();
-    await loadRest(redraw);
+  async rest(redraw: () => void, calm: Promise<void> = Promise.resolve()) { // calm: 트램에서 내릴 때. 방을 둘러 찍는 일은 무거워 그 뒤로 미룬다
+    await this.grow();
+    await loadRest(redraw); await calm;
     this.shadowAt.x = 1e6; this.captureRooms(); redraw();
   }
 
@@ -187,6 +191,12 @@ export class Stage {
     }
   }
 
+  /** 오프닝: 카메라를 (x, y, z)에 두고 (a, b, c)를 본다. 멀리까지 보므로 가까운 쪽을 잘라 깊이를 또렷하게 한다. */
+  fly(x: number, y: number, z: number, a: number, b: number, c: number, fov: number) {
+    const k = this.camera; k.near = 1.5; k.fov = fov; k.position.set(x, y, z); k.rotation.set(Math.atan2(b - y, Math.hypot(a - x, c - z)), Math.atan2(x - a, z - c), 0, 'YXZ'); k.updateProjectionMatrix();
+  }
+  land() { this.camera.near = 0.2; }
+
   /** 스크린에 맞춘 눈에서 스크린이 차지하는 네모(CSS px) */
   screenRect(hall: HallId = 'hall') {
     const s = hallOf(hall).screen, aspect = innerWidth / innerHeight;
@@ -203,11 +213,11 @@ export class Stage {
     return this.ray.intersectObjects(list, false)[0] ?? null;
   }
 
-  render(room: RoomId, dt: number) {
+  render(room: RoomId, dt: number, focus: Vector3 = this.camera.position) { // focus: 그림자와 가까운 나무를 챙길 자리
     const c = this.camera, out = room === 'outside';
     this.island.group.visible = this.cinema.seesOutside;
     this.island.sky.position.copy(c.position);
-    if (this.cinema.seesOutside) { this.followShadow(c.position, !out); this.island.around(c.position); }
+    if (this.cinema.seesOutside) { this.followShadow(focus, !out); this.island.around(focus); }
     // 안팎을 오갈 때 눈이 밝기에 천천히 적응한다.
     const want = out ? this.expose : 1.05;
     this.bright += (want - this.bright) * Math.min(1, dt * 2.5);
