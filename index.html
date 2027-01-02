@@ -7,8 +7,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#c3d6e4">
 <link rel="icon" href="data:,">
-  <script type="module" crossorigin src="./assets/index-CAKxFdpE.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-DNws-xml.css">
+  <script type="module" crossorigin src="./assets/index-BfHGCZW3.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-CTEbQfs0.css">
 </head>
 <body>
 <canvas id="view" aria-hidden="true"></canvas>
@@ -60,8 +60,14 @@
 <dialog id="map" aria-labelledby="mapTitle">
   <h2 id="mapTitle">섬 지도</h2>
   <p class="note">시네마테크는 안에 들어가 읽고, 다른 건물은 문 앞에서 읽습니다.</p>
-  <div class="split"><div id="mapDrawing" aria-hidden="true"></div><ul id="places"></ul></div>
+  <div class="split"><div id="mapDrawing" aria-hidden="true"></div><ul id="places" class="rows"></ul></div>
   <button id="mapClose" type="button">닫기</button>
+</dialog>
+<dialog id="stops" aria-labelledby="stopsTitle">
+  <h2 id="stopsTitle">어디로 갈까요?</h2>
+  <p class="note">고른 곳까지 곧장 가서 문을 엽니다.</p>
+  <ul id="stopList" class="rows"></ul>
+  <button id="stopsClose" type="button">닫기</button>
 </dialog>
 <aside id="ticket" hidden aria-label="받은 표"><b></b><span></span><i></i></aside>
 <div id="veil" aria-hidden="true"></div>
