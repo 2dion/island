@@ -17,7 +17,7 @@ const fine = (() => {
 const every = (l: number[][], n: number) => l.filter((_, i) => i % n === 0 || i === l.length - 1);
 export const road = every(fine, 4);
 export { inPolygon, inset, nearest, offset, outline };
-export interface Place { id: string; name: string; topic: string; at: number[]; half: number[]; front: number[]; yaw: number; turn?: number } // turn: 모형을 세울 때 더 돌리는 각도(도)
+export interface Place { id: string; name: string; topic: string; at: number[]; half: number[]; front: number[]; door?: number[]; yaw: number; turn?: number } // door: 점자블록이 닿는 문(아레나는 가운데 기둥을 비켜 선 자리). turn: 모형을 세울 때 더 돌리는 각도(도)
 export const buildings: Place[] = places;
 
 export const EDGE = 2.2;   // 물가의 낮은 벽에서 떨어져 걷는 거리
@@ -51,6 +51,7 @@ export const paths: [number[][], number][] = [
   [[[56, 50], [99, 50]], 8],
   [[[0, 58], [0, 86]], 11],
   [[[0, 138], [0, 160], [-16, 184], [-16, 250], [-20, 365]], 7],
+  [[[-20, 360], [-3, 360], [-3, 374]], 6], // 웰니스 센터 문 앞으로
   [[[26, 112], [88, 112]], 7],
   [[[88, 50], [88, 112], [160, 134], [252, 181], [306, 198]], 7],
   [[[-51, -122], [-30, -98], [-30, 22]], 7],                                                    // 북쪽 정류장에서 시네마테크로

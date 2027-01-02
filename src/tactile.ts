@@ -1,6 +1,7 @@
-// 바깥의 점자블록. 시네마테크 정문에서 온 길을 광장, 승강장, 건널목, 보도교 앞까지 끊김 없이 잇는다.
+// 바깥의 점자블록. 시네마테크 정문에서 온 길을 광장, 승강장, 건널목, 보도교와 모든 건물의 문 앞까지 끊김 없이 잇는다.
 // 선형(tactx)은 가는 쪽을, 점형(tactile)은 꺾이는 곳, 갈라지는 곳, 멈출 곳을 알린다. 판은 30 cm라 폭과 길이를 그 배수로 맞춘다.
-import { beside, crossing, crossings, groundAt, halts, kerbs, LANES, nearest, PLAT, platform, type Platform } from './ground.ts';
+import { beside, buildings, crossing, crossings, groundAt, halts, kerbs, LANES, nearest, PLAT, platform, type Platform } from './ground.ts';
+import { ramp } from './plan.ts';
 import { offset, outline } from './shape.ts';
 import { strips } from './bridge.ts';
 
@@ -11,7 +12,7 @@ const unit = (a: Pt, b: Pt) => { const l = len(a, b); return [(b[0] - a[0]) / l,
 const go = (p: Pt, u: Pt, d: number) => [p[0] + u[0] * d, p[1] + u[1] * d];
 export const tactile: Strip[] = [];
 /** p를 가운데로 u 쪽으로 길게 놓은 점형 한 줄. 길이는 판의 배수로 올린다. */
-const row = (p: Pt, u: Pt, long: number) => { const h = (Math.ceil(long / G - 0.01) * G) / 2; tactile.push({ mat: 'tactile', line: [go(p, u, -h), go(p, u, h)], w: W }); };
+const row = (p: Pt, u: Pt, long: number, w = W) => { const h = (Math.ceil(long / G - 0.01) * G) / 2; tactile.push({ mat: 'tactile', line: [go(p, u, -h), go(p, u, h)], w }); };
 /** 점들을 선형으로 잇는다. 크게 꺾이는 곳에는 점형을 놓는다. from, to는 양 끝에서 비우는 길이 */
 function guide(pts: Pt[], from = 0, to = 0) {
   let cur = [go(pts[0], unit(pts[0], pts[1]), from)];
@@ -19,7 +20,7 @@ function guide(pts: Pt[], from = 0, to = 0) {
     const u = unit(pts[i - 1], pts[i]), v = pts[i + 1] && unit(pts[i], pts[i + 1]);
     if (!v) cur.push(go(pts[i], u, -to));
     else if (u[0] * v[0] + u[1] * v[1] > Math.cos(0.32)) cur.push(pts[i]);
-    else { cur.push(go(pts[i], u, -G * 0.8)); tactile.push({ mat: 'tactx', line: cur, w: W }); row(pts[i], u, W); cur = [go(pts[i], v, G * 0.8)]; }
+    else { cur.push(go(pts[i], u, -G * 0.8)); tactile.push({ mat: 'tactx', line: cur, w: W }); const size = Math.abs(u[0] * v[0] + u[1] * v[1]) < 0.02 ? W : W + G; row(pts[i], u, size, size); cur = [go(pts[i], v, G * 0.8)]; }
   }
   tactile.push({ mat: 'tactx', line: cur, w: W });
 }
@@ -46,6 +47,30 @@ function kerbAt(x: number, z: number) {
   const e = kerbs.map(({ line, closed }) => ({ ...nearest(x, z, line, closed), line })).reduce((a, b) => (b.d < a.d ? b : a)), u = unit(e.line[e.i], e.line[(e.i + 1) % e.line.length]);
   return { p: [e.x, e.z], u, out: [-u[1], u[0]] }; // 왼쪽이 차도다
 }
+/** 걷는 길이 지나가는 안쪽 도로의 건널목 */
+const walks = new Set<(typeof crossings)[number]>();
+/** (x, z)에 가장 가까운 건널목 끝의 연석 앞 */
+function curb(x: number, z: number) {
+  const c = crossings.flatMap((q) => q.ends.map((e) => ({ q, e, d: len(e, [x, z]) }))).reduce((m, t) => (t.d < m.d ? t : m)), { p, out } = kerbAt(c.e[0], c.e[1]);
+  walks.add(c.q); return go(p, out, 0.9);
+}
+/** 건물의 문에서 30 cm 앞에 놓는 경고 줄. 문의 자리는 places.json에 있다. */
+function door(id: string) {
+  const b = buildings.find((q) => q.id === id)!, y = (b.yaw * Math.PI) / 180, u = [-Math.sin(y), -Math.cos(y)], p = go(b.door!, u, -0.6);
+  row(p, [-u[1], u[0]], 3); return p;
+}
+// 건물로 가는 길. 갈라지는 곳마다 점형을 놓고, 안쪽 도로에서는 건널목의 경고 줄에서 끊었다가 건너편에서 잇는다.
+const fork = (p: Pt, u: Pt, size = W) => { row(p, u, size, size); return p; }, off = (i: number) => on(halts[i].east, 7, 0);
+const north = fork([16, -104], [0, 1], 4 * G), west = fork([10, -290], [0, 1]), hub = fork([0, 112], [0, 1]), turn = fork([88, 112], [1, 0], W + G), side = fork([88, 50], [1, 0]), south = fork([-104, 330], [1, 0], 4 * G), spa = fork([-20, 344], [0, 1], W + G);
+guide([[0, 34.2], [48, 34.2], [52, -38], [40, -60], curb(40, -70)], G); guide([curb(40, -78), [40, -88], north], 0, G);
+guide([off(0), north], G, G); guide([north, [56, -104], door('library')], G, G); guide([north, [14, -200], west], G, G); guide([west, door('museum')], G, G); guide([west, [8, -418], [9.2, -426], door('observatory')], G, G);
+guide([[0, 50.1], side], G, G); guide([side, door('convention')], G, G); guide([side, turn], G, G); guide([hub, turn], G, G);
+guide([turn, [160, 134], [252, 181], curb(265, 186)], G); guide([curb(273, 189), [296, 200], door('port')], 0, G);
+guide([[0, 118], [0, 160], [-16, 184], curb(-16.5, 201)], G); guide([curb(-15, 208), [-16, 250], spa], 0, G); guide([spa, [-20, 360], [-3, 360], door('wellness')], G, G);
+guide([on(halts[1].east, WALK, 0), off(1), south], G, G); guide([south, [-60, 338], spa], G, G); guide([south, [-92, 380], [-92, 440], [-62, 490], [-47.6, 516], door('arena')], G, G);
+// 대피 공간 경사로의 아래 끝
+row([ramp.outer.at(-1)!.x, ramp.outer.at(-1)!.z + 0.6], [1, 0], 1.5);
+
 // 건널목 끝마다: 연석 앞의 경고 줄과, 보도 안쪽에서 그 줄로 이끄는 선
 crossings.forEach((c, i) => c.ends.forEach(([x, z], k) => {
   const { p, u, out } = kerbAt(x, z), edge = go(p, out, 0.9);
@@ -53,7 +78,7 @@ crossings.forEach((c, i) => c.ends.forEach(([x, z], k) => {
   const h = i > 0 && i <= halts.length ? halts[i - 1] : null;
   if (h && !k) guide([edge, on(h.west, WALK, -h.end * cut)], 0, G);   // 도로를 건너 남행 승강장으로
   else if (i === home) guide(z < -71.6 ? [edge, [WAY, -98], on(platform, 7, 0), on(platform, WALK, 0)] : [edge, [WAY, DOOR[1]], DOOR], 0, G);
-  else if (i) guide([edge, go(edge, out, 3)]);
+  else if (i) { if (!walks.has(c)) guide([edge, go(edge, out, 3)]); }
   else if (!k) guide([edge, after], 0, G);
   else { // 도로를 건너 보도교의 두 입구까지
     const fork = [-243.4, 146], gate = (id: string) => { const s = strips.find((q) => q.id === id)!.pts, a = [s[0][0], s[0][2]]; return go(a, unit(a, [s[1][0], s[1][2]]), 0.5); };
