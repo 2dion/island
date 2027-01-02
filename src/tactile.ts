@@ -101,7 +101,8 @@ for (const s of shuttleStops) for (const way of s.side ? [1] as const : [1, -1] 
 // 셔틀 길을 건너는 곳: 선을 끊고 양쪽 앞에 경고 줄을 놓는다.
 export const gaps: Pt[][] = [];
 for (const t of tactile.filter((q) => q.mat === 'tactx' && lanes.some((l) => q.line.some(([x, z]) => nearest(x, z, l).d < 60)))) {
-  const pts = t.line.flatMap((a, i): Pt[] => { const b = t.line[i + 1]; if (!b) return [a]; const n = Math.ceil(len(a, b) / 0.1); return Array.from({ length: n }, (_, k) => go(a, unit(a, b), (len(a, b) * k) / n)); }), hit = pts.map(([x, z]) => onLane(x, z, 0.9));
+  const pts = t.line.flatMap((a, i): Pt[] => { const b = t.line[i + 1]; if (!b) return [a]; const n = Math.ceil(len(a, b) / 0.1); return Array.from({ length: n }, (_, k) => go(a, unit(a, b), (len(a, b) * k) / n)); }), hit = pts.map(() => false);
+  for (let i = 0; i < pts.length;) { const [x, z] = pts[i], d = Math.min(...lanes.map((l) => nearest(x, z, l).d)); hit[i] = d < 4 && onLane(x, z, 0.9); i += Math.max(1, Math.floor((d - 4) / 0.1)); } // 먼 곳은 성큼 건너뛴다
   const from = hit.indexOf(true); if (from < 1) continue;
   const to = hit.lastIndexOf(true), cut2 = (i: number, j: number) => pts.slice(i, j + 1).filter((_, k, all) => k === 0 || k === all.length - 1 || t.line.some((q) => len(q, all[k]) < 0.051));
   const l = lanes.reduce((a, b) => (nearest(pts[from][0], pts[from][1], a).d < nearest(pts[from][0], pts[from][1], b).d ? a : b)), e = nearest(pts[from][0], pts[from][1], l), v = unit(l[e.i], l[e.i + 1]);
